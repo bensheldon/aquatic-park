@@ -1,0 +1,186 @@
+package home.portal.frame;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.view.View;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * Vertical current chart for Pier 35 (data from {@link InfoBar}). Time runs top to
+ * bottom over the same window as the tide chart (past 12h .. next 36h). The center
+ * line is slack; ebb extends left (green), flood right (blue). Vertical grid lines
+ * mark every knot.
+ */
+final class CurrentSidebar extends View {
+  private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
+  private static final int EBB = Color.rgb(0x5C, 0xD6, 0x9A);   // slightly green
+  private static final int FLOOD = Color.rgb(0x5A, 0xB8, 0xFF); // slightly blue
+
+  private final InfoBar data;
+  private final Paint bg = new Paint();
+  private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint grid = new Paint();
+  private final Paint axis = new Paint();
+  private final Paint dayLine = new Paint();
+  private final Paint ebbFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint floodFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint ebbLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint floodLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint ebbText = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint floodText = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint now = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+  CurrentSidebar(Context c, InfoBar data) {
+    super(c);
+    this.data = data;
+    bg.setColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
+    label.setTextSize(15);
+    label.setLetterSpacing(0.06f);
+    big.setTextSize(28);
+    big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    small.setTextSize(16);
+    grid.setColor(Color.argb(40, 255, 255, 255));
+    axis.setColor(Color.argb(110, 255, 255, 255));
+    axis.setStrokeWidth(2);
+    dayLine.setColor(Color.argb(60, 255, 255, 255));
+    ebbFill.setColor(Color.argb(70, Color.red(EBB), Color.green(EBB), Color.blue(EBB)));
+    floodFill.setColor(Color.argb(70, Color.red(FLOOD), Color.green(FLOOD), Color.blue(FLOOD)));
+    for (Paint p : new Paint[] {ebbLine, floodLine}) { p.setStrokeWidth(3); p.setStyle(Paint.Style.STROKE); }
+    ebbLine.setColor(EBB);
+    floodLine.setColor(FLOOD);
+    ebbText.setColor(EBB);
+    ebbText.setTextSize(14);
+    floodText.setColor(FLOOD);
+    floodText.setTextSize(14);
+    now.setColor(Color.WHITE);
+    now.setStrokeWidth(2);
+    data.addDependent(this);
+  }
+
+  @Override
+  protected void onDraw(Canvas c) {
+    int w = getWidth(), h = getHeight();
+    c.drawRect(0, 0, w, h, bg);
+    long nowT = System.currentTimeMillis();
+    List<InfoBar.Point> pts = data.current;
+
+    // Header: state, speed, next slack/max.
+    c.drawText("CURRENT · PIER 35", 16, 26, label);
+    if (pts.isEmpty()) { small.setColor(Color.GRAY); c.drawText("—", 16, 60, small); return; }
+    float v = InfoBar.interp(pts, nowT);
+    boolean slack = Math.abs(v) < 0.2f;
+    big.setColor(slack ? Color.WHITE : v >= 0 ? FLOOD : EBB);
+    String speed = InfoBar.fmt1(Math.abs(v)) + " kt";
+    c.drawText(speed, 16, 60, big);
+    small.setColor(big.getColor());
+    c.drawText(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb", 16 + big.measureText(speed) + 10, 60, small);
+    InfoBar.Event nextSlack = null, nextMax = null;
+    for (InfoBar.Event e : data.currentEvents) {
+      if (e.t <= nowT) continue;
+      if (e.type.equals("slack")) { if (nextSlack == null) nextSlack = e; }
+      else if (nextMax == null) nextMax = e;
+      if (nextSlack != null && nextMax != null) break;
+    }
+    small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    if (nextSlack != null) c.drawText("Slack " + InfoBar.clock(nextSlack.t), 16, 84, small);
+    if (nextMax != null) {
+      String s = "Max " + nextMax.type + " " + InfoBar.fmt1(Math.abs(nextMax.v)) + " · " + InfoBar.clock(nextMax.t);
+      c.drawText(s, 16, 106, small);
+    }
+
+    // Chart area.
+    float top = 156, bottom = h - 16, left = 44, right = w - 12;
+    float mid = (left + right) / 2;
+    long t0 = nowT - InfoBar.PAST_HOURS * 3_600_000L, t1 = nowT + InfoBar.FUTURE_HOURS * 3_600_000L;
+
+    // Knot scale: whole knots, at least 1, covering the window's peak.
+    float peak = 0;
+    for (InfoBar.Point p : pts) if (p.t >= t0 && p.t <= t1) peak = Math.max(peak, Math.abs(p.v));
+    int maxKt = Math.max(1, (int) Math.ceil(peak));
+    float half = (right - left) / 2;
+    for (int k = 1; k <= maxKt; k++) {
+      float dx = half * k / maxKt;
+      c.drawLine(mid - dx, top, mid - dx, bottom, grid);
+      c.drawLine(mid + dx, top, mid + dx, bottom, grid);
+      String s = k + "";
+      c.drawText(s, mid - dx - label.measureText(s) / 2, top - 6, ebbText);
+      c.drawText(s, mid + dx - label.measureText(s) / 2, top - 6, floodText);
+    }
+    c.drawText("← EBB", left, top - 26, ebbText);
+    c.drawText("FLOOD →", right - floodText.measureText("FLOOD →"), top - 26, floodText);
+
+    // Time labels (every 6h) and day lines on the left edge.
+    Calendar cal = Calendar.getInstance(SF);
+    cal.setTimeInMillis(t0);
+    cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+    for (long t = cal.getTimeInMillis(); t <= t1; t += 3_600_000L) {
+      if (t < t0) continue;
+      cal.setTimeInMillis(t);
+      int hr = cal.get(Calendar.HOUR_OF_DAY);
+      if (hr % 6 != 0) continue;
+      float y = top + (bottom - top) * (t - t0) / (float) (t1 - t0);
+      if (hr == 0) c.drawLine(left, y, right, y, dayLine);
+      SimpleDateFormat f = new SimpleDateFormat("EEE", Locale.US);
+      f.setTimeZone(SF);
+      String s = hr == 0 ? f.format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
+      c.drawText(s, 6, y + 5, label);
+    }
+
+    // Filled current curve, split into ebb (left) and flood (right) by sign.
+    Path ebb = new Path(), flood = new Path(), lineE = new Path(), lineF = new Path();
+    ebb.moveTo(mid, top); flood.moveTo(mid, top);
+    boolean startedE = false, startedF = false;
+    for (InfoBar.Point p : pts) {
+      if (p.t < t0 || p.t > t1) continue;
+      float y = top + (bottom - top) * (p.t - t0) / (float) (t1 - t0);
+      float x = mid + half * Math.max(-maxKt, Math.min(maxKt, p.v)) / maxKt;
+      float xe = Math.min(x, mid), xf = Math.max(x, mid);
+      ebb.lineTo(xe, y);
+      flood.lineTo(xf, y);
+      if (p.v < 0) { if (!startedE) { lineE.moveTo(xe, y); startedE = true; } else lineE.lineTo(xe, y); }
+      else startedE = false;
+      if (p.v >= 0) { if (!startedF) { lineF.moveTo(xf, y); startedF = true; } else lineF.lineTo(xf, y); }
+      else startedF = false;
+    }
+    ebb.lineTo(mid, bottom); ebb.close();
+    flood.lineTo(mid, bottom); flood.close();
+    c.drawPath(ebb, ebbFill);
+    c.drawPath(flood, floodFill);
+    c.drawPath(lineE, ebbLine);
+    c.drawPath(lineF, floodLine);
+    c.drawLine(mid, top, mid, bottom, axis);
+
+    // Peak speed labels.
+    for (InfoBar.Event e : data.currentEvents) {
+      if (e.t < t0 || e.t > t1 || e.type.equals("slack")) continue;
+      float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
+      float x = mid + half * Math.max(-maxKt, Math.min(maxKt, e.v)) / maxKt;
+      String s = InfoBar.fmt1(Math.abs(e.v));
+      Paint p = e.v < 0 ? ebbText : floodText;
+      float tx = e.v < 0 ? x + 6 : x - p.measureText(s) - 6;
+      c.drawText(s, tx, y + 5, p);
+    }
+
+    // Now marker.
+    float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
+    c.drawLine(left, ny, right, ny, now);
+    float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
+    Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    dot.setColor(Color.WHITE);
+    c.drawCircle(nx, ny, 5, dot);
+  }
+}

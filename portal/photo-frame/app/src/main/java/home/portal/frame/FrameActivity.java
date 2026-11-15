@@ -81,6 +81,7 @@ public class FrameActivity extends Activity {
   private File photosDir;
   private Bitmap shown;
   private TextureView videoView;
+  private int mediaW, sidebarW;
   private MediaPlayer player;
   private Surface playerSurface;
   private LinearLayout qrPanel;
@@ -112,17 +113,27 @@ public class FrameActivity extends Activity {
     empty.setTextSize(20);
     empty.setPadding(48, 48, 48, 48);
     empty.setText("No photos or videos yet.\n\nScan the QR code with your phone to add some.");
-    FrameLayout.LayoutParams mediaLp = new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-    mediaLp.bottomMargin = InfoBar.HEIGHT;
+    // Photos keep the display's aspect ratio, just smaller: the area above the info bar
+    // is (screen height - bar) tall, and as wide as that aspect allows. The current
+    // sidebar takes the remaining width on the left.
+    android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+    getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+    int screenW = Math.max(dm.widthPixels, dm.heightPixels), screenH = Math.min(dm.widthPixels, dm.heightPixels);
+    int mediaH = screenH - InfoBar.HEIGHT;
+    mediaW = Math.round(mediaH * (float) screenW / screenH);
+    sidebarW = screenW - mediaW;
+    FrameLayout.LayoutParams mediaLp = new FrameLayout.LayoutParams(mediaW, mediaH, Gravity.TOP | Gravity.END);
     root.addView(back, new FrameLayout.LayoutParams(mediaLp));
     root.addView(front, new FrameLayout.LayoutParams(mediaLp));
     videoView = new TextureView(this);
     videoView.setAlpha(0f);
     root.addView(videoView, new FrameLayout.LayoutParams(mediaLp));
-    // Persistent tide/current/weather bar along the bottom.
-    root.addView(new InfoBar(this), new FrameLayout.LayoutParams(
+    // Persistent tide/water/weather bar along the bottom, currents in a left sidebar.
+    InfoBar infoBar = new InfoBar(this);
+    root.addView(infoBar, new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, InfoBar.HEIGHT, Gravity.BOTTOM));
+    root.addView(new CurrentSidebar(this, infoBar), new FrameLayout.LayoutParams(
+        sidebarW, mediaH, Gravity.TOP | Gravity.START));
     root.addView(empty);
 
     qrPanel = new LinearLayout(this);
@@ -160,13 +171,13 @@ public class FrameActivity extends Activity {
     quitButton.setOnClickListener(v -> finishAndRemoveTask());
     FrameLayout.LayoutParams quitLp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, 104, Gravity.TOP | Gravity.START);
-    quitLp.setMargins(32, 32, 32, 32);
+    quitLp.setMargins(sidebarW + 32, 32, 32, 32);
     root.addView(quitButton, quitLp);
 
     // Tap zones: left third = back, middle = toggle QR, right third = next.
     root.setOnTouchListener((v, ev) -> {
       if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
-        float x = ev.getX() / v.getWidth();
+        float x = (ev.getX() - sidebarW) / mediaW; // zones split the photo area; sidebar taps count as "back"
         if (x < 1f / 3) showPrevious();
         else if (x > 2f / 3) showNext();
         else toggleQr();

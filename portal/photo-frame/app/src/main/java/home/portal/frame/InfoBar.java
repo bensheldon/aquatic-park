@@ -31,8 +31,11 @@ import java.util.concurrent.Executors;
 
 /**
  * Persistent bottom bar for swimming at Aquatic Park, SF:
- * Layout: tide+current chart | water quality | weather.
- *   tides     NOAA CO-OPS station 9414290 (San Francisco)
+ * Layout: tide chart | water quality | weather. Currents are drawn by CurrentSidebar
+ * from this view's data.
+ *   tides     NOAA CO-OPS station 9414305 (North Point, Pier 41, next to Pier 35). It's a
+ *             subordinate station with only high/low times, so the curve is cosine-
+ *             interpolated between them.
  *   currents  NOAA CO-OPS SFB1205 "North Point, Pier 35", bin 15 (12 ft)
  *   weather   NWS hourly forecast, gridpoint MTR/85,107 (Aquatic Park)
  *   water     bwtf-sf.vercel.app (Surfrider SF's unofficial dashboard; undocumented):
@@ -44,7 +47,7 @@ final class InfoBar extends View {
   static final int HEIGHT = 150;
 
   private static final String NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter";
-  private static final String TIDE_STATION = "9414290";
+  private static final String TIDE_STATION = "9414305"; // North Point, Pier 41 (highs/lows only)
   private static final String CURRENT_STATION = "SFB1205";
   private static final String CURRENT_BIN = "15";
   private static final String NWS_HOURLY = "https://api.weather.gov/gridpoints/MTR/85,107/forecast/hourly";
@@ -58,14 +61,14 @@ final class InfoBar extends View {
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
 
   // ---- data (replaced wholesale on the UI thread) ----
-  private static final class Point { long t; float v; Point(long t, float v) { this.t = t; this.v = v; } }
-  private static final class Event { long t; String type; float v; Event(long t, String type, float v) { this.t = t; this.type = type; this.v = v; } }
+  static final class Point { long t; float v; Point(long t, float v) { this.t = t; this.v = v; } }
+  static final class Event { long t; String type; float v; Event(long t, String type, float v) { this.t = t; this.type = type; this.v = v; } }
   private static final class Hour { long t; int temp; String wind; String sky; }
 
   private List<Point> tide = new ArrayList<>();      // today, 6-min, ft MLLW
   private List<Event> tideHiLo = new ArrayList<>();  // today + tomorrow
-  private List<Point> current = new ArrayList<>();   // today + tomorrow, 30-min, knots (+flood)
-  private List<Event> currentEvents = new ArrayList<>(); // flood/ebb max + slack
+  List<Point> current = new ArrayList<>();   // today + tomorrow, 30-min, knots (+flood)
+  List<Event> currentEvents = new ArrayList<>(); // flood/ebb max + slack
   private List<Hour> hours = new ArrayList<>();
   private List<Point> tempF = new ArrayList<>();     // observed (past) + forecast, hourly, °F
   private List<Point> rainPct = new ArrayList<>();   // forecast chance of rain, hourly, %
@@ -79,6 +82,16 @@ final class InfoBar extends View {
   private String error;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
+  /** Views that draw from this bar's data (the current sidebar); redrawn with it. */
+  private final List<View> dependents = new ArrayList<>();
+
+  void addDependent(View v) { dependents.add(v); }
+
+  @Override
+  public void invalidate() {
+    super.invalidate();
+    if (dependents != null) for (View v : dependents) v.invalidate();
+  }
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   private final Runnable refresh = this::refresh;
   private final Runnable redraw = new Runnable() {
@@ -171,8 +184,12 @@ final class InfoBar extends View {
       List<Point> t = null, cur = null; List<Event> hl = null, ce = null; List<Hour> h = null;
       StringBuilder err = new StringBuilder();
       String win = "&begin_date=" + windowStart() + "&range=" + (PAST_HOURS + FUTURE_HOURS);
-      try { t = points(noaa("station=" + TIDE_STATION + "&product=predictions&datum=MLLW&interval=6" + win), "predictions", "t", "v"); } catch (Exception e) { err.append("tides "); }
-      try { hl = events(noaa("station=" + TIDE_STATION + "&product=predictions&datum=MLLW&interval=hilo" + win), "predictions", "t", "type", "v"); } catch (Exception e) { err.append("tides "); }
+      // Highs/lows with a margin on both sides so the curve covers the whole window.
+      String tideWin = "&begin_date=" + windowStart(PAST_HOURS + 12) + "&range=" + (PAST_HOURS + FUTURE_HOURS + 24);
+      try {
+        hl = events(noaa("station=" + TIDE_STATION + "&product=predictions&datum=MLLW&interval=hilo" + tideWin), "predictions", "t", "type", "v");
+        t = curveFromHiLo(hl);
+      } catch (Exception e) { err.append("tides "); }
       String cb = "station=" + CURRENT_STATION + "&bin=" + CURRENT_BIN + "&product=currents_predictions" + win;
       try { cur = points(noaa(cb + "&interval=30"), "current_predictions.cp", "Time", "Velocity_Major"); } catch (Exception e) { err.append("currents "); }
       try { ce = events(noaa(cb + "&interval=max_slack"), "current_predictions.cp", "Time", "Type", "Velocity_Major"); } catch (Exception e) { err.append("currents "); }
@@ -258,13 +275,33 @@ final class InfoBar extends View {
   // ---------------------------------------------------------------- fetching
 
   /** Chart window: this many hours back from now and forward from now. */
-  private static final int PAST_HOURS = 12, FUTURE_HOURS = 36;
+  static final int PAST_HOURS = 12, FUTURE_HOURS = 36;
+  /** Currents moved to {@link CurrentSidebar}; the bar chart now shows only the tide. */
+  private static final boolean SHOW_CURRENT_IN_BAR = false;
 
   /** NOAA begin_date for PAST_HOURS ago, on the hour, URL-encoded ("yyyyMMdd HH:mm"). */
   private static String windowStart() {
+    return windowStart(PAST_HOURS);
+  }
+
+  private static String windowStart(int hoursBack) {
     SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd'%20'HH:00", Locale.US);
     f.setTimeZone(SF);
-    return f.format(new Date(System.currentTimeMillis() - PAST_HOURS * 3_600_000L));
+    return f.format(new Date(System.currentTimeMillis() - hoursBack * 3_600_000L));
+  }
+
+  /** Smooth tide curve (every 10 min) by cosine interpolation between highs and lows. */
+  private static List<Point> curveFromHiLo(List<Event> hl) {
+    List<Point> out = new ArrayList<>();
+    for (int i = 1; i < hl.size(); i++) {
+      Event a = hl.get(i - 1), b = hl.get(i);
+      for (long t = a.t; t < b.t; t += 600_000L) {
+        double f = (1 - Math.cos(Math.PI * (t - a.t) / (double) (b.t - a.t))) / 2;
+        out.add(new Point(t, (float) (a.v + (b.v - a.v) * f)));
+      }
+    }
+    if (!hl.isEmpty()) { Event last = hl.get(hl.size() - 1); out.add(new Point(last.t, last.v)); }
+    return out;
   }
 
   private static JSONObject noaa(String query) throws Exception {
@@ -379,7 +416,7 @@ final class InfoBar extends View {
 
   // ---------------------------------------------------------------- drawing
 
-  private static String clock(long t) {
+  static String clock(long t) {
     SimpleDateFormat f = new SimpleDateFormat("h:mma", Locale.US);
     f.setTimeZone(SF);
     return f.format(new Date(t)).toLowerCase(Locale.US).replace("m", "");
@@ -399,7 +436,7 @@ final class InfoBar extends View {
 
     // Column layout: tide | current | weather | water quality
     // Column layout: tide+current chart | water quality | weather
-    int x0 = 0, x2 = (int) (w * 0.48f), x3 = (int) (w * 0.71f);
+    int x0 = 0, x2 = (int) (w * 0.385f), x3 = (int) (w * 0.615f); // tide and weather equal width
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 
@@ -419,37 +456,20 @@ final class InfoBar extends View {
     long t0 = now - PAST_HOURS * 3_600_000L, t1 = now + FUTURE_HOURS * 3_600_000L;
     float top = 50, bottom = h - 30, mid = (top + bottom) / 2;
 
-    // Location tag (top-right), then header: current state and numbers.
-    String where = "PIER 35";
+    // Header: next tide turns; location tag on the right.
+    String where = "PIER 41";
     c.drawText(where, right - label.measureText(where), 34, label);
-    right -= (int) label.measureText(where) + 12;
-    float x = left;
-    if (!current.isEmpty()) {
-      float v = interp(current, now);
-      String state = Math.abs(v) < 0.2f ? "SLACK" : v >= 0 ? "FLOOD →" : "EBB ←";
-      currentPaint.setStyle(Paint.Style.FILL);
-      c.drawText(state, x, 34, labelAmber);
-      x += labelAmber.measureText(state) + 10;
-      String speed = fmt1(Math.abs(v)) + " kt";
-      c.drawText(speed, x, 36, mediumBold);
-      x += mediumBold.measureText(speed) + 16;
-      Event nextMax = null, nextSlack = null;
-      for (Event e : currentEvents) {
-        if (e.t <= now) continue;
-        if (e.type.equals("slack")) { if (nextSlack == null) nextSlack = e; }
-        else if (nextMax == null) nextMax = e;
-        if (nextMax != null && nextSlack != null) break;
-      }
-      StringBuilder sb = new StringBuilder();
-      if (nextMax != null) sb.append("max ").append(nextMax.type).append(' ')
-          .append(fmt1(Math.abs(nextMax.v))).append(" kt ").append(clock(nextMax.t));
-      if (nextSlack != null) sb.append(sb.length() > 0 ? " · " : "").append("slack ").append(clock(nextSlack.t));
-      c.drawText(ellipsize(sb.toString(), right - x, headerSmall), x, 34, headerSmall);
-    } else {
-      c.drawText("TIDE & CURRENT", left, 34, label);
+    c.drawText("TIDE", left, 34, label);
+    StringBuilder sb = new StringBuilder();
+    int n = 0;
+    for (Event e : tideHiLo) {
+      if (e.t <= now) continue;
+      sb.append(sb.length() > 0 ? " · " : "").append(e.type.equals("H") ? "High " : "Low ").append(clock(e.t));
+      if (++n == 2) break;
     }
-    right += (int) label.measureText(where) + 12;
-    if (tide.size() < 2 && current.isEmpty()) return;
+    float hx = left + label.measureText("TIDE") + 14;
+    c.drawText(ellipsize(sb.toString(), right - label.measureText(where) - 14 - hx, headerSmall), hx, 34, headerSmall);
+    if (tide.size() < 2) return;
 
     // Midnight bands + hour labels.
     Calendar cal = Calendar.getInstance(SF);
@@ -498,7 +518,7 @@ final class InfoBar extends View {
     }
 
     // Current line around a zero axis; amplitude scaled to the window's max speed.
-    if (current.size() >= 2) {
+    if (SHOW_CURRENT_IN_BAR && current.size() >= 2) {
       float max = 0.5f;
       for (Point p : current) if (p.t >= t0 && p.t <= t1) max = Math.max(max, Math.abs(p.v));
       float amp = (bottom - top) / 2 - 4;
@@ -527,7 +547,7 @@ final class InfoBar extends View {
     // Now marker.
     float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
     c.drawLine(nx, top - 4, nx, bottom, nowPaint);
-    if (!current.isEmpty()) {
+    if (SHOW_CURRENT_IN_BAR && !current.isEmpty()) {
       float max = 0.5f;
       for (Point p : current) if (p.t >= t0 && p.t <= t1) max = Math.max(max, Math.abs(p.v));
       float amp = (bottom - top) / 2 - 4;
@@ -681,11 +701,11 @@ final class InfoBar extends View {
     return s + "…";
   }
 
-  private static String fmt1(float v) {
+  static String fmt1(float v) {
     return String.format(Locale.US, "%.1f", v);
   }
 
-  private static float interp(List<Point> pts, long t) {
+  static float interp(List<Point> pts, long t) {
     if (pts.isEmpty()) return 0;
     if (t <= pts.get(0).t) return pts.get(0).v;
     for (int i = 1; i < pts.size(); i++) {

@@ -50,8 +50,8 @@ adb shell am start -n home.portal.frame/.FrameActivity
 - USB debugging comes back on its own after a power cycle, but only over USB. After plugging in, the adb interface takes about 30 s to appear (it starts as a vendor 255/255 interface and switches to 255/66). Wi-Fi adb (`adb tcpip 5555`) has to be re-enabled after every reboot.
 
 ## Info bar data sources
-- Tides: NOAA CO-OPS station 9414290 (San Francisco), 6-min predictions plus high/low.
-- Currents: NOAA CO-OPS SFB1205 "North Point, Pier 35", bin 15 (12 ft, the default and shallowest), 30-min and max/slack. Alcatraz SW (SFB1204) was the other candidate.
+- Tides: NOAA CO-OPS station 9414305 (North Point, Pier 41), about 200 m from Pier 35 and the closest tide station to Aquatic Park. It's a subordinate station that only publishes highs and lows, so the curve is cosine-interpolated between them. 9414290 (Golden Gate) has full 6-min data but is about 3.8 km away.
+- Currents: NOAA CO-OPS SFB1205 "North Point, Pier 35", bin 15 (12 ft, the default and shallowest), 30-min and max/slack. There is no NOAA current station at Aquatic Park itself. The nearest are Alcatraz SW (SFB1204, about 1.1 km) and Pier 35 (about 1.5 km); Pier 35 was chosen. Shown in the left sidebar.
 - Weather: NWS gridpoint MTR/85,107 (raw temperature and probabilityOfPrecipitation series, plus the hourly forecast for conditions). Past temperatures come from station SFOC1 (SF Downtown) observations, because the forecast series starts partway through the day.
 - Water quality: https://bwtf-sf.vercel.app, an unofficial Surfrider SF dashboard with an **undocumented** API. `/api/today/replay` gives SFPUC map status per station per day (Aquatic Park = `BAY#211_SL`). `/api/today/surfrider` gives the latest Blue Water Task Force enterococcus sample (`limit` 104, `caution` 36). `/api/sample-dates?station=BAY%23211_SL` → `latest` date, and `/api/sample-day?station=…&date=…` → the city's lab results for that day (`cells.ENTERO`, `over`). It could change or disappear; the bar then shows "No data: water".
 - No water temperature: station 9414290 returned no water_temperature data when checked.
