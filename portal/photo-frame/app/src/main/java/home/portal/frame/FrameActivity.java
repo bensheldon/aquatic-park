@@ -61,7 +61,7 @@ public class FrameActivity extends Activity {
    * fills it completely; content far from it (portrait shots) zooms partway and keeps
    * slimmer black bars instead of losing important detail.
    */
-  private static final float MAX_CROP = 0.15f;
+  private static final float MAX_CROP = 0.20f;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
