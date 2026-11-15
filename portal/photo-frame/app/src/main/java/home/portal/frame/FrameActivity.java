@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.drawable.GradientDrawable;
 import android.media.ExifInterface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -61,13 +62,14 @@ public class FrameActivity extends Activity {
   private File photosDir;
   private Bitmap shown;
   private LinearLayout qrPanel;
+  private Button quitButton;
   private ImageView qrImage;
   private TextView qrCaption;
   private UploadServer server;
   private String token;
   private boolean hasPhotos;
 
-  private final Runnable hideQr = () -> { if (hasPhotos) qrPanel.setVisibility(View.GONE); };
+  private final Runnable hideQr = () -> { if (hasPhotos) setControlsVisible(false); };
 
   private final Runnable tick = this::showNext;
 
@@ -105,14 +107,6 @@ public class FrameActivity extends Activity {
     qrCaption.setGravity(Gravity.CENTER);
     qrCaption.setPadding(0, 12, 0, 0);
     qrPanel.addView(qrCaption);
-    Button quit = new Button(this);
-    quit.setText("Quit");
-    quit.setAllCaps(false);
-    quit.setOnClickListener(v -> finishAndRemoveTask());
-    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    blp.topMargin = 12;
-    qrPanel.addView(quit, blp);
     // Swallow taps on the panel itself so they don't trigger the tap zones behind it.
     qrPanel.setClickable(true);
     FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(
@@ -120,6 +114,25 @@ public class FrameActivity extends Activity {
         Gravity.BOTTOM | Gravity.END);
     qlp.setMargins(32, 32, 32, 32);
     root.addView(qrPanel, qlp);
+
+    // Quit lives in the upper-left and shows/hides along with the QR code. The top
+    // margin keeps it below the Portal's system overlay strip (back/home icons).
+    quitButton = new Button(this);
+    quitButton.setText("Quit");
+    quitButton.setAllCaps(false);
+    quitButton.setTextSize(18);
+    quitButton.setTextColor(Color.rgb(0xF0, 0xF0, 0xF0));
+    GradientDrawable pill = new GradientDrawable();
+    pill.setColor(Color.argb(200, 0x2B, 0x2B, 0x2B));
+    pill.setCornerRadius(48);
+    quitButton.setBackground(pill);
+    quitButton.setPadding(48, 0, 48, 0);
+    quitButton.setMinHeight(104);
+    quitButton.setOnClickListener(v -> finishAndRemoveTask());
+    FrameLayout.LayoutParams quitLp = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT, 104, Gravity.TOP | Gravity.START);
+    quitLp.setMargins(32, 112, 32, 32);
+    root.addView(quitButton, quitLp);
 
     // Tap zones: left third = back, middle = toggle QR, right third = next.
     root.setOnTouchListener((v, ev) -> {
@@ -166,10 +179,16 @@ public class FrameActivity extends Activity {
     });
   }
 
+  private void setControlsVisible(boolean visible) {
+    int v = visible ? View.VISIBLE : View.GONE;
+    qrPanel.setVisibility(v);
+    quitButton.setVisibility(v);
+  }
+
   private void toggleQr() {
     if (qrPanel.getVisibility() == View.VISIBLE && hasPhotos) {
       handler.removeCallbacks(hideQr);
-      qrPanel.setVisibility(View.GONE);
+      setControlsVisible(false);
     } else {
       showQr();
     }
@@ -186,7 +205,7 @@ public class FrameActivity extends Activity {
       qrImage.setImageBitmap(qrBitmap(url, 320));
       qrCaption.setText("Scan to add photos");
     }
-    qrPanel.setVisibility(View.VISIBLE);
+    setControlsVisible(true);
     handler.removeCallbacks(hideQr);
     handler.postDelayed(hideQr, QR_VISIBLE_MS);
   }
@@ -297,7 +316,7 @@ public class FrameActivity extends Activity {
     int gen = ++generation;
     if (next == null) {
       hasPhotos = false;
-      qrPanel.setVisibility(View.VISIBLE);
+      setControlsVisible(true);
       empty.setVisibility(View.VISIBLE);
       front.setImageDrawable(null);
       back.setImageDrawable(null);
