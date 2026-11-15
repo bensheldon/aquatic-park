@@ -46,6 +46,7 @@ final class CurrentSidebar extends View {
   private final Paint timeText = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint slackText = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
   /** Space reserved outside the chart on each side for peak speed/time labels. */
   private static final float LABEL_ROOM = 40;
 
@@ -79,6 +80,14 @@ final class CurrentSidebar extends View {
     slackText.setColor(Color.WHITE);
     slackText.setTextSize(12);
     pill.setColor(Color.argb(220, 0x3A, 0x3A, 0x3A));
+    // Soft dark shadow on label text (instead of boxes) so it reads over lines and fills.
+    for (Paint p : new Paint[] {ebbText, floodText, timeText, slackText}) {
+      p.setShadowLayer(6f, 0f, 0f, Color.BLACK);
+    }
+    halo.setStyle(Paint.Style.STROKE);
+    halo.setStrokeWidth(5);
+    halo.setStrokeJoin(Paint.Join.ROUND);
+    halo.setColor(Color.argb(170, 0, 0, 0));
     now.setColor(Color.WHITE);
     now.setStrokeWidth(2);
     data.addDependent(this);
@@ -203,20 +212,25 @@ final class CurrentSidebar extends View {
       // Outside the curve: left of an ebb peak, right of a flood peak, kept on screen.
       float tw = Math.max(p.measureText(s), timeText.measureText(t));
       float tx = e.v < 0 ? Math.max(2, x - tw - 5) : Math.min(getWidth() - tw - 2, x + 5);
-      // Dark backing so the label stays readable over the now line.
-      c.drawRoundRect(tx - 3, y - 13, tx + tw + 3, y + 17, 5, 5, pill);
-      c.drawText(s, tx, y - 1, p);
-      c.drawText(t, tx, y + 13, timeText);
+      haloText(c, s, tx, y - 1, p);
+      haloText(c, t, tx, y + 13, timeText);
     }
-    // Slack times: small pill on the center line.
+    // Slack times, centered on the slack line.
     for (InfoBar.Event e : data.currentEvents) {
       if (e.t < t0 || e.t > t1 || !e.type.equals("slack")) continue;
       float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
       String t = InfoBar.clock(e.t);
       float tw = timeText.measureText(t);
-      c.drawRoundRect(mid - tw / 2 - 4, y - 9, mid + tw / 2 + 4, y + 7, 6, 6, pill);
-      c.drawText(t, mid - tw / 2, y + 3, slackText);
+      haloText(c, t, mid - tw / 2, y + 4, slackText);
     }
 
+  }
+
+  /** Label text with a translucent dark halo plus soft shadow, so it reads over lines. */
+  private void haloText(Canvas c, String s, float x, float y, Paint fillPaint) {
+    halo.setTextSize(fillPaint.getTextSize());
+    halo.setTypeface(fillPaint.getTypeface());
+    c.drawText(s, x, y, halo);
+    c.drawText(s, x, y, fillPaint);
   }
 }
