@@ -18,6 +18,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -104,6 +105,16 @@ public class FrameActivity extends Activity {
     qrCaption.setGravity(Gravity.CENTER);
     qrCaption.setPadding(0, 12, 0, 0);
     qrPanel.addView(qrCaption);
+    Button quit = new Button(this);
+    quit.setText("Quit");
+    quit.setAllCaps(false);
+    quit.setOnClickListener(v -> finishAndRemoveTask());
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    blp.topMargin = 12;
+    qrPanel.addView(quit, blp);
+    // Swallow taps on the panel itself so they don't trigger the tap zones behind it.
+    qrPanel.setClickable(true);
     FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
         Gravity.BOTTOM | Gravity.END);
