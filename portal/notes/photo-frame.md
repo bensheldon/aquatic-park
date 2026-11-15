@@ -34,5 +34,5 @@ adb shell am start -n home.portal.frame/.FrameActivity
 - An earlier Mac folder sync (a launchd agent that ran `adb push` from `~/PortalFrame`) was replaced by the QR upload. It was fully removed: the agent, its script, cache, and log.
 
 ## Video notes
-- Tested on the device: an HEVC `.mov` like the iPhone default, H.264 `.mp4`, and a `.mov` with 90° rotation metadata (how iPhone portrait videos are stored). The rotated one plays upright.
+- Tested on the device: an HEVC `.mov` like the iPhone default, and the same clip with 90° rotation metadata (how iPhone portrait videos are stored). The rotated one plays upright. H.264 `.mp4` has not been tested yet.
 - Videos use a TextureView, unlike a SurfaceView, so they can crossfade with photos.
