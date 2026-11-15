@@ -71,6 +71,8 @@ final class InfoBar extends View {
   private List<Point> rainPct = new ArrayList<>();   // forecast chance of rain, hourly, %
   /** SFPUC map status today: safe | posted | discharge | null (unknown). */
   private String cityStatus;
+  /** City's latest sample at Aquatic Park: enterococcus value and how long ago. */
+  private Double citySample; private String cityAge; private boolean cityOver;
   /** Latest Surfrider sample (enterococcus MPN/100 mL), its age text, and limits. */
   private Double sample; private String sampleAge; private boolean sampleOver, sampleCaution, sampleStale;
   private long fetchedAt;
@@ -98,6 +100,7 @@ final class InfoBar extends View {
   private final Paint mediumBold = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint tideLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint nowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint headerSmall = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint tempPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint tempLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint rainPaint = new Paint();
@@ -136,6 +139,8 @@ final class InfoBar extends View {
     tideLabel.setTextSize(14);
     nowPaint.setColor(Color.WHITE);
     nowPaint.setStrokeWidth(2);
+    headerSmall.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    headerSmall.setTextSize(17);
     tempPaint.setColor(Color.rgb(0xFF, 0x7A, 0x6B));
     tempPaint.setStrokeWidth(3);
     tempPaint.setStyle(Paint.Style.STROKE);
@@ -192,10 +197,23 @@ final class InfoBar extends View {
       String city = null; JSONObject site = null; double limit = 104, caution = 36;
       try {
         JSONObject days = new JSONObject(get(BWTF + "replay")).getJSONObject("stations").getJSONObject(BEACH_STATION);
-        String last = null;
-        for (java.util.Iterator<String> it = days.keys(); it.hasNext(); ) { String d = it.next(); if (last == null || d.compareTo(last) > 0) last = d; }
-        if (last != null) city = days.optString(last, null);
+        List<String> dates = new ArrayList<>();
+        for (java.util.Iterator<String> it = days.keys(); it.hasNext(); ) dates.add(it.next());
+        java.util.Collections.sort(dates);
+        if (!dates.isEmpty()) {
+          city = days.optString(dates.get(dates.size() - 1), null);
+        }
       } catch (Exception e) { err.append("water "); }
+      // City's latest lab sample (weekly) and when it was taken.
+      Double cs = null; String cdate = null; boolean cover = false;
+      try {
+        String key = java.net.URLEncoder.encode(BEACH_STATION, "UTF-8");
+        cdate = new JSONObject(get(BWTF.replace("today/", "") + "sample-dates?station=" + key)).getString("latest");
+        JSONObject day = new JSONObject(get(BWTF.replace("today/", "") + "sample-day?station=" + key + "&date=" + cdate));
+        JSONArray ent = day.getJSONObject("cells").getJSONArray("ENTERO");
+        if (ent.length() > 0) cs = ent.getJSONObject(ent.length() - 1).getDouble("value");
+        cover = day.optBoolean("over");
+      } catch (Exception e) { /* optional */ }
       try {
         JSONObject sr = new JSONObject(get(BWTF + "surfrider"));
         limit = sr.optDouble("limit", limit); caution = sr.optDouble("caution", caution);
@@ -205,7 +223,8 @@ final class InfoBar extends View {
           if (BEACH_STATION.equals(o.optString("key"))) { site = o; break; }
         }
       } catch (Exception e) { if (city != null) err.append("water "); }
-      final String fcity = city; final JSONObject fsite = site;
+      final String fcity = city, fcdate = cdate; final Double fcs = cs; final boolean fcover = cover;
+      final JSONObject fsite = site;
       final List<Point> ft = t, fcur = cur; final List<Event> fhl = hl, fce = ce; final List<Hour> fh = h;
       final String ferr = err.length() == 0 ? null : "No data: " + err.toString().trim();
       handler.post(() -> {
@@ -217,6 +236,9 @@ final class InfoBar extends View {
         if (ftemps != null) tempF = ftemps;
         if (frain != null) rainPct = frain;
         cityStatus = fcity;
+        citySample = fcs;
+        cityOver = fcover;
+        cityAge = fcdate == null ? null : ageFromDate(fcdate);
         if (fsite != null) {
           sample = fsite.has("value") && !fsite.isNull("value") ? fsite.optDouble("value") : null;
           int ageDays = fsite.optInt("age_days", -1);
@@ -377,7 +399,7 @@ final class InfoBar extends View {
 
     // Column layout: tide | current | weather | water quality
     // Column layout: tide+current chart | water quality | weather
-    int x0 = 0, x2 = (int) (w * 0.50f), x3 = (int) (w * 0.70f);
+    int x0 = 0, x2 = (int) (w * 0.48f), x3 = (int) (w * 0.71f);
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 
@@ -397,7 +419,10 @@ final class InfoBar extends View {
     long t0 = now - PAST_HOURS * 3_600_000L, t1 = now + FUTURE_HOURS * 3_600_000L;
     float top = 50, bottom = h - 30, mid = (top + bottom) / 2;
 
-    // Header: current state and numbers, then next tide turn.
+    // Location tag (top-right), then header: current state and numbers.
+    String where = "PIER 35";
+    c.drawText(where, right - label.measureText(where), 34, label);
+    right -= (int) label.measureText(where) + 12;
     float x = left;
     if (!current.isEmpty()) {
       float v = interp(current, now);
@@ -419,10 +444,11 @@ final class InfoBar extends View {
       if (nextMax != null) sb.append("max ").append(nextMax.type).append(' ')
           .append(fmt1(Math.abs(nextMax.v))).append(" kt ").append(clock(nextMax.t));
       if (nextSlack != null) sb.append(sb.length() > 0 ? " · " : "").append("slack ").append(clock(nextSlack.t));
-      c.drawText(ellipsize(sb.toString(), right - x, small), x, 34, small);
+      c.drawText(ellipsize(sb.toString(), right - x, headerSmall), x, 34, headerSmall);
     } else {
       c.drawText("TIDE & CURRENT", left, 34, label);
     }
+    right += (int) label.measureText(where) + 12;
     if (tide.size() < 2 && current.isEmpty()) return;
 
     // Midnight bands + hour labels.
@@ -521,11 +547,14 @@ final class InfoBar extends View {
     Hour cur = null;
     for (Hour hr : hours) if (hr.t <= now) cur = hr;
     if (cur == null && !hours.isEmpty()) cur = hours.get(0);
+    String where = "AQUATIC PARK";
+    float whereX = right - label.measureText(where);
+    c.drawText(where, whereX, 34, label);
     if (cur != null) {
       String t = cur.temp + "°";
       c.drawText(t, left, 36, mediumBold);
       float tx = left + mediumBold.measureText(t) + 10;
-      c.drawText(ellipsize(cur.sky, right - tx, small), tx, 34, small);
+      c.drawText(ellipsize(cur.sky, whereX - 12 - tx, small), tx, 34, small);
     } else {
       c.drawText("WEATHER", left, 34, label);
     }
@@ -593,27 +622,56 @@ final class InfoBar extends View {
     c.drawLine(nx, top - 4, nx, bottom, nowPaint);
   }
 
+  /** Two compact rows: city posting status and the latest Surfrider sample. */
   private void drawWater(Canvas c, int left, int right, int h) {
     c.drawText("WATER QUALITY", left, 34, label);
+    float valueX = left + label.measureText("Surfrider") + 14;
+    float maxW = right - valueX - 22;
+    fill.setShader(null);
+
     // City (SFPUC) posting status.
     int color; String text;
     if ("posted".equals(cityStatus)) { color = Color.rgb(0xF5, 0xA6, 0x23); text = "Posted"; }
-    else if ("discharge".equals(cityStatus)) { color = Color.rgb(0xE5, 0x48, 0x4D); text = "Sewage discharge"; }
-    else if ("safe".equals(cityStatus)) { color = Color.rgb(0x46, 0xA7, 0x58); text = "Not posted"; }
-    else { color = Color.GRAY; text = "City: —"; }
-    fill.setShader(null);
+    else if ("discharge".equals(cityStatus)) { color = Color.rgb(0xE5, 0x48, 0x4D); text = "Discharge"; }
+    else if ("safe".equals(cityStatus)) {
+      color = cityOver ? Color.rgb(0xE5, 0x48, 0x4D) : Color.rgb(0x46, 0xA7, 0x58);
+      text = "Not posted";
+    }
+    else { color = Color.GRAY; text = "—"; }
+    c.drawText("City", left, 80, label);
     fill.setColor(color);
-    c.drawCircle(left + 9, 74, 9, fill);
-    c.drawText(ellipsize(text, right - left - 28, small), left + 28, 82, small);
-    c.drawText("City (SFPUC)", left + 28, 104, label);
-    // Surfrider volunteer sample.
+    c.drawCircle(valueX + 7, 74, 7, fill);
+    // Show the latest lab value and its age; prefix the posting if there is one.
+    if (citySample != null) {
+      String m = Math.round(citySample) + (cityAge == null ? "" : " · " + cityAge);
+      text = "safe".equals(cityStatus) || cityStatus == null ? m : text + " · " + m;
+    }
+    c.drawText(ellipsize(text, maxW, small), valueX + 22, 81, small);
+
+    // Surfrider volunteer sample (enterococcus per 100 mL).
+    c.drawText("Surfrider", left, 120, label);
     if (sample != null) {
-      int sc = sampleStale ? Color.GRAY : sampleOver ? Color.rgb(0xE5, 0x48, 0x4D)
-          : sampleCaution ? Color.rgb(0xF5, 0xA6, 0x23) : Color.rgb(0x46, 0xA7, 0x58);
-      fill.setColor(sc);
-      c.drawCircle(left + 9, 131, 7, fill);
-      String s = "Surfrider " + Math.round(sample) + " · " + sampleAge;
-      c.drawText(ellipsize(s, right - left - 28, label), left + 28, 138, label);
+      fill.setColor(sampleStale ? Color.GRAY : sampleOver ? Color.rgb(0xE5, 0x48, 0x4D)
+          : sampleCaution ? Color.rgb(0xF5, 0xA6, 0x23) : Color.rgb(0x46, 0xA7, 0x58));
+      c.drawCircle(valueX + 7, 114, 7, fill);
+      String s = Math.round(sample) + (sampleAge.isEmpty() ? "" : " · " + sampleAge);
+      c.drawText(ellipsize(s, maxW, small), valueX + 22, 121, small);
+    } else {
+      c.drawText("—", valueX + 22, 121, small);
+    }
+  }
+
+
+  /** "today" / "1d ago" / "6d ago" for a yyyy-MM-dd date in SF time. */
+  private static String ageFromDate(String ymd) {
+    try {
+      SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+      f.setTimeZone(SF);
+      String today = f.format(new Date());
+      long days = (f.parse(today).getTime() - f.parse(ymd).getTime()) / 86_400_000L;
+      return days <= 0 ? "today" : days + "d ago";
+    } catch (Exception e) {
+      return null;
     }
   }
 

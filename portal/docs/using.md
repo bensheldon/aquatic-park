@@ -14,9 +14,9 @@
 
 ## Info bar (bottom of the screen)
 Always visible. From left to right:
-- **Tide & current:** past 12 h and next 36 h. The blue curve is the tide (shape only, with high and low times). The amber line is the current at Pier 35: above the middle line is flood, below is ebb, with peak speeds in knots. The header shows the current right now, plus the next max and slack. The white line marks now.
-- **Water quality at Aquatic Park:** whether the city (SFPUC) has posted the beach, and the latest Surfrider volunteer bacteria sample (red = over 104, amber = over 36).
-- **Weather:** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the temperature and conditions right now.
+- **Tide & current (Pier 35):** past 12 h and next 36 h. The blue curve is the tide (shape only, with high and low times). The amber line is the current at Pier 35: above the middle line is flood, below is ebb, with peak speeds in knots. The header shows the current right now, plus the next max and slack. The white line marks now.
+- **Water quality at Aquatic Park:** two rows, each showing the latest enterococcus result and how long ago it was sampled. **City** is the SFPUC weekly lab sample; its dot is green unless the beach is posted, there's a discharge, or the sample is over the limit. If the beach is posted, the row starts with "Posted". **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
+- **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the temperature and conditions right now.
 
 Data refreshes every 15 minutes.
 
