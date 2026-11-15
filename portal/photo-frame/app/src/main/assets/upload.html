@@ -11,7 +11,8 @@ label.btn{display:block;text-align:center;background:#0a84ff;color:#fff;padding:
 progress{width:100%;height:6px;display:none}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .t{position:relative;aspect-ratio:1;background:#222;border-radius:6px;overflow:hidden}
-.t img,.t video{width:100%;height:100%;object-fit:cover;display:block}
+.t img,.t video{width:100%;height:100%;object-fit:contain;display:block}
+.t .shape{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:2px 6px;border-radius:4px}
 .t button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:30px;height:30px;
 background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:30px;padding:0}
 .t .badge{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;
@@ -92,7 +93,12 @@ async function load(){
       m=document.createElement('img');m.loading='lazy';m.src=src;
     }
     const x=document.createElement('button');x.textContent='×';x.onclick=()=>del(n,d);
-    d.prepend(m);d.append(x);grid.append(d);
+    // Whole image is shown (no cropping); label its orientation once it loads.
+    const tag=document.createElement('span');tag.className='shape';
+    const label=(w,h)=>{if(w&&h)tag.textContent=w>h?'Landscape':w<h?'Portrait':'Square'};
+    if(m.tagName==='VIDEO')m.onloadedmetadata=()=>label(m.videoWidth,m.videoHeight);
+    else m.onload=()=>label(m.naturalWidth,m.naturalHeight);
+    d.prepend(m);d.append(tag,x);grid.append(d);
   }
 }
 load();
