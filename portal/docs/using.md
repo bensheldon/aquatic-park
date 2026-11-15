@@ -7,7 +7,7 @@
 | Middle third | Show or hide the QR code and the **Quit** button (upper-left) |
 | Right third | Next slide |
 
-- The controls start hidden. They hide again on their own after 60 s, and stay visible while the frame is empty.
+- The controls start hidden. They hide again on their own after 30 s, and stay visible while the frame is empty.
 - Photos show for 30 s. Videos play muted to the end, capped at 60 s. Every change is a 1 s crossfade.
 - Landscape photos and videos zoom to fill the screen, cropping at most 20%. Portrait ones are never cropped. Portrait photos show two side by side.
 - Launch it from **Home → Apps → Photo Frame**. **Quit** closes it and stops the upload server.

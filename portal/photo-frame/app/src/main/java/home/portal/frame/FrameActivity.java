@@ -52,7 +52,7 @@ import java.util.concurrent.Executors;
 public class FrameActivity extends Activity {
   private static final long INTERVAL_MS = 30_000;
   private static final long FADE_MS = 1_000;
-  private static final long QR_VISIBLE_MS = 60_000;
+  private static final long QR_VISIBLE_MS = 30_000;
   /** Longer videos are cut off here and the slideshow moves on. */
   private static final long MAX_VIDEO_MS = 60_000;
   /**
