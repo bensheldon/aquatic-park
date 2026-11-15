@@ -123,12 +123,19 @@ public class FrameActivity extends Activity {
     qrPanel = new LinearLayout(this);
     qrPanel.setOrientation(LinearLayout.VERTICAL);
     qrPanel.setGravity(Gravity.CENTER_HORIZONTAL);
-    qrPanel.setBackgroundColor(Color.WHITE);
+    // Same translucent dark style as the Quit button. The QR itself sits on a white
+    // tile so phone cameras still get a light quiet zone around it.
+    qrPanel.setBackground(controlBackground(32));
     qrPanel.setPadding(24, 24, 24, 16);
     qrImage = new ImageView(this);
-    qrPanel.addView(qrImage, new LinearLayout.LayoutParams(320, 320));
+    GradientDrawable tile = new GradientDrawable();
+    tile.setColor(Color.WHITE);
+    tile.setCornerRadius(16);
+    qrImage.setBackground(tile);
+    qrImage.setPadding(16, 16, 16, 16);
+    qrPanel.addView(qrImage, new LinearLayout.LayoutParams(352, 352));
     qrCaption = new TextView(this);
-    qrCaption.setTextColor(Color.BLACK);
+    qrCaption.setTextColor(Color.rgb(0xF0, 0xF0, 0xF0));
     qrCaption.setTextSize(15);
     qrCaption.setGravity(Gravity.CENTER);
     qrCaption.setPadding(0, 12, 0, 0);
@@ -141,23 +148,19 @@ public class FrameActivity extends Activity {
     qlp.setMargins(32, 32, 32, 32);
     root.addView(qrPanel, qlp);
 
-    // Quit lives in the upper-left and shows/hides along with the QR code. The top
-    // margin keeps it below the Portal's system overlay strip (back/home icons).
+    // Quit lives in the upper-left corner and shows/hides along with the QR code.
     quitButton = new Button(this);
     quitButton.setText("Quit");
     quitButton.setAllCaps(false);
     quitButton.setTextSize(18);
     quitButton.setTextColor(Color.rgb(0xF0, 0xF0, 0xF0));
-    GradientDrawable pill = new GradientDrawable();
-    pill.setColor(Color.argb(200, 0x2B, 0x2B, 0x2B));
-    pill.setCornerRadius(48);
-    quitButton.setBackground(pill);
+    quitButton.setBackground(controlBackground(48));
     quitButton.setPadding(48, 0, 48, 0);
     quitButton.setMinHeight(104);
     quitButton.setOnClickListener(v -> finishAndRemoveTask());
     FrameLayout.LayoutParams quitLp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, 104, Gravity.TOP | Gravity.START);
-    quitLp.setMargins(32, 112, 32, 32);
+    quitLp.setMargins(32, 32, 32, 32);
     root.addView(quitButton, quitLp);
 
     // Tap zones: left third = back, middle = toggle QR, right third = next.
@@ -268,6 +271,14 @@ public class FrameActivity extends Activity {
       historyPos = history.size() - 1;
       showNext();
     });
+  }
+
+  /** Translucent dark rounded background shared by the on-screen controls. */
+  private static GradientDrawable controlBackground(float radius) {
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(Color.argb(200, 0x2B, 0x2B, 0x2B));
+    d.setCornerRadius(radius);
+    return d;
   }
 
   private void setControlsVisible(boolean visible) {
