@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
  *   GET  /photo/NAME?t=TOKEN       the photo/video (thumbnails; supports Range)
  *   POST /api/upload?t=TOKEN       raw body; Content-Type picks .jpg or a video extension
  *   POST /api/delete?t=TOKEN&name= delete a photo/video
+ *   POST /api/update?t=TOKEN       raw APK body -> self-update (confirm on the Portal)
  */
 final class UploadServer {
   static final int PORT = 8080;
@@ -47,11 +48,14 @@ final class UploadServer {
   private final String token;
   private final String page;
   private final Consumer<File> onChange;
+  private final Consumer<File> onUpdate;
   private final ExecutorService pool = Executors.newFixedThreadPool(4);
   private final SecureRandom random = new SecureRandom();
   private ServerSocket server;
 
-  UploadServer(File dir, String token, String page, Consumer<File> onChange) {
+  UploadServer(File dir, String token, String page, Consumer<File> onChange,
+      Consumer<File> onUpdate) {
+    this.onUpdate = onUpdate;
     this.dir = dir;
     this.page = page;
     this.token = token;
@@ -152,6 +156,8 @@ final class UploadServer {
         servePhoto(out, path.substring("/photo/".length()), range);
       } else if (method.equals("POST") && path.equals("/api/upload")) {
         upload(in, out, contentLength, contentType);
+      } else if (method.equals("POST") && path.equals("/api/update")) {
+        selfUpdate(in, out, contentLength);
       } else if (method.equals("POST") && path.equals("/api/delete")) {
         delete(out, query.get("name"));
       } else {
@@ -269,6 +275,20 @@ final class UploadServer {
     }
     onChange.accept(new File(dir, name));
     send(out, 200, "application/json", "{\"name\":\"" + name + "\"}");
+  }
+
+  /** Saves an uploaded APK outside the photos dir and hands it to the activity to install. */
+  private void selfUpdate(InputStream in, OutputStream out, long length) throws IOException {
+    if (length <= 0 || length > 200L * 1024 * 1024) {
+      send(out, 413, "text/plain", "APK missing or too large\n");
+      return;
+    }
+    File apk = new File(dir.getParentFile(), "update.apk");
+    try (OutputStream fout = new FileOutputStream(apk)) {
+      copy(in, fout, length);
+    }
+    onUpdate.accept(apk);
+    send(out, 200, "text/plain", "Received. Confirm the install on the Portal's screen.\n");
   }
 
   private void delete(OutputStream out, String name) throws IOException {

@@ -36,3 +36,12 @@ adb shell am start -n home.portal.frame/.FrameActivity
 ## Video notes
 - Tested on the device: an HEVC `.mov` like the iPhone default, and the same clip with 90° rotation metadata (how iPhone portrait videos are stored). The rotated one plays upright. H.264 `.mp4` has not been tested yet.
 - Videos use a TextureView, unlike a SurfaceView, so they can crossfade with photos.
+
+## Self-update (no adb needed)
+- `bin/update-frame <portal-ip>` builds the APK and POSTs it to `/api/update`. Photo Frame must be in the foreground. The Portal then shows Android's "install an update" dialog, which someone has to confirm on the device.
+- This needs the "install unknown apps" app-op, granted once over adb: `adb shell appops set home.portal.frame REQUEST_INSTALL_PACKAGES allow` (undo: `... default`).
+- The script reads the token over adb when a device is connected; otherwise set `PORTAL_FRAME_TOKEN` to the `t=` value from the QR URL.
+- Silent install (device owner) isn't possible.
+
+## adb after reboots
+- USB debugging comes back on its own after a power cycle, but only over USB. After plugging in, the adb interface takes about 30 s to appear (it starts as a vendor 255/255 interface and switches to 255/66). Wi-Fi adb (`adb tcpip 5555`) has to be re-enabled after every reboot.

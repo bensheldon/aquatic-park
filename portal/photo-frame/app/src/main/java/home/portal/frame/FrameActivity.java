@@ -1,7 +1,10 @@
 package home.portal.frame;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -176,13 +179,17 @@ public class FrameActivity extends Activity {
     } catch (java.io.IOException e) {
       page = "Upload page missing";
     }
-    server = new UploadServer(photosDir, token, page, this::onPhotosChanged);
+    server = new UploadServer(photosDir, token, page, this::onPhotosChanged, this::installUpdate);
     try {
       server.start();
     } catch (Exception e) {
       qrCaption.setText("Upload server failed: " + e.getMessage());
     }
+    // Start with the controls hidden; they appear on a middle tap, or automatically
+    // when there's nothing to show yet.
     showQr();
+    handler.removeCallbacks(hideQr);
+    setControlsVisible(false);
   }
 
   private String loadToken() {
@@ -195,6 +202,57 @@ public class FrameActivity extends Activity {
       prefs.edit().putString("token", t).apply();
     }
     return t;
+  }
+
+  private static final String ACTION_INSTALL_STATUS = "home.portal.frame.INSTALL_STATUS";
+
+  /**
+   * Self-update: installs an APK pushed to /api/update via PackageInstaller. Android shows
+   * a confirmation dialog on the Portal. The app needs the "install unknown apps" app-op,
+   * granted once via adb (see notes/photo-frame.md). APKs must be signed with the same key.
+   */
+  private void installUpdate(File apk) {
+    runOnUiThread(() -> {
+      try {
+        PackageInstaller pi = getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+            new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        int id = pi.createSession(params);
+        try (PackageInstaller.Session session = pi.openSession(id)) {
+          try (java.io.InputStream in = new java.io.FileInputStream(apk);
+               java.io.OutputStream out = session.openWrite("update.apk", 0, apk.length())) {
+            byte[] buf = new byte[64 * 1024];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            session.fsync(out);
+          }
+          Intent status = new Intent(this, FrameActivity.class).setAction(ACTION_INSTALL_STATUS);
+          PendingIntent pending = PendingIntent.getActivity(this, 0, status,
+              PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+          session.commit(pending.getIntentSender());
+        }
+        qrCaption.setText("Installing update…");
+      } catch (Exception e) {
+        qrCaption.setText("Update failed: " + e.getMessage());
+        setControlsVisible(true);
+      } finally {
+        apk.delete();
+      }
+    });
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    if (!ACTION_INSTALL_STATUS.equals(intent.getAction())) return;
+    int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+      Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+      if (confirm != null) startActivity(confirm);
+    } else if (status != PackageInstaller.STATUS_SUCCESS) {
+      qrCaption.setText("Update failed: "
+          + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+      setControlsVisible(true);
+    }
   }
 
   /** Called from the server thread after an upload (file) or delete (null). */
