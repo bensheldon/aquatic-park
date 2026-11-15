@@ -112,12 +112,17 @@ public class FrameActivity extends Activity {
     empty.setTextSize(20);
     empty.setPadding(48, 48, 48, 48);
     empty.setText("No photos or videos yet.\n\nScan the QR code with your phone to add some.");
-    root.addView(back);
-    root.addView(front);
+    FrameLayout.LayoutParams mediaLp = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+    mediaLp.bottomMargin = InfoBar.HEIGHT;
+    root.addView(back, new FrameLayout.LayoutParams(mediaLp));
+    root.addView(front, new FrameLayout.LayoutParams(mediaLp));
     videoView = new TextureView(this);
     videoView.setAlpha(0f);
-    root.addView(videoView, new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    root.addView(videoView, new FrameLayout.LayoutParams(mediaLp));
+    // Persistent tide/current/weather bar along the bottom.
+    root.addView(new InfoBar(this), new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT, InfoBar.HEIGHT, Gravity.BOTTOM));
     root.addView(empty);
 
     qrPanel = new LinearLayout(this);
@@ -140,7 +145,7 @@ public class FrameActivity extends Activity {
     FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
         Gravity.BOTTOM | Gravity.END);
-    qlp.setMargins(32, 32, 32, 32);
+    qlp.setMargins(32, 32, 32, 32 + InfoBar.HEIGHT);
     root.addView(qrPanel, qlp);
 
     // Quit lives in the upper-left corner and shows/hides along with the QR code.

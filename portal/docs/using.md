@@ -12,6 +12,14 @@
 - Landscape photos and videos zoom to fill the screen, cropping at most 20%. Portrait ones are never cropped. Portrait photos show two side by side.
 - Launch it from **Home → Apps → Photo Frame**. **Quit** closes it and stops the upload server.
 
+## Info bar (bottom of the screen)
+Always visible. From left to right:
+- **Tide & current:** past 12 h and next 36 h. The blue curve is the tide (shape only, with high and low times). The amber line is the current at Pier 35: above the middle line is flood, below is ebb, with peak speeds in knots. The header shows the current right now, plus the next max and slack. The white line marks now.
+- **Water quality at Aquatic Park:** whether the city (SFPUC) has posted the beach, and the latest Surfrider volunteer bacteria sample (red = over 104, amber = over 36).
+- **Weather:** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the temperature and conditions right now.
+
+Data refreshes every 15 minutes.
+
 ## From a phone
 1. Tap the middle of the frame and scan the QR code with the phone's camera.
 2. Safari opens the upload page. Tap **Add photos & videos** and pick items.

@@ -1,0 +1,639 @@
+package home.portal.frame;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Persistent bottom bar for swimming at Aquatic Park, SF:
+ * Layout: tide+current chart | water quality | weather.
+ *   tides     NOAA CO-OPS station 9414290 (San Francisco)
+ *   currents  NOAA CO-OPS SFB1205 "North Point, Pier 35", bin 15 (12 ft)
+ *   weather   NWS hourly forecast, gridpoint MTR/85,107 (Aquatic Park)
+ *   water     bwtf-sf.vercel.app (Surfrider SF's unofficial dashboard; undocumented):
+ *             SFPUC posting status for Aquatic Park (station BAY#211_SL) and the latest
+ *             Surfrider Blue Water Task Force enterococcus sample there
+ * Fetches every 15 min on a background thread and draws everything itself.
+ */
+final class InfoBar extends View {
+  static final int HEIGHT = 150;
+
+  private static final String NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter";
+  private static final String TIDE_STATION = "9414290";
+  private static final String CURRENT_STATION = "SFB1205";
+  private static final String CURRENT_BIN = "15";
+  private static final String NWS_HOURLY = "https://api.weather.gov/gridpoints/MTR/85,107/forecast/hourly";
+  /** Raw gridpoint series (temperature, chance of rain) for the 48h weather chart. */
+  private static final String NWS_GRID = "https://api.weather.gov/gridpoints/MTR/85,107";
+  /** Observed temperatures for the past hours (forecast series start mid-day). */
+  private static final String NWS_OBS = "https://api.weather.gov/stations/SFOC1/observations?limit=40";
+  private static final String BWTF = "https://bwtf-sf.vercel.app/api/today/";
+  private static final String BEACH_STATION = "BAY#211_SL"; // Aquatic Park
+  private static final long REFRESH_MS = 15 * 60_000;
+  private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
+
+  // ---- data (replaced wholesale on the UI thread) ----
+  private static final class Point { long t; float v; Point(long t, float v) { this.t = t; this.v = v; } }
+  private static final class Event { long t; String type; float v; Event(long t, String type, float v) { this.t = t; this.type = type; this.v = v; } }
+  private static final class Hour { long t; int temp; String wind; String sky; }
+
+  private List<Point> tide = new ArrayList<>();      // today, 6-min, ft MLLW
+  private List<Event> tideHiLo = new ArrayList<>();  // today + tomorrow
+  private List<Point> current = new ArrayList<>();   // today + tomorrow, 30-min, knots (+flood)
+  private List<Event> currentEvents = new ArrayList<>(); // flood/ebb max + slack
+  private List<Hour> hours = new ArrayList<>();
+  private List<Point> tempF = new ArrayList<>();     // observed (past) + forecast, hourly, °F
+  private List<Point> rainPct = new ArrayList<>();   // forecast chance of rain, hourly, %
+  /** SFPUC map status today: safe | posted | discharge | null (unknown). */
+  private String cityStatus;
+  /** Latest Surfrider sample (enterococcus MPN/100 mL), its age text, and limits. */
+  private Double sample; private String sampleAge; private boolean sampleOver, sampleCaution, sampleStale;
+  private long fetchedAt;
+  private String error;
+
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private final ExecutorService io = Executors.newSingleThreadExecutor();
+  private final Runnable refresh = this::refresh;
+  private final Runnable redraw = new Runnable() {
+    @Override public void run() { invalidate(); handler.postDelayed(this, 60_000); }
+  };
+
+  private final Paint bg = new Paint();
+  private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint divider = new Paint();
+  private final Paint gridFaint = new Paint();
+  private final Paint currentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint currentLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint labelAmber = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mediumBold = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint tideLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint nowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint tempPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint tempLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint rainPaint = new Paint();
+  private final Paint rainLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+  InfoBar(Context c) {
+    super(c);
+    bg.setColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
+    label.setTextSize(17);
+    label.setLetterSpacing(0.08f);
+    big.setColor(Color.rgb(0xF0, 0xF0, 0xF0));
+    big.setTextSize(30);
+    big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    small.setTextSize(19);
+    line.setColor(Color.rgb(0x5A, 0xB8, 0xFF));
+    line.setStrokeWidth(3);
+    line.setStyle(Paint.Style.STROKE);
+    marker.setColor(Color.rgb(0xFF, 0xC8, 0x3C));
+    marker.setStrokeWidth(2);
+    divider.setColor(Color.argb(60, 255, 255, 255));
+    gridFaint.setColor(Color.argb(28, 255, 255, 255));
+    int amber = Color.rgb(0xFF, 0xB0, 0x3B);
+    currentPaint.setColor(amber);
+    currentPaint.setStrokeWidth(3);
+    currentLabel.setColor(amber);
+    currentLabel.setTextSize(15);
+    labelAmber.setColor(amber);
+    labelAmber.setTextSize(17);
+    labelAmber.setLetterSpacing(0.08f);
+    mediumBold.setColor(Color.rgb(0xF0, 0xF0, 0xF0));
+    mediumBold.setTextSize(24);
+    mediumBold.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    tideLabel.setColor(Color.rgb(0x8C, 0xC8, 0xFF));
+    tideLabel.setTextSize(14);
+    nowPaint.setColor(Color.WHITE);
+    nowPaint.setStrokeWidth(2);
+    tempPaint.setColor(Color.rgb(0xFF, 0x7A, 0x6B));
+    tempPaint.setStrokeWidth(3);
+    tempPaint.setStyle(Paint.Style.STROKE);
+    tempLabel.setColor(Color.rgb(0xFF, 0x9A, 0x8C));
+    tempLabel.setTextSize(15);
+    rainPaint.setColor(Color.argb(150, 0x5A, 0xB8, 0xFF));
+    rainLabel.setColor(Color.rgb(0x8C, 0xC8, 0xFF));
+    rainLabel.setTextSize(14);
+  }
+
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    handler.post(refresh);
+    handler.post(redraw);
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    super.onDetachedFromWindow();
+    handler.removeCallbacksAndMessages(null);
+    io.shutdownNow();
+  }
+
+  private void refresh() {
+    handler.removeCallbacks(refresh);
+    io.execute(() -> {
+      List<Point> t = null, cur = null; List<Event> hl = null, ce = null; List<Hour> h = null;
+      StringBuilder err = new StringBuilder();
+      String win = "&begin_date=" + windowStart() + "&range=" + (PAST_HOURS + FUTURE_HOURS);
+      try { t = points(noaa("station=" + TIDE_STATION + "&product=predictions&datum=MLLW&interval=6" + win), "predictions", "t", "v"); } catch (Exception e) { err.append("tides "); }
+      try { hl = events(noaa("station=" + TIDE_STATION + "&product=predictions&datum=MLLW&interval=hilo" + win), "predictions", "t", "type", "v"); } catch (Exception e) { err.append("tides "); }
+      String cb = "station=" + CURRENT_STATION + "&bin=" + CURRENT_BIN + "&product=currents_predictions" + win;
+      try { cur = points(noaa(cb + "&interval=30"), "current_predictions.cp", "Time", "Velocity_Major"); } catch (Exception e) { err.append("currents "); }
+      try { ce = events(noaa(cb + "&interval=max_slack"), "current_predictions.cp", "Time", "Type", "Velocity_Major"); } catch (Exception e) { err.append("currents "); }
+      try { h = weather(); } catch (Exception e) { err.append("weather "); }
+      List<Point> temps = null, rain = null;
+      try {
+        JSONObject grid = new JSONObject(get(NWS_GRID)).getJSONObject("properties");
+        temps = series(grid.getJSONObject("temperature").getJSONArray("values"), true);
+        rain = series(grid.getJSONObject("probabilityOfPrecipitation").getJSONArray("values"), false);
+        try {
+          List<Point> obs = observations();
+          long firstForecast = temps.isEmpty() ? Long.MAX_VALUE : temps.get(0).t;
+          List<Point> merged = new ArrayList<>();
+          for (Point o : obs) if (o.t < firstForecast) merged.add(o);
+          merged.addAll(temps);
+          temps = merged;
+        } catch (Exception ignored) {
+          // past temperatures are optional
+        }
+      } catch (Exception e) { err.append("weather "); }
+      final List<Point> ftemps = temps, frain = rain;
+      String city = null; JSONObject site = null; double limit = 104, caution = 36;
+      try {
+        JSONObject days = new JSONObject(get(BWTF + "replay")).getJSONObject("stations").getJSONObject(BEACH_STATION);
+        String last = null;
+        for (java.util.Iterator<String> it = days.keys(); it.hasNext(); ) { String d = it.next(); if (last == null || d.compareTo(last) > 0) last = d; }
+        if (last != null) city = days.optString(last, null);
+      } catch (Exception e) { err.append("water "); }
+      try {
+        JSONObject sr = new JSONObject(get(BWTF + "surfrider"));
+        limit = sr.optDouble("limit", limit); caution = sr.optDouble("caution", caution);
+        JSONArray sites = sr.getJSONArray("sites");
+        for (int i = 0; i < sites.length(); i++) {
+          JSONObject o = sites.getJSONObject(i);
+          if (BEACH_STATION.equals(o.optString("key"))) { site = o; break; }
+        }
+      } catch (Exception e) { if (city != null) err.append("water "); }
+      final String fcity = city; final JSONObject fsite = site;
+      final List<Point> ft = t, fcur = cur; final List<Event> fhl = hl, fce = ce; final List<Hour> fh = h;
+      final String ferr = err.length() == 0 ? null : "No data: " + err.toString().trim();
+      handler.post(() -> {
+        if (ft != null) tide = ft;
+        if (fhl != null) tideHiLo = fhl;
+        if (fcur != null) current = fcur;
+        if (fce != null) currentEvents = fce;
+        if (fh != null) hours = fh;
+        if (ftemps != null) tempF = ftemps;
+        if (frain != null) rainPct = frain;
+        cityStatus = fcity;
+        if (fsite != null) {
+          sample = fsite.has("value") && !fsite.isNull("value") ? fsite.optDouble("value") : null;
+          int ageDays = fsite.optInt("age_days", -1);
+          sampleAge = ageDays < 0 ? "" : ageDays == 0 ? "today" : ageDays + "d ago";
+          sampleOver = fsite.optBoolean("over");
+          sampleCaution = fsite.optBoolean("caution");
+          sampleStale = fsite.optBoolean("stale");
+        }
+        error = ferr;
+        fetchedAt = System.currentTimeMillis();
+        invalidate();
+      });
+    });
+    handler.postDelayed(refresh, REFRESH_MS);
+  }
+
+  // ---------------------------------------------------------------- fetching
+
+  /** Chart window: this many hours back from now and forward from now. */
+  private static final int PAST_HOURS = 12, FUTURE_HOURS = 36;
+
+  /** NOAA begin_date for PAST_HOURS ago, on the hour, URL-encoded ("yyyyMMdd HH:mm"). */
+  private static String windowStart() {
+    SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd'%20'HH:00", Locale.US);
+    f.setTimeZone(SF);
+    return f.format(new Date(System.currentTimeMillis() - PAST_HOURS * 3_600_000L));
+  }
+
+  private static JSONObject noaa(String query) throws Exception {
+    return new JSONObject(get(NOAA + "?" + query + "&units=english&time_zone=lst_ldt&format=json&application=portal_photo_frame"));
+  }
+
+  private static JSONArray at(JSONObject o, String path) throws Exception {
+    String[] parts = path.split("\\.");
+    for (int i = 0; i < parts.length - 1; i++) o = o.getJSONObject(parts[i]);
+    return o.getJSONArray(parts[parts.length - 1]);
+  }
+
+  private static long noaaTime(String s) throws Exception {
+    SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+    f.setTimeZone(SF);
+    return f.parse(s).getTime();
+  }
+
+  private static List<Point> points(JSONObject o, String path, String tk, String vk) throws Exception {
+    JSONArray a = at(o, path);
+    List<Point> out = new ArrayList<>();
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject p = a.getJSONObject(i);
+      out.add(new Point(noaaTime(p.getString(tk)), (float) p.getDouble(vk)));
+    }
+    return out;
+  }
+
+  private static List<Event> events(JSONObject o, String path, String tk, String typek, String vk) throws Exception {
+    JSONArray a = at(o, path);
+    List<Event> out = new ArrayList<>();
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject p = a.getJSONObject(i);
+      out.add(new Event(noaaTime(p.getString(tk)), p.getString(typek), (float) p.getDouble(vk)));
+    }
+    return out;
+  }
+
+  private static List<Hour> weather() throws Exception {
+    JSONArray periods = new JSONObject(get(NWS_HOURLY)).getJSONObject("properties").getJSONArray("periods");
+    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US);
+    List<Hour> out = new ArrayList<>();
+    for (int i = 0; i < Math.min(periods.length(), 24); i++) {
+      JSONObject p = periods.getJSONObject(i);
+      Hour h = new Hour();
+      h.t = iso.parse(p.getString("startTime")).getTime();
+      h.temp = p.getInt("temperature");
+      h.wind = p.optString("windDirection") + " " + p.optString("windSpeed").replace(" mph", "");
+      h.sky = p.optString("shortForecast");
+      out.add(h);
+    }
+    return out;
+  }
+
+  /**
+   * Expands NWS gridpoint values ("2026-11-15T16:00:00+00:00/PT2H") into hourly points.
+   * Temperatures arrive in °C and are converted to °F.
+   */
+  private static List<Point> series(JSONArray values, boolean celsius) throws Exception {
+    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US);
+    List<Point> out = new ArrayList<>();
+    for (int i = 0; i < values.length(); i++) {
+      JSONObject o = values.getJSONObject(i);
+      if (o.isNull("value")) continue;
+      String[] vt = o.getString("validTime").split("/");
+      long start = iso.parse(vt[0]).getTime();
+      int hoursLong = durationHours(vt.length > 1 ? vt[1] : "PT1H");
+      float v = (float) o.getDouble("value");
+      if (celsius) v = v * 9f / 5f + 32f;
+      for (int k = 0; k < hoursLong; k++) out.add(new Point(start + k * 3_600_000L, v));
+    }
+    return out;
+  }
+
+  /** ISO-8601 duration like P1DT6H or PT3H, in whole hours (min 1). */
+  private static int durationHours(String d) {
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("P(?:(\\d+)D)?(?:T(?:(\\d+)H)?)?").matcher(d);
+    if (!m.find()) return 1;
+    int days = m.group(1) == null ? 0 : Integer.parseInt(m.group(1));
+    int hrs = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
+    return Math.max(1, days * 24 + hrs);
+  }
+
+  private static List<Point> observations() throws Exception {
+    JSONArray f = new JSONObject(get(NWS_OBS)).getJSONArray("features");
+    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US);
+    List<Point> out = new ArrayList<>();
+    for (int i = f.length() - 1; i >= 0; i--) { // API returns newest first
+      JSONObject p = f.getJSONObject(i).getJSONObject("properties");
+      JSONObject t = p.optJSONObject("temperature");
+      if (t == null || t.isNull("value")) continue;
+      out.add(new Point(iso.parse(p.getString("timestamp")).getTime(), (float) (t.getDouble("value") * 9 / 5 + 32)));
+    }
+    return out;
+  }
+
+  private static String get(String url) throws Exception {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(15_000);
+    c.setReadTimeout(20_000);
+    c.setRequestProperty("User-Agent", "portal-photo-frame (personal use)"); // NWS requires one
+    c.setRequestProperty("Accept", "application/geo+json, application/json");
+    try (InputStream in = c.getInputStream()) {
+      ByteArrayOutputStream b = new ByteArrayOutputStream();
+      byte[] buf = new byte[16 * 1024];
+      for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+      return b.toString("UTF-8");
+    } finally {
+      c.disconnect();
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  private static String clock(long t) {
+    SimpleDateFormat f = new SimpleDateFormat("h:mma", Locale.US);
+    f.setTimeZone(SF);
+    return f.format(new Date(t)).toLowerCase(Locale.US).replace("m", "");
+  }
+
+  private static String hourLabel(long t) {
+    SimpleDateFormat f = new SimpleDateFormat("ha", Locale.US);
+    f.setTimeZone(SF);
+    return f.format(new Date(t)).toLowerCase(Locale.US).replace("m", "");
+  }
+
+  @Override
+  protected void onDraw(Canvas c) {
+    int w = getWidth(), h = getHeight();
+    c.drawRect(0, 0, w, h, bg);
+    long now = System.currentTimeMillis();
+
+    // Column layout: tide | current | weather | water quality
+    // Column layout: tide+current chart | water quality | weather
+    int x0 = 0, x2 = (int) (w * 0.50f), x3 = (int) (w * 0.70f);
+    c.drawRect(x2, 20, x2 + 1, h - 20, divider);
+    c.drawRect(x3, 20, x3 + 1, h - 20, divider);
+
+    drawChart(c, x0 + 24, x2 - 20, h, now);
+    drawWater(c, x2 + 20, x3 - 12, h);
+    drawWeather(c, x3 + 20, w - 20, h, now);
+
+    if (error != null) c.drawText(error, w - 16 - small.measureText(error), h - 8, label);
+  }
+
+  /**
+   * One chart over the window (past 12h .. next 36h): the tide as a filled blue curve
+   * (shape only, no heights) and the Pier 35 current as an amber line around a zero
+   * axis (above = flood, below = ebb). Header text gives the current numbers.
+   */
+  private void drawChart(Canvas c, int left, int right, int h, long now) {
+    long t0 = now - PAST_HOURS * 3_600_000L, t1 = now + FUTURE_HOURS * 3_600_000L;
+    float top = 50, bottom = h - 30, mid = (top + bottom) / 2;
+
+    // Header: current state and numbers, then next tide turn.
+    float x = left;
+    if (!current.isEmpty()) {
+      float v = interp(current, now);
+      String state = Math.abs(v) < 0.2f ? "SLACK" : v >= 0 ? "FLOOD →" : "EBB ←";
+      currentPaint.setStyle(Paint.Style.FILL);
+      c.drawText(state, x, 34, labelAmber);
+      x += labelAmber.measureText(state) + 10;
+      String speed = fmt1(Math.abs(v)) + " kt";
+      c.drawText(speed, x, 36, mediumBold);
+      x += mediumBold.measureText(speed) + 16;
+      Event nextMax = null, nextSlack = null;
+      for (Event e : currentEvents) {
+        if (e.t <= now) continue;
+        if (e.type.equals("slack")) { if (nextSlack == null) nextSlack = e; }
+        else if (nextMax == null) nextMax = e;
+        if (nextMax != null && nextSlack != null) break;
+      }
+      StringBuilder sb = new StringBuilder();
+      if (nextMax != null) sb.append("max ").append(nextMax.type).append(' ')
+          .append(fmt1(Math.abs(nextMax.v))).append(" kt ").append(clock(nextMax.t));
+      if (nextSlack != null) sb.append(sb.length() > 0 ? " · " : "").append("slack ").append(clock(nextSlack.t));
+      c.drawText(ellipsize(sb.toString(), right - x, small), x, 34, small);
+    } else {
+      c.drawText("TIDE & CURRENT", left, 34, label);
+    }
+    if (tide.size() < 2 && current.isEmpty()) return;
+
+    // Midnight bands + hour labels.
+    Calendar cal = Calendar.getInstance(SF);
+    cal.setTimeInMillis(t0);
+    cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+    for (long t = cal.getTimeInMillis(); t <= t1; t += 3_600_000L) {
+      cal.setTimeInMillis(t);
+      int hr = cal.get(Calendar.HOUR_OF_DAY);
+      if (hr % 6 != 0 || t < t0) continue;
+      float gx = left + (right - left) * (t - t0) / (float) (t1 - t0);
+      c.drawLine(gx, top, gx, bottom, hr == 0 ? divider : gridFaint);
+      String s = hr == 0 ? new SimpleDateFormat("EEE", Locale.US).format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
+      c.drawText(s, gx - label.measureText(s) / 2, h - 8, label);
+    }
+
+    // Tide curve (scaled to the window's own min/max).
+    if (tide.size() >= 2) {
+      float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+      for (Point p : tide) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+      float range = Math.max(hi - lo, 0.5f);
+      Path path = new Path(), area = new Path();
+      boolean started = false;
+      float lastX = left;
+      for (Point p : tide) {
+        if (p.t < t0 || p.t > t1) continue;
+        float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+        float py = bottom - (bottom - top) * (p.v - lo) / range;
+        if (!started) { path.moveTo(px, py); area.moveTo(px, bottom); started = true; }
+        path.lineTo(px, py); area.lineTo(px, py); lastX = px;
+      }
+      area.lineTo(lastX, bottom);
+      area.close();
+      fill.setShader(new LinearGradient(0, top, 0, bottom, Color.argb(90, 90, 184, 255), Color.argb(8, 90, 184, 255), Shader.TileMode.CLAMP));
+      c.drawPath(area, fill);
+      fill.setShader(null);
+      c.drawPath(path, line);
+      // High/low times on the curve.
+      for (Event e : tideHiLo) {
+        if (e.t < t0 || e.t > t1) continue;
+        float px = left + (right - left) * (e.t - t0) / (float) (t1 - t0);
+        float py = bottom - (bottom - top) * (e.v - lo) / range;
+        String s = (e.type.equals("H") ? "H " : "L ") + clock(e.t);
+        float tx = Math.max(left, Math.min(right - tideLabel.measureText(s), px - tideLabel.measureText(s) / 2));
+        c.drawText(s, tx, e.type.equals("H") ? Math.max(py - 6, top + 2) : Math.min(py + 18, bottom - 2), tideLabel);
+      }
+    }
+
+    // Current line around a zero axis; amplitude scaled to the window's max speed.
+    if (current.size() >= 2) {
+      float max = 0.5f;
+      for (Point p : current) if (p.t >= t0 && p.t <= t1) max = Math.max(max, Math.abs(p.v));
+      float amp = (bottom - top) / 2 - 4;
+      c.drawLine(left, mid, right, mid, gridFaint);
+      Path path = new Path();
+      boolean started = false;
+      for (Point p : current) {
+        if (p.t < t0 || p.t > t1) continue;
+        float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+        float py = mid - amp * p.v / max;
+        if (!started) { path.moveTo(px, py); started = true; } else path.lineTo(px, py);
+      }
+      currentPaint.setStyle(Paint.Style.STROKE);
+      c.drawPath(path, currentPaint);
+      // Peak flood/ebb speeds.
+      for (Event e : currentEvents) {
+        if (e.t < t0 || e.t > t1 || e.type.equals("slack")) continue;
+        float px = left + (right - left) * (e.t - t0) / (float) (t1 - t0);
+        float py = mid - amp * e.v / max;
+        String s = fmt1(Math.abs(e.v));
+        float tx = Math.max(left, Math.min(right - currentLabel.measureText(s), px - currentLabel.measureText(s) / 2));
+        c.drawText(s, tx, e.v >= 0 ? py - 5 : py + 16, currentLabel);
+      }
+    }
+
+    // Now marker.
+    float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
+    c.drawLine(nx, top - 4, nx, bottom, nowPaint);
+    if (!current.isEmpty()) {
+      float max = 0.5f;
+      for (Point p : current) if (p.t >= t0 && p.t <= t1) max = Math.max(max, Math.abs(p.v));
+      float amp = (bottom - top) / 2 - 4;
+      currentPaint.setStyle(Paint.Style.FILL);
+      c.drawCircle(nx, mid - amp * interp(current, now) / max, 5, currentPaint);
+    }
+  }
+
+  /**
+   * Weather over the same window as the tide chart: temperature line (°F) and
+   * chance-of-rain bars. Header shows the current temperature and conditions.
+   */
+  private void drawWeather(Canvas c, int left, int right, int h, long now) {
+    long t0 = now - PAST_HOURS * 3_600_000L, t1 = now + FUTURE_HOURS * 3_600_000L;
+    float top = 50, bottom = h - 30;
+    // Header.
+    Hour cur = null;
+    for (Hour hr : hours) if (hr.t <= now) cur = hr;
+    if (cur == null && !hours.isEmpty()) cur = hours.get(0);
+    if (cur != null) {
+      String t = cur.temp + "°";
+      c.drawText(t, left, 36, mediumBold);
+      float tx = left + mediumBold.measureText(t) + 10;
+      c.drawText(ellipsize(cur.sky, right - tx, small), tx, 34, small);
+    } else {
+      c.drawText("WEATHER", left, 34, label);
+    }
+
+    // Day lines + labels (same positions as the tide chart).
+    Calendar cal = Calendar.getInstance(SF);
+    cal.setTimeInMillis(t0);
+    cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+    for (long t = cal.getTimeInMillis(); t <= t1; t += 3_600_000L) {
+      cal.setTimeInMillis(t);
+      int hr = cal.get(Calendar.HOUR_OF_DAY);
+      if ((hr != 0 && hr != 12) || t < t0) continue;
+      float gx = left + (right - left) * (t - t0) / (float) (t1 - t0);
+      c.drawLine(gx, top, gx, bottom, hr == 0 ? divider : gridFaint);
+      String s = hr == 0 ? new SimpleDateFormat("EEE", Locale.US).format(new Date(t)) : "12p";
+      c.drawText(s, gx - label.measureText(s) / 2, h - 8, label);
+    }
+
+    // Rain chance bars (0..100% of chart height).
+    float barW = Math.max(1f, (right - left) / (float) (PAST_HOURS + FUTURE_HOURS) - 1f);
+    for (Point p : rainPct) {
+      if (p.t < t0 || p.t >= t1 || p.v <= 0) continue;
+      float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+      c.drawRect(px, bottom - (bottom - top) * p.v / 100f, px + barW, bottom, rainPaint);
+    }
+    // Peak rain chance label.
+    Point peak = null;
+    for (Point p : rainPct) if (p.t >= now && p.t < t1 && (peak == null || p.v > peak.v)) peak = p;
+    if (peak != null && peak.v >= 20) {
+      float px = left + (right - left) * (peak.t - t0) / (float) (t1 - t0);
+      String s = Math.round(peak.v) + "%";
+      c.drawText(s, Math.max(left, Math.min(right - rainLabel.measureText(s), px - rainLabel.measureText(s) / 2)),
+          Math.max(top + 12, bottom - (bottom - top) * peak.v / 100f - 4), rainLabel);
+    }
+
+    // Temperature line, scaled to the window's range.
+    List<Point> pts = new ArrayList<>();
+    for (Point p : tempF) if (p.t >= t0 && p.t <= t1) pts.add(p);
+    if (pts.size() >= 2) {
+      float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+      for (Point p : pts) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+      float pad = Math.max(2f, (hi - lo) * 0.15f);
+      lo -= pad; hi += pad;
+      Path path = new Path();
+      Point hiP = pts.get(0), loP = pts.get(0);
+      for (int i = 0; i < pts.size(); i++) {
+        Point p = pts.get(i);
+        float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+        float py = bottom - (bottom - top) * (p.v - lo) / (hi - lo);
+        if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        if (p.t >= now && (p.v > hiP.v || hiP.t < now)) hiP = p;
+        if (p.t >= now && (p.v < loP.v || loP.t < now)) loP = p;
+      }
+      c.drawPath(path, tempPaint);
+      for (Point p : new Point[] {hiP, loP}) {
+        if (p.t < now) continue;
+        float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+        float py = bottom - (bottom - top) * (p.v - lo) / (hi - lo);
+        String s = Math.round(p.v) + "°";
+        float tx = Math.max(left, Math.min(right - tempLabel.measureText(s), px - tempLabel.measureText(s) / 2));
+        c.drawText(s, tx, p == hiP ? Math.max(py - 5, top + 10) : Math.min(py + 16, bottom - 2), tempLabel);
+      }
+    }
+    float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
+    c.drawLine(nx, top - 4, nx, bottom, nowPaint);
+  }
+
+  private void drawWater(Canvas c, int left, int right, int h) {
+    c.drawText("WATER QUALITY", left, 34, label);
+    // City (SFPUC) posting status.
+    int color; String text;
+    if ("posted".equals(cityStatus)) { color = Color.rgb(0xF5, 0xA6, 0x23); text = "Posted"; }
+    else if ("discharge".equals(cityStatus)) { color = Color.rgb(0xE5, 0x48, 0x4D); text = "Sewage discharge"; }
+    else if ("safe".equals(cityStatus)) { color = Color.rgb(0x46, 0xA7, 0x58); text = "Not posted"; }
+    else { color = Color.GRAY; text = "City: —"; }
+    fill.setShader(null);
+    fill.setColor(color);
+    c.drawCircle(left + 9, 74, 9, fill);
+    c.drawText(ellipsize(text, right - left - 28, small), left + 28, 82, small);
+    c.drawText("City (SFPUC)", left + 28, 104, label);
+    // Surfrider volunteer sample.
+    if (sample != null) {
+      int sc = sampleStale ? Color.GRAY : sampleOver ? Color.rgb(0xE5, 0x48, 0x4D)
+          : sampleCaution ? Color.rgb(0xF5, 0xA6, 0x23) : Color.rgb(0x46, 0xA7, 0x58);
+      fill.setColor(sc);
+      c.drawCircle(left + 9, 131, 7, fill);
+      String s = "Surfrider " + Math.round(sample) + " · " + sampleAge;
+      c.drawText(ellipsize(s, right - left - 28, label), left + 28, 138, label);
+    }
+  }
+
+  private static String ellipsize(String s, float max, Paint p) {
+    if (p.measureText(s) <= max) return s;
+    while (s.length() > 1 && p.measureText(s + "…") > max) s = s.substring(0, s.length() - 1);
+    return s + "…";
+  }
+
+  private static String fmt1(float v) {
+    return String.format(Locale.US, "%.1f", v);
+  }
+
+  private static float interp(List<Point> pts, long t) {
+    if (pts.isEmpty()) return 0;
+    if (t <= pts.get(0).t) return pts.get(0).v;
+    for (int i = 1; i < pts.size(); i++) {
+      Point a = pts.get(i - 1), b = pts.get(i);
+      if (t <= b.t) return a.v + (b.v - a.v) * (t - a.t) / (float) (b.t - a.t);
+    }
+    return pts.get(pts.size() - 1).v;
+  }
+}
