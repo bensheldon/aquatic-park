@@ -3,6 +3,8 @@ package home.portal.frame;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
@@ -62,8 +64,9 @@ final class CurrentSidebar extends View {
     axis.setColor(Color.argb(110, 255, 255, 255));
     axis.setStrokeWidth(2);
     dayLine.setColor(Color.argb(60, 255, 255, 255));
-    ebbFill.setColor(Color.argb(70, Color.red(EBB), Color.green(EBB), Color.blue(EBB)));
-    floodFill.setColor(Color.argb(70, Color.red(FLOOD), Color.green(FLOOD), Color.blue(FLOOD)));
+    // Fills use gradient shaders (set in onDraw); keep paint alpha opaque so it doesn't dim them.
+    ebbFill.setColor(Color.WHITE);
+    floodFill.setColor(Color.WHITE);
     for (Paint p : new Paint[] {ebbLine, floodLine}) { p.setStrokeWidth(3); p.setStyle(Paint.Style.STROKE); }
     ebbLine.setColor(EBB);
     floodLine.setColor(FLOOD);
@@ -169,6 +172,13 @@ final class CurrentSidebar extends View {
     }
     ebb.lineTo(mid, bottom); ebb.close();
     flood.lineTo(mid, bottom); flood.close();
+    // Subtle gradients like the tide chart: strongest at the peaks, fading to the slack line.
+    ebbFill.setShader(new LinearGradient(left, 0, mid, 0,
+        Color.argb(110, Color.red(EBB), Color.green(EBB), Color.blue(EBB)),
+        Color.argb(8, Color.red(EBB), Color.green(EBB), Color.blue(EBB)), Shader.TileMode.CLAMP));
+    floodFill.setShader(new LinearGradient(right, 0, mid, 0,
+        Color.argb(110, Color.red(FLOOD), Color.green(FLOOD), Color.blue(FLOOD)),
+        Color.argb(8, Color.red(FLOOD), Color.green(FLOOD), Color.blue(FLOOD)), Shader.TileMode.CLAMP));
     c.drawPath(ebb, ebbFill);
     c.drawPath(flood, floodFill);
     c.drawPath(lineE, ebbLine);
