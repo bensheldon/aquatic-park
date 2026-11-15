@@ -16,7 +16,7 @@
 Photos keep the display's 16:10 shape, just smaller, in the top-right. The **current sidebar** is on the left, and the **info bar** runs along the bottom.
 
 ### Current sidebar (Pier 35)
-Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The center line is slack: **ebb** extends left in green, **flood** extends right in blue. The vertical grid lines mark every knot, with peak speeds labeled. The header shows the current right now, the next slack, and the next peak.
+Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The center line is slack: **ebb** extends left in green, **flood** extends right in blue. The vertical grid lines mark every knot. Each peak is labeled outside the curve with its speed (kt) and time, and each slack time sits in a small pill on the center line. The header shows the current right now, the next slack, and the next peak.
 
 ### Info bar
 From left to right:

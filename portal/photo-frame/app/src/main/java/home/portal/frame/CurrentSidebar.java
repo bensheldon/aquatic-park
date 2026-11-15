@@ -41,6 +41,11 @@ final class CurrentSidebar extends View {
   private final Paint ebbText = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint floodText = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint now = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint timeText = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint slackText = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  /** Space reserved outside the chart on each side for peak speed/time labels. */
+  private static final float LABEL_ROOM = 40;
 
   CurrentSidebar(Context c, InfoBar data) {
     super(c);
@@ -63,9 +68,14 @@ final class CurrentSidebar extends View {
     ebbLine.setColor(EBB);
     floodLine.setColor(FLOOD);
     ebbText.setColor(EBB);
-    ebbText.setTextSize(14);
+    ebbText.setTextSize(13);
     floodText.setColor(FLOOD);
-    floodText.setTextSize(14);
+    floodText.setTextSize(13);
+    timeText.setColor(Color.rgb(0xB0, 0xB0, 0xB0));
+    timeText.setTextSize(12);
+    slackText.setColor(Color.WHITE);
+    slackText.setTextSize(12);
+    pill.setColor(Color.argb(220, 0x3A, 0x3A, 0x3A));
     now.setColor(Color.WHITE);
     now.setStrokeWidth(2);
     data.addDependent(this);
@@ -103,7 +113,8 @@ final class CurrentSidebar extends View {
     }
 
     // Chart area.
-    float top = 156, bottom = h - 16, left = 44, right = w - 12;
+    // Time labels in a left gutter; LABEL_ROOM on each side of the curve for peak labels.
+    float top = 156, bottom = h - 16, left = 36 + LABEL_ROOM, right = w - LABEL_ROOM;
     float mid = (left + right) / 2;
     long t0 = nowT - InfoBar.PAST_HOURS * 3_600_000L, t1 = nowT + InfoBar.FUTURE_HOURS * 3_600_000L;
 
@@ -120,8 +131,8 @@ final class CurrentSidebar extends View {
       c.drawText(s, mid - dx - label.measureText(s) / 2, top - 6, ebbText);
       c.drawText(s, mid + dx - label.measureText(s) / 2, top - 6, floodText);
     }
-    c.drawText("← EBB", left, top - 26, ebbText);
-    c.drawText("FLOOD →", right - floodText.measureText("FLOOD →"), top - 26, floodText);
+    c.drawText("← EBB", 36, top - 26, ebbText);
+    c.drawText("FLOOD →", w - 4 - floodText.measureText("FLOOD →"), top - 26, floodText);
 
     // Time labels (every 6h) and day lines on the left edge.
     Calendar cal = Calendar.getInstance(SF);
@@ -133,7 +144,7 @@ final class CurrentSidebar extends View {
       int hr = cal.get(Calendar.HOUR_OF_DAY);
       if (hr % 6 != 0) continue;
       float y = top + (bottom - top) * (t - t0) / (float) (t1 - t0);
-      if (hr == 0) c.drawLine(left, y, right, y, dayLine);
+      if (hr == 0) c.drawLine(36, y, w, y, dayLine);
       SimpleDateFormat f = new SimpleDateFormat("EEE", Locale.US);
       f.setTimeZone(SF);
       String s = hr == 0 ? f.format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
@@ -169,15 +180,27 @@ final class CurrentSidebar extends View {
       if (e.t < t0 || e.t > t1 || e.type.equals("slack")) continue;
       float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
       float x = mid + half * Math.max(-maxKt, Math.min(maxKt, e.v)) / maxKt;
-      String s = InfoBar.fmt1(Math.abs(e.v));
+      String s = InfoBar.fmt1(Math.abs(e.v)) + " kt", t = InfoBar.clock(e.t);
       Paint p = e.v < 0 ? ebbText : floodText;
-      float tx = e.v < 0 ? x + 6 : x - p.measureText(s) - 6;
-      c.drawText(s, tx, y + 5, p);
+      // Outside the curve: left of an ebb peak, right of a flood peak, kept on screen.
+      float tw = Math.max(p.measureText(s), timeText.measureText(t));
+      float tx = e.v < 0 ? Math.max(2, x - tw - 5) : Math.min(getWidth() - tw - 2, x + 5);
+      c.drawText(s, tx, y - 1, p);
+      c.drawText(t, tx, y + 13, timeText);
+    }
+    // Slack times: small pill on the center line.
+    for (InfoBar.Event e : data.currentEvents) {
+      if (e.t < t0 || e.t > t1 || !e.type.equals("slack")) continue;
+      float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
+      String t = InfoBar.clock(e.t);
+      float tw = timeText.measureText(t);
+      c.drawRoundRect(mid - tw / 2 - 4, y - 9, mid + tw / 2 + 4, y + 7, 6, 6, pill);
+      c.drawText(t, mid - tw / 2, y + 3, slackText);
     }
 
     // Now marker.
     float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
-    c.drawLine(left, ny, right, ny, now);
+    c.drawLine(36, ny, w, ny, now);
     float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
     Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     dot.setColor(Color.WHITE);
