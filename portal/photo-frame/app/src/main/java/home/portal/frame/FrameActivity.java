@@ -123,16 +123,11 @@ public class FrameActivity extends Activity {
     qrPanel = new LinearLayout(this);
     qrPanel.setOrientation(LinearLayout.VERTICAL);
     qrPanel.setGravity(Gravity.CENTER_HORIZONTAL);
-    // Same translucent dark style as the Quit button. The QR itself sits on a white
-    // tile so phone cameras still get a light quiet zone around it.
+    // Same translucent dark style as the Quit button, with an inverted (white-on-dark)
+    // QR code. The panel padding doubles as the code's quiet zone.
     qrPanel.setBackground(controlBackground(32));
     qrPanel.setPadding(24, 24, 24, 16);
     qrImage = new ImageView(this);
-    GradientDrawable tile = new GradientDrawable();
-    tile.setColor(Color.WHITE);
-    tile.setCornerRadius(16);
-    qrImage.setBackground(tile);
-    qrImage.setPadding(16, 16, 16, 16);
     qrPanel.addView(qrImage, new LinearLayout.LayoutParams(352, 352));
     qrCaption = new TextView(this);
     qrCaption.setTextColor(Color.rgb(0xF0, 0xF0, 0xF0));
@@ -276,7 +271,7 @@ public class FrameActivity extends Activity {
   /** Translucent dark rounded background shared by the on-screen controls. */
   private static GradientDrawable controlBackground(float radius) {
     GradientDrawable d = new GradientDrawable();
-    d.setColor(Color.argb(200, 0x2B, 0x2B, 0x2B));
+    d.setColor(Color.argb(235, 0x2B, 0x2B, 0x2B));
     d.setCornerRadius(radius);
     return d;
   }
@@ -318,7 +313,7 @@ public class FrameActivity extends Activity {
       int[] px = new int[size * size];
       for (int y = 0; y < size; y++) {
         for (int x = 0; x < size; x++) {
-          px[y * size + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+          px[y * size + x] = m.get(x, y) ? Color.WHITE : Color.TRANSPARENT;
         }
       }
       return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888);
