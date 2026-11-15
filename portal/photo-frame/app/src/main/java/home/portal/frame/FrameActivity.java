@@ -12,10 +12,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -47,6 +49,11 @@ public class FrameActivity extends Activity {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
   private final List<File> queue = new ArrayList<>();
+  /** Photos shown so far, for going back. historyPos is the one on screen. */
+  private final List<File> history = new ArrayList<>();
+  private int historyPos = -1;
+  /** Bumped on every navigation so a slow decode can't overwrite a newer choice. */
+  private int generation;
   private ImageView front;
   private ImageView back;
   private TextView empty;
@@ -103,8 +110,16 @@ public class FrameActivity extends Activity {
     qlp.setMargins(32, 32, 32, 32);
     root.addView(qrPanel, qlp);
 
-    // Tap anywhere to show the QR code for a minute.
-    root.setOnClickListener(v -> showQr());
+    // Tap zones: left third = back, middle = toggle QR, right third = next.
+    root.setOnTouchListener((v, ev) -> {
+      if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+        float x = ev.getX() / v.getWidth();
+        if (x < 1f / 3) showPrevious();
+        else if (x > 2f / 3) showNext();
+        else toggleQr();
+      }
+      return true;
+    });
     setContentView(root);
 
     token = loadToken();
@@ -135,9 +150,18 @@ public class FrameActivity extends Activity {
       if (uploaded == null || isDestroyed()) return;
       // Show the new photo right away.
       queue.add(0, uploaded);
-      handler.removeCallbacks(tick);
-      handler.post(tick);
+      historyPos = history.size() - 1;
+      showNext();
     });
+  }
+
+  private void toggleQr() {
+    if (qrPanel.getVisibility() == View.VISIBLE && hasPhotos) {
+      handler.removeCallbacks(hideQr);
+      qrPanel.setVisibility(View.GONE);
+    } else {
+      showQr();
+    }
   }
 
   /** Regenerates the QR (the IP may have changed) and shows it; auto-hides if there are photos. */
@@ -226,9 +250,40 @@ public class FrameActivity extends Activity {
     }
   }
 
-  /** Picks the next file (reshuffling when the queue runs out) and decodes it off the UI thread. */
+  /** Goes forward in history if we went back, otherwise picks a new photo. */
   private void showNext() {
-    File next = nextFile();
+    history.removeIf(f -> !f.exists());
+    historyPos = Math.min(historyPos, history.size() - 1);
+    File next;
+    if (historyPos < history.size() - 1) {
+      next = history.get(++historyPos);
+    } else {
+      next = nextFile();
+      if (next != null) {
+        history.add(next);
+        if (history.size() > 100) history.remove(0);
+        historyPos = history.size() - 1;
+      }
+    }
+    display(next);
+  }
+
+  private void showPrevious() {
+    history.removeIf(f -> !f.exists());
+    historyPos = Math.min(historyPos, history.size() - 1);
+    if (historyPos <= 0) {
+      // Nothing earlier; just restart the timer on the current photo.
+      handler.removeCallbacks(tick);
+      handler.postDelayed(tick, INTERVAL_MS);
+      return;
+    }
+    display(history.get(--historyPos));
+  }
+
+  /** Decodes the file off the UI thread, crossfades to it, and schedules the next advance. */
+  private void display(File next) {
+    handler.removeCallbacks(tick);
+    int gen = ++generation;
     if (next == null) {
       hasPhotos = false;
       qrPanel.setVisibility(View.VISIBLE);
@@ -244,7 +299,10 @@ public class FrameActivity extends Activity {
     decoder.execute(() -> {
       Bitmap bmp = decode(next, w, h);
       runOnUiThread(() -> {
-        if (isDestroyed()) return;
+        if (isDestroyed() || gen != generation) {
+          if (bmp != null) bmp.recycle();
+          return;
+        }
         if (bmp != null) crossfade(bmp);
         handler.postDelayed(tick, bmp != null ? INTERVAL_MS : 0);
       });
@@ -276,16 +334,19 @@ public class FrameActivity extends Activity {
       handler.postDelayed(hideQr, QR_VISIBLE_MS);
     }
     empty.setVisibility(View.GONE);
+    // True crossfade: the old photo fades out while the new one fades in, so
+    // the old one never lingers in the new photo's letterbox bars.
+    front.animate().cancel();
+    back.animate().cancel();
     back.setImageBitmap(shown);
-    back.setAlpha(1f);
-    front.setAlpha(0f);
+    back.setAlpha(shown == null ? 0f : 1f);
     front.setImageBitmap(bmp);
-    Bitmap old = shown;
+    front.setAlpha(0f);
     shown = bmp;
-    front.animate().alpha(1f).setDuration(FADE_MS).withEndAction(() -> {
-      back.setImageDrawable(null);
-      if (old != null && old != shown) old.recycle();
-    }).start();
+    DecelerateInterpolator ease = new DecelerateInterpolator();
+    back.animate().alpha(0f).setDuration(FADE_MS).setInterpolator(ease)
+        .withEndAction(() -> back.setImageDrawable(null)).start();
+    front.animate().alpha(1f).setDuration(FADE_MS).setInterpolator(ease).start();
   }
 
   private void recycleShown(Bitmap keep) {

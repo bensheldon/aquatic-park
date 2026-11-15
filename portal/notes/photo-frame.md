@@ -4,8 +4,11 @@
 
 AirDrop can't send to the Portal: it has no Google Play Services, so Quick Share's AirDrop support isn't available. Photos come from a phone instead, through the QR code.
 
+## Touch controls
+The screen is split into thirds: tapping the left third goes back (through up to 100 photos already shown), the middle third shows or hides the QR code, and the right third advances. Any navigation restarts the 30 s timer. Transitions are a 1 s crossfade: the old photo fades out as the new one fades in.
+
 ## Adding photos from a phone (QR code)
-The app runs a web server on port 8080. Tap the frame to show a QR code for 60 s. The code also stays up while the frame has no photos. Scanning it opens an upload page in Safari, where you can add photos (resized to JPEG ≤1920 px in the browser) or delete them. A new upload is shown right away. The URL carries a random token, kept in the app's prefs, and any request without it gets a 403. Uploads are saved as `phone-*.jpg`.
+The app runs a web server on port 8080. Tap the middle of the frame to show a QR code for 60 s. The code also stays up while the frame has no photos. Scanning it opens an upload page in Safari, where you can add photos (resized to JPEG ≤1920 px in the browser) or delete them. A new upload is shown right away. The URL carries a random token, kept in the app's prefs, and any request without it gets a 403. Uploads are saved as `phone-*.jpg`.
 
 ## Removing photos
 - Use the × on the upload page.
