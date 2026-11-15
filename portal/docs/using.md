@@ -32,7 +32,7 @@ Tide and weather are the same width. Data refreshes hourly; the charts redraw ev
    - Photos are converted in the browser to JPEG of at most 1920 px. That covers HEIC and fixes rotation.
    - Videos upload unchanged, up to 1 GB, with a progress bar.
 3. A new upload shows on the frame right away.
-4. Thumbnails show the whole photo or video (not cropped), tagged Landscape, Portrait or Square. To remove something, tap **×** on its thumbnail.
+4. Thumbnails show the whole photo or video, letterboxed rather than cropped, so you can see its shape. To remove something, tap **×** on its thumbnail.
 
 The phone has to be on the same Wi-Fi as the Portal. The QR URL contains a secret token, and requests without it are rejected. Bookmark the page to skip scanning next time.
 
