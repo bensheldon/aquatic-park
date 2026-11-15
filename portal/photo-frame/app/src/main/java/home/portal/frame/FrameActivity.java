@@ -52,6 +52,13 @@ public class FrameActivity extends Activity {
   private static final long QR_VISIBLE_MS = 60_000;
   /** Longer videos are cut off here and the slideshow moves on. */
   private static final long MAX_VIDEO_MS = 60_000;
+  /**
+   * Zoom-to-fill is capped so that at most this fraction of the photo/video is cropped
+   * away (split evenly between the two edges). Content close to the screen's shape
+   * fills it completely; content far from it (portrait shots) zooms partway and keeps
+   * slimmer black bars instead of losing important detail.
+   */
+  private static final float MAX_CROP = 0.15f;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
@@ -249,7 +256,7 @@ public class FrameActivity extends Activity {
 
   private ImageView newImageView() {
     ImageView v = new ImageView(this);
-    v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    v.setScaleType(ImageView.ScaleType.MATRIX);
     v.setLayoutParams(new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     return v;
@@ -462,11 +469,32 @@ public class FrameActivity extends Activity {
     }
   }
 
-  /** Letterboxes the video inside the TextureView (which otherwise stretches it). */
+  /**
+   * Scale for content (cw x ch) on a screen (sw x sh): as close to fill as possible
+   * while cropping at most MAX_CROP of the content.
+   */
+  static float zoomScale(int cw, int ch, int sw, int sh) {
+    float fit = Math.min((float) sw / cw, (float) sh / ch);
+    float fill = Math.max((float) sw / cw, (float) sh / ch);
+    return Math.min(fill, fit / (1f - MAX_CROP));
+  }
+
+  /** Centers and scales a photo in the ImageView per zoomScale. */
+  private Matrix imageMatrix(int bw, int bh) {
+    int sw = front.getWidth(), sh = front.getHeight();
+    Matrix m = new Matrix();
+    if (sw <= 0 || sh <= 0) return m;
+    float s = zoomScale(bw, bh, sw, sh);
+    m.setScale(s, s);
+    m.postTranslate((sw - bw * s) / 2f, (sh - bh * s) / 2f);
+    return m;
+  }
+
+  /** Scales the video per zoomScale inside the TextureView (which otherwise stretches it). */
   private void fitVideo(int vw, int vh) {
     int w = videoView.getWidth(), h = videoView.getHeight();
     if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) return;
-    float scale = Math.min((float) w / vw, (float) h / vh);
+    float scale = zoomScale(vw, vh, w, h);
     Matrix m = new Matrix();
     m.setScale(vw * scale / w, vh * scale / h, w / 2f, h / 2f);
     videoView.setTransform(m);
@@ -520,9 +548,11 @@ public class FrameActivity extends Activity {
     // the old one never lingers in the new photo's letterbox bars.
     front.animate().cancel();
     back.animate().cancel();
+    back.setImageMatrix(front.getImageMatrix());
     back.setImageBitmap(shown);
     back.setAlpha(shown == null ? 0f : 1f);
     front.setImageBitmap(bmp);
+    front.setImageMatrix(imageMatrix(bmp.getWidth(), bmp.getHeight()));
     front.setAlpha(0f);
     shown = bmp;
     DecelerateInterpolator ease = new DecelerateInterpolator();
