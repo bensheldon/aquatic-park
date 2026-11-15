@@ -65,8 +65,13 @@ public class FrameActivity extends Activity {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
   private final List<File> queue = new ArrayList<>();
-  /** Photos shown so far, for going back. historyPos is the one on screen. */
-  private final List<File> history = new ArrayList<>();
+  /**
+   * Slides shown so far, for going back. A slide is one photo/video, or two portrait
+   * photos side by side. historyPos is the slide on screen.
+   */
+  private final List<List<File>> history = new ArrayList<>();
+  /** Cached "is this a portrait photo?" answers, keyed by path. */
+  private final java.util.Map<String, Boolean> portraitCache = new java.util.HashMap<>();
   private int historyPos = -1;
   /** Bumped on every navigation so a slow decode can't overwrite a newer choice. */
   private int generation;
@@ -370,15 +375,14 @@ public class FrameActivity extends Activity {
     }
   }
 
-  /** Goes forward in history if we went back, otherwise picks a new photo. */
+  /** Goes forward in history if we went back, otherwise picks a new slide. */
   private void showNext() {
-    history.removeIf(f -> !f.exists());
-    historyPos = Math.min(historyPos, history.size() - 1);
-    File next;
+    pruneHistory();
+    List<File> next;
     if (historyPos < history.size() - 1) {
       next = history.get(++historyPos);
     } else {
-      next = nextFile();
+      next = nextSlide();
       if (next != null) {
         history.add(next);
         if (history.size() > 100) history.remove(0);
@@ -388,9 +392,59 @@ public class FrameActivity extends Activity {
     display(next);
   }
 
-  private void showPrevious() {
-    history.removeIf(f -> !f.exists());
+  /** Drops deleted files from history; a pair with one deleted photo becomes a single. */
+  private void pruneHistory() {
+    List<List<File>> kept = new ArrayList<>();
+    for (List<File> slide : history) {
+      List<File> alive = new ArrayList<>();
+      for (File f : slide) if (f.exists()) alive.add(f);
+      if (!alive.isEmpty()) kept.add(alive);
+    }
+    history.clear();
+    history.addAll(kept);
     historyPos = Math.min(historyPos, history.size() - 1);
+  }
+
+  /** Next slide from the queue: a portrait photo is paired with another queued portrait. */
+  private List<File> nextSlide() {
+    File first = nextFile();
+    if (first == null) return null;
+    List<File> slide = new ArrayList<>();
+    slide.add(first);
+    if (isPortraitPhoto(first)) {
+      for (int i = 0; i < queue.size(); i++) {
+        File candidate = queue.get(i);
+        if (!candidate.equals(first) && isPortraitPhoto(candidate)) {
+          slide.add(queue.remove(i));
+          break;
+        }
+      }
+    }
+    return slide;
+  }
+
+  /** True for still photos taller than wide (after EXIF rotation). Cached per file. */
+  private boolean isPortraitPhoto(File f) {
+    if (!isImage(f.getName())) return false;
+    Boolean cached = portraitCache.get(f.getPath());
+    if (cached != null) return cached;
+    boolean portrait = false;
+    try {
+      BitmapFactory.Options o = new BitmapFactory.Options();
+      o.inJustDecodeBounds = true;
+      BitmapFactory.decodeFile(f.getPath(), o);
+      int w = o.outWidth, h = o.outHeight;
+      int deg = exifDegrees(f);
+      if (deg == 90 || deg == 270) { int t = w; w = h; h = t; }
+      portrait = w > 0 && h > w;
+    } catch (Exception ignored) {
+    }
+    portraitCache.put(f.getPath(), portrait);
+    return portrait;
+  }
+
+  private void showPrevious() {
+    pruneHistory();
     if (historyPos <= 0) {
       // Nothing earlier; just restart the timer on the current photo.
       handler.removeCallbacks(tick);
@@ -400,11 +454,11 @@ public class FrameActivity extends Activity {
     display(history.get(--historyPos));
   }
 
-  /** Decodes the file off the UI thread, crossfades to it, and schedules the next advance. */
-  private void display(File next) {
+  /** Decodes the slide off the UI thread, crossfades to it, and schedules the next advance. */
+  private void display(List<File> slide) {
     handler.removeCallbacks(tick);
     int gen = ++generation;
-    if (next == null) {
+    if (slide == null) {
       hasPhotos = false;
       setControlsVisible(true);
       empty.setVisibility(View.VISIBLE);
@@ -415,14 +469,17 @@ public class FrameActivity extends Activity {
       handler.postDelayed(tick, 5_000);
       return;
     }
+    File next = slide.get(0);
     if (isVideo(next.getName())) {
       playVideo(next, gen);
       return;
     }
-    int w = Math.max(front.getWidth(), 1280);
-    int h = Math.max(front.getHeight(), 1280);
+    int w = front.getWidth() > 0 ? front.getWidth() : 1280;
+    int h = front.getHeight() > 0 ? front.getHeight() : 800;
     decoder.execute(() -> {
-      Bitmap bmp = decode(next, w, h);
+      Bitmap bmp = slide.size() == 2
+          ? composePair(slide.get(0), slide.get(1), w, h)
+          : decode(next, Math.max(w, 1280), Math.max(h, 1280));
       runOnUiThread(() -> {
         if (isDestroyed() || gen != generation) {
           if (bmp != null) bmp.recycle();
@@ -622,6 +679,56 @@ public class FrameActivity extends Activity {
   private void recycleShown(Bitmap keep) {
     if (shown != null && shown != keep) shown.recycle();
     shown = keep;
+  }
+
+  /** Gap between the two photos of a side-by-side pair, in pixels. */
+  private static final int PAIR_GAP = 8;
+
+  /**
+   * Draws two portrait photos side by side on a screen-sized black canvas, each scaled
+   * to fit (never cropped) and centered in its half. Falls back to whichever decodes.
+   */
+  private static Bitmap composePair(File a, File b, int sw, int sh) {
+    int halfW = (sw - PAIR_GAP) / 2;
+    Bitmap left = decode(a, halfW, sh);
+    Bitmap right = decode(b, halfW, sh);
+    if (left == null || right == null) return left != null ? left : right;
+    try {
+      Bitmap out = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+      android.graphics.Canvas c = new android.graphics.Canvas(out);
+      c.drawColor(Color.BLACK);
+      android.graphics.Paint paint = new android.graphics.Paint(
+          android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+      drawFit(c, left, 0, halfW, sh, paint);
+      drawFit(c, right, sw - halfW, halfW, sh, paint);
+      return out;
+    } catch (OutOfMemoryError e) {
+      return left;
+    } finally {
+      if (right != null) right.recycle();
+    }
+  }
+
+  private static void drawFit(android.graphics.Canvas c, Bitmap bmp, int x, int w, int h,
+      android.graphics.Paint paint) {
+    float s = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+    float dw = bmp.getWidth() * s, dh = bmp.getHeight() * s;
+    float left = x + (w - dw) / 2f, top = (h - dh) / 2f;
+    c.drawBitmap(bmp, null, new android.graphics.RectF(left, top, left + dw, top + dh), paint);
+  }
+
+  private static int exifDegrees(File file) {
+    try {
+      switch (new ExifInterface(file.getPath()).getAttributeInt(
+          ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        case ExifInterface.ORIENTATION_ROTATE_90: return 90;
+        case ExifInterface.ORIENTATION_ROTATE_180: return 180;
+        case ExifInterface.ORIENTATION_ROTATE_270: return 270;
+        default: return 0;
+      }
+    } catch (Exception e) {
+      return 0;
+    }
   }
 
   /** Decodes at roughly screen size and applies EXIF rotation. Returns null on failure. */
