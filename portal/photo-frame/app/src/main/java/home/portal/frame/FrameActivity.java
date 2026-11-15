@@ -57,9 +57,8 @@ public class FrameActivity extends Activity {
   private static final long MAX_VIDEO_MS = 60_000;
   /**
    * Zoom-to-fill is capped so that at most this fraction of the photo/video is cropped
-   * away (split evenly between the two edges). Content close to the screen's shape
-   * fills it completely; content far from it (portrait shots) zooms partway and keeps
-   * slimmer black bars instead of losing important detail.
+   * away (split evenly between the two edges). Landscape content close to the screen's
+   * shape fills it completely. Portrait content is never cropped, just letterboxed.
    */
   private static final float MAX_CROP = 0.20f;
 
@@ -533,6 +532,7 @@ public class FrameActivity extends Activity {
    */
   static float zoomScale(int cw, int ch, int sw, int sh) {
     float fit = Math.min((float) sw / cw, (float) sh / ch);
+    if (ch > cw) return fit;  // portrait: show the whole thing
     float fill = Math.max((float) sw / cw, (float) sh / ch);
     return Math.min(fill, fit / (1f - MAX_CROP));
   }
