@@ -514,7 +514,7 @@ final class InfoBar extends View {
         float py = bottom - (bottom - top) * (e.v - lo) / range;
         String s = (e.type.equals("H") ? "H " : "L ") + clock(e.t);
         float tx = Math.max(left, Math.min(right - tideLabel.measureText(s), px - tideLabel.measureText(s) / 2));
-        c.drawText(s, tx, e.type.equals("H") ? Math.max(py - 6, top + 2) : Math.min(py + 18, bottom - 2), tideLabel);
+        deferLabel(s, tx, e.type.equals("H") ? Math.max(py - 6, top + 2) : Math.min(py + 18, bottom - 2), tideLabel);
       }
     }
 
@@ -548,6 +548,7 @@ final class InfoBar extends View {
     // Now marker.
     float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
     c.drawLine(nx, top - 4, nx, bottom, nowPaint);
+    flushLabels(c);
     if (SHOW_CURRENT_IN_BAR && !current.isEmpty()) {
       float max = 0.5f;
       for (Point p : current) if (p.t >= t0 && p.t <= t1) max = Math.max(max, Math.abs(p.v));
@@ -607,7 +608,7 @@ final class InfoBar extends View {
     if (peak != null && peak.v >= 20) {
       float px = left + (right - left) * (peak.t - t0) / (float) (t1 - t0);
       String s = Math.round(peak.v) + "%";
-      c.drawText(s, Math.max(left, Math.min(right - rainLabel.measureText(s), px - rainLabel.measureText(s) / 2)),
+      deferLabel(s, Math.max(left, Math.min(right - rainLabel.measureText(s), px - rainLabel.measureText(s) / 2)),
           Math.max(top + 12, bottom - (bottom - top) * peak.v / 100f - 4), rainLabel);
     }
 
@@ -636,11 +637,12 @@ final class InfoBar extends View {
         float py = bottom - (bottom - top) * (p.v - lo) / (hi - lo);
         String s = Math.round(p.v) + "°";
         float tx = Math.max(left, Math.min(right - tempLabel.measureText(s), px - tempLabel.measureText(s) / 2));
-        c.drawText(s, tx, p == hiP ? Math.max(py - 5, top + 10) : Math.min(py + 16, bottom - 2), tempLabel);
+        deferLabel(s, tx, p == hiP ? Math.max(py - 5, top + 10) : Math.min(py + 16, bottom - 2), tempLabel);
       }
     }
     float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
     c.drawLine(nx, top - 4, nx, bottom, nowPaint);
+    flushLabels(c);
   }
 
   /** Two compact rows: city posting status and the latest Surfrider sample. */
@@ -714,5 +716,30 @@ final class InfoBar extends View {
       if (t <= b.t) return a.v + (b.v - a.v) * (t - a.t) / (float) (b.t - a.t);
     }
     return pts.get(pts.size() - 1).v;
+  }
+
+  // ---- chart labels: drawn last (over the now line) with a translucent dark halo ----
+  private final List<Object[]> pendingLabels = new ArrayList<>();
+  private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
+  {
+    halo.setStyle(Paint.Style.STROKE);
+    halo.setStrokeWidth(5);
+    halo.setStrokeJoin(Paint.Join.ROUND);
+    halo.setColor(Color.argb(170, 0, 0, 0));
+  }
+
+  private void deferLabel(String s, float x, float y, Paint p) {
+    pendingLabels.add(new Object[] {s, x, y, p});
+  }
+
+  private void flushLabels(Canvas c) {
+    for (Object[] l : pendingLabels) {
+      Paint p = (Paint) l[3];
+      p.setShadowLayer(6f, 0f, 0f, Color.BLACK);
+      halo.setTextSize(p.getTextSize());
+      c.drawText((String) l[0], (float) l[1], (float) l[2], halo);
+      c.drawText((String) l[0], (float) l[1], (float) l[2], p);
+    }
+    pendingLabels.clear();
   }
 }
