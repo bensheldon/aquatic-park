@@ -41,7 +41,7 @@ import java.util.concurrent.Executors;
  *   water     bwtf-sf.vercel.app (Surfrider SF's unofficial dashboard; undocumented):
  *             SFPUC posting status for Aquatic Park (station BAY#211_SL) and the latest
  *             Surfrider Blue Water Task Force enterococcus sample there
- * Fetches every 15 min on a background thread and draws everything itself.
+ * Fetches hourly on a background thread and redraws every minute.
  */
 final class InfoBar extends View {
   static final int HEIGHT = 150;
@@ -54,10 +54,10 @@ final class InfoBar extends View {
   /** Raw gridpoint series (temperature, chance of rain) for the 48h weather chart. */
   private static final String NWS_GRID = "https://api.weather.gov/gridpoints/MTR/85,107";
   /** Observed temperatures for the past hours (forecast series start mid-day). */
-  private static final String NWS_OBS = "https://api.weather.gov/stations/SFOC1/observations?limit=40";
+  private static final String NWS_OBS = "https://api.weather.gov/stations/SFOC1/observations?limit=100";
   private static final String BWTF = "https://bwtf-sf.vercel.app/api/today/";
   private static final String BEACH_STATION = "BAY#211_SL"; // Aquatic Park
-  private static final long REFRESH_MS = 15 * 60_000;
+  private static final long REFRESH_MS = 60 * 60_000; // hourly; the chart itself redraws every minute
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
 
   // ---- data (replaced wholesale on the UI thread) ----
@@ -183,7 +183,8 @@ final class InfoBar extends View {
     io.execute(() -> {
       List<Point> t = null, cur = null; List<Event> hl = null, ce = null; List<Hour> h = null;
       StringBuilder err = new StringBuilder();
-      String win = "&begin_date=" + windowStart() + "&range=" + (PAST_HOURS + FUTURE_HOURS);
+      // +2h so the chart (which slides with "now") stays covered until the next hourly fetch.
+      String win = "&begin_date=" + windowStart() + "&range=" + (PAST_HOURS + FUTURE_HOURS + 2);
       // Highs/lows with a margin on both sides so the curve covers the whole window.
       String tideWin = "&begin_date=" + windowStart(PAST_HOURS + 12) + "&range=" + (PAST_HOURS + FUTURE_HOURS + 24);
       try {

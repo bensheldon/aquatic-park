@@ -24,7 +24,7 @@ From left to right:
 - **Water quality at Aquatic Park:** two rows, each showing the latest enterococcus result and how long ago it was sampled. **City** is the SFPUC weekly lab sample; its dot is green unless the beach is posted, there's a discharge, or the sample is over the limit. If the beach is posted, the row starts with "Posted". **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
 - **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the temperature and conditions right now.
 
-Tide and weather are the same width. Data refreshes every 15 minutes.
+Tide and weather are the same width. Data refreshes hourly; the charts redraw every minute.
 
 ## From a phone
 1. Tap the middle of the frame and scan the QR code with the phone's camera.
