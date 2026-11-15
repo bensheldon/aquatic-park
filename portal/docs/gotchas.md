@@ -17,3 +17,6 @@
 
 ## AirDrop
 AirDrop or Quick Share to the Portal isn't possible: it needs Google Play Services, which the Portal doesn't have. That's why the QR upload page exists.
+
+## HTTPS on Android 10
+- data.sf.gov chains to **GlobalSign Root R46**, which Android 10 doesn't trust, so requests fail with "Trust anchor for certification path not found". The app bundles that root (`res/raw/globalsign_root_r46.pem`, copied from the macOS system keychain) and trusts it only for data.sf.gov via `res/xml/network_security_config.xml`. Any new data source with a recent root CA may need the same treatment. Check the chain with `openssl s_client -connect host:443 -showcerts`.

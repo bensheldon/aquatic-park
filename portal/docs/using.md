@@ -21,7 +21,7 @@ Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The
 ### Info bar
 From left to right:
 - **Tide (Pier 41):** the same 48 h window as a curve, with high and low times only, no heights.
-- **Water quality at Aquatic Park:** two rows, each showing the latest enterococcus result and how long ago it was sampled. **City** is the SFPUC weekly lab sample; its dot is green unless the beach is posted, there's a discharge, or the sample is over the limit. If the beach is posted, the row starts with "Posted". **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
+- **Water quality at Aquatic Park:** two entries, each a status dot, the source and its enterococcus value, and how long ago it was sampled. **City** is the SFPUC weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36). "checked" in the corner is when the frame last fetched the data, not when anything was sampled.
 - **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the temperature and conditions right now.
 
 Tide and weather are the same width. Data refreshes hourly; the charts redraw every minute.

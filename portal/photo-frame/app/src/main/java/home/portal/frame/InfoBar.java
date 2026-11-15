@@ -38,7 +38,8 @@ import java.util.concurrent.Executors;
  *             interpolated between them.
  *   currents  NOAA CO-OPS SFB1205 "North Point, Pier 35", bin 15 (12 ft)
  *   weather   NWS hourly forecast, gridpoint MTR/85,107 (Aquatic Park)
- *   water     bwtf-sf.vercel.app (Surfrider SF's unofficial dashboard; undocumented):
+ *   water     city lab results: DataSF v3fv-x3ux (official), station BAY#211_SL;
+ *             posting status + Surfrider sample: bwtf-sf.vercel.app (Surfrider SF's unofficial dashboard; undocumented):
  *             SFPUC posting status for Aquatic Park (station BAY#211_SL) and the latest
  *             Surfrider Blue Water Task Force enterococcus sample there
  * Fetches hourly on a background thread and redraws every minute.
@@ -57,6 +58,9 @@ final class InfoBar extends View {
   private static final String NWS_OBS = "https://api.weather.gov/stations/SFOC1/observations?limit=100";
   private static final String BWTF = "https://bwtf-sf.vercel.app/api/today/";
   private static final String BEACH_STATION = "BAY#211_SL"; // Aquatic Park
+  /** SFPUC beach sampling results, official DataSF (Socrata) dataset. */
+  private static final String DATASF = "https://data.sf.gov/resource/v3fv-x3ux.json";
+  private static final double ENTERO_LIMIT = 104;
   private static final long REFRESH_MS = 60 * 60_000; // hourly; the chart itself redraws every minute
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
 
@@ -75,9 +79,9 @@ final class InfoBar extends View {
   /** SFPUC map status today: safe | posted | discharge | null (unknown). */
   private String cityStatus;
   /** City's latest sample at Aquatic Park: enterococcus value and how long ago. */
-  private Double citySample; private String cityAge; private boolean cityOver;
+  private String citySample, cityDate; private boolean cityOver;
   /** Latest Surfrider sample (enterococcus MPN/100 mL), its age text, and limits. */
-  private Double sample; private String sampleAge; private boolean sampleOver, sampleCaution, sampleStale;
+  private Double sample; private String sampleDate; private boolean sampleOver, sampleCaution, sampleStale;
   private long fetchedAt;
   private String error;
 
@@ -106,6 +110,7 @@ final class InfoBar extends View {
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint divider = new Paint();
+  private final Paint faint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint gridFaint = new Paint();
   private final Paint currentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint currentLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -136,6 +141,8 @@ final class InfoBar extends View {
     marker.setColor(Color.rgb(0xFF, 0xC8, 0x3C));
     marker.setStrokeWidth(2);
     divider.setColor(Color.argb(60, 255, 255, 255));
+    faint.setColor(Color.rgb(0x6A, 0x6A, 0x6A));
+    faint.setTextSize(13);
     gridFaint.setColor(Color.argb(28, 255, 255, 255));
     int amber = Color.rgb(0xFF, 0xB0, 0x3B);
     currentPaint.setColor(amber);
@@ -222,16 +229,20 @@ final class InfoBar extends View {
           city = days.optString(dates.get(dates.size() - 1), null);
         }
       } catch (Exception e) { err.append("water "); }
-      // City's latest lab sample (weekly) and when it was taken.
-      Double cs = null; String cdate = null; boolean cover = false;
+      // City's latest lab sample (weekly) from the official DataSF dataset.
+      String cs = null, cdate = null; boolean cover = false;
       try {
         String key = java.net.URLEncoder.encode(BEACH_STATION, "UTF-8");
-        cdate = new JSONObject(get(BWTF.replace("today/", "") + "sample-dates?station=" + key)).getString("latest");
-        JSONObject day = new JSONObject(get(BWTF.replace("today/", "") + "sample-day?station=" + key + "&date=" + cdate));
-        JSONArray ent = day.getJSONObject("cells").getJSONArray("ENTERO");
-        if (ent.length() > 0) cs = ent.getJSONObject(ent.length() - 1).getDouble("value");
-        cover = day.optBoolean("over");
-      } catch (Exception e) { /* optional */ }
+        JSONArray rows = new JSONArray(get(DATASF + "?source=" + key
+            + "&analyte=ENTERO&$order=sample_date%20DESC&$limit=1"));
+        if (rows.length() > 0) {
+          JSONObject r = rows.getJSONObject(0);
+          cs = r.optString("data", null);            // e.g. "31" or "<10"
+          cdate = r.optString("sample_date", "").substring(0, 10);
+          try { cover = Double.parseDouble(cs.replaceAll("[^0-9.]", "")) > ENTERO_LIMIT && !cs.startsWith("<"); }
+          catch (NumberFormatException ignored) { }
+        }
+      } catch (Exception e) { android.util.Log.w("InfoBar", "DataSF fetch failed", e); err.append("water "); }
       try {
         JSONObject sr = new JSONObject(get(BWTF + "surfrider"));
         limit = sr.optDouble("limit", limit); caution = sr.optDouble("caution", caution);
@@ -241,7 +252,7 @@ final class InfoBar extends View {
           if (BEACH_STATION.equals(o.optString("key"))) { site = o; break; }
         }
       } catch (Exception e) { if (city != null) err.append("water "); }
-      final String fcity = city, fcdate = cdate; final Double fcs = cs; final boolean fcover = cover;
+      final String fcity = city, fcdate = cdate, fcs = cs; final boolean fcover = cover;
       final JSONObject fsite = site;
       final List<Point> ft = t, fcur = cur; final List<Event> fhl = hl, fce = ce; final List<Hour> fh = h;
       final String ferr = err.length() == 0 ? null : "No data: " + err.toString().trim();
@@ -255,12 +266,12 @@ final class InfoBar extends View {
         if (frain != null) rainPct = frain;
         cityStatus = fcity;
         citySample = fcs;
+        cityDate = fcdate;
         cityOver = fcover;
-        cityAge = fcdate == null ? null : ageFromDate(fcdate);
+
         if (fsite != null) {
           sample = fsite.has("value") && !fsite.isNull("value") ? fsite.optDouble("value") : null;
-          int ageDays = fsite.optInt("age_days", -1);
-          sampleAge = ageDays < 0 ? "" : ageDays == 0 ? "today" : ageDays + "d ago";
+          sampleDate = fsite.optString("date", null);
           sampleOver = fsite.optBoolean("over");
           sampleCaution = fsite.optBoolean("caution");
           sampleStale = fsite.optBoolean("stale");
@@ -645,56 +656,65 @@ final class InfoBar extends View {
     flushLabels(c);
   }
 
-  /** Two compact rows: city posting status and the latest Surfrider sample. */
+  /**
+   * Two entries, each a status dot plus two lines: the source (with its enterococcus
+   * value) and how long ago it was sampled. The header shows when the frame last checked.
+   */
   private void drawWater(Canvas c, int left, int right, int h) {
     c.drawText("WATER QUALITY", left, 34, label);
-    float valueX = left + label.measureText("Surfrider") + 14;
-    float maxW = right - valueX - 22;
+    if (fetchedAt > 0) {
+      String chk = "checked " + clock(fetchedAt);
+      c.drawText(chk, right - faint.measureText(chk), 34, faint);
+    }
     fill.setShader(null);
+    int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
 
-    // City (SFPUC) posting status.
-    int color; String text;
-    if ("posted".equals(cityStatus)) { color = Color.rgb(0xF5, 0xA6, 0x23); text = "Posted"; }
-    else if ("discharge".equals(cityStatus)) { color = Color.rgb(0xE5, 0x48, 0x4D); text = "Discharge"; }
-    else if ("safe".equals(cityStatus)) {
-      color = cityOver ? Color.rgb(0xE5, 0x48, 0x4D) : Color.rgb(0x46, 0xA7, 0x58);
-      text = "Not posted";
-    }
-    else { color = Color.GRAY; text = "—"; }
-    c.drawText("City", left, 80, label);
-    fill.setColor(color);
-    c.drawCircle(valueX + 7, 74, 7, fill);
-    // Show the latest lab value and its age; prefix the posting if there is one.
-    if (citySample != null) {
-      String m = Math.round(citySample) + (cityAge == null ? "" : " · " + cityAge);
-      text = "safe".equals(cityStatus) || cityStatus == null ? m : text + " · " + m;
-    }
-    c.drawText(ellipsize(text, maxW, small), valueX + 22, 81, small);
+    // City (SFPUC): posting status + weekly lab sample.
+    int cityColor; String cityLine = "City";
+    if ("posted".equals(cityStatus)) { cityColor = amber; cityLine += " · Posted"; }
+    else if ("discharge".equals(cityStatus)) { cityColor = red; cityLine += " · Discharge"; }
+    else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
+    else cityColor = Color.GRAY;
+    if (citySample != null) cityLine += " · " + citySample;
+    drawWaterEntry(c, left, right, 66, cityColor, cityLine, sampledAgo(cityDate));
 
-    // Surfrider volunteer sample (enterococcus per 100 mL).
-    c.drawText("Surfrider", left, 120, label);
-    if (sample != null) {
-      fill.setColor(sampleStale ? Color.GRAY : sampleOver ? Color.rgb(0xE5, 0x48, 0x4D)
-          : sampleCaution ? Color.rgb(0xF5, 0xA6, 0x23) : Color.rgb(0x46, 0xA7, 0x58));
-      c.drawCircle(valueX + 7, 114, 7, fill);
-      String s = Math.round(sample) + (sampleAge.isEmpty() ? "" : " · " + sampleAge);
-      c.drawText(ellipsize(s, maxW, small), valueX + 22, 121, small);
-    } else {
-      c.drawText("—", valueX + 22, 121, small);
-    }
+    // Surfrider volunteer sample.
+    int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
+    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) : "");
+    drawWaterEntry(c, left, right, 114, srColor, srLine, sampledAgo(sampleDate));
   }
 
+  private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1, String line2) {
+    fill.setColor(color);
+    c.drawCircle(left + 9, y - 6, 9, fill);
+    float tx = left + 28;
+    c.drawText(ellipsize(line1, right - tx, small), tx, y, small);
+    if (line2 != null) c.drawText(ellipsize(line2, right - tx, label), tx, y + 20, label);
+  }
 
-  /** "today" / "1d ago" / "6d ago" for a yyyy-MM-dd date in SF time. */
-  private static String ageFromDate(String ymd) {
+  /** "sampled today" / "sampled 1d ago" / "sampled 6d ago" for a yyyy-MM-dd date. */
+  private static String sampledAgo(String ymd) {
+    if (ymd == null) return null;
     try {
       SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
       f.setTimeZone(SF);
-      String today = f.format(new Date());
-      long days = (f.parse(today).getTime() - f.parse(ymd).getTime()) / 86_400_000L;
-      return days <= 0 ? "today" : days + "d ago";
+      long days = (f.parse(f.format(new Date())).getTime() - f.parse(ymd).getTime()) / 86_400_000L;
+      return days <= 0 ? "sampled today" : "sampled " + days + "d ago";
     } catch (Exception e) {
       return null;
+    }
+  }
+
+  /** Sample date "yyyy-MM-dd" as "Mon 11/9". */
+  private static String shortDate(String ymd) {
+    try {
+      SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+      in.setTimeZone(SF);
+      SimpleDateFormat out = new SimpleDateFormat("EEE M/d", Locale.US);
+      out.setTimeZone(SF);
+      return out.format(in.parse(ymd));
+    } catch (Exception e) {
+      return ymd;
     }
   }
 
