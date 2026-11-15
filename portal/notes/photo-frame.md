@@ -7,6 +7,9 @@ AirDrop can't send to the Portal: it has no Google Play Services, so Quick Share
 ## Launching
 Open it from the Portal's Home → Apps tab ("Photo Frame"). The QR panel has a Quit button that closes the app and stops the upload server. The Portal launcher only lists sideloaded apps that have a PNG icon in `mipmap-xxxhdpi` (adaptive icons aren't supported) and both the LAUNCHER and DEFAULT categories.
 
+## Framing
+Landscape photos and videos zoom in to fill the screen, but never lose more than 20% of the image (`MAX_CROP` in `FrameActivity.java`). Portrait ones are never cropped; they show in full with black bars on the sides.
+
 ## Touch controls
 The screen is split into thirds: tapping the left third goes back (through up to 100 photos already shown), the middle third shows or hides the QR code, and the right third advances. Any navigation restarts the 30 s timer. Transitions are a 1 s crossfade: the old photo fades out as the new one fades in.
 
