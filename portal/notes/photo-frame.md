@@ -1,5 +1,8 @@
 # Photo frame
 
+## Adding photos from a phone (QR code)
+The app runs a web server on port 8080. Tap the frame to show a QR code for 60 s. The code also stays up while the frame has no photos. Scanning it opens an upload page in Safari, where you can add photos (resized to JPEG ≤1920 px in the browser) or delete them. A new upload is shown right away. The URL carries a random token, kept in the app's prefs, and any request without it gets a 403. Phone uploads are saved as `phone-*.jpg`; the Mac sync leaves them alone.
+
 AirDrop can't send to the Portal: it has no Google Play Services, so Quick Share's AirDrop support isn't available. Photos go through the Mac instead:
 
 AirDrop → Mac (`~/PortalFrame`) → `portal-frame-sync` (launchd, adb over Wi-Fi) → Portal app `home.portal.frame`

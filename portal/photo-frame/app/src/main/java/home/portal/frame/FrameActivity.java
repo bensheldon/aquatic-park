@@ -1,6 +1,7 @@
 package home.portal.frame;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -9,15 +10,23 @@ import android.media.ExifInterface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+
 import java.io.File;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,6 +42,7 @@ import java.util.concurrent.Executors;
 public class FrameActivity extends Activity {
   private static final long INTERVAL_MS = 30_000;
   private static final long FADE_MS = 1_000;
+  private static final long QR_VISIBLE_MS = 60_000;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
@@ -42,6 +52,14 @@ public class FrameActivity extends Activity {
   private TextView empty;
   private File photosDir;
   private Bitmap shown;
+  private LinearLayout qrPanel;
+  private ImageView qrImage;
+  private TextView qrCaption;
+  private UploadServer server;
+  private String token;
+  private boolean hasPhotos;
+
+  private final Runnable hideQr = () -> { if (hasPhotos) qrPanel.setVisibility(View.GONE); };
 
   private final Runnable tick = this::showNext;
 
@@ -61,11 +79,96 @@ public class FrameActivity extends Activity {
     empty.setTextColor(Color.GRAY);
     empty.setTextSize(20);
     empty.setPadding(48, 48, 48, 48);
-    empty.setText("No photos yet.\n\nPush images to:\n" + photosDir.getAbsolutePath());
+    empty.setText("No photos yet.\n\nScan the QR code with your phone to add some.");
     root.addView(back);
     root.addView(front);
     root.addView(empty);
+
+    qrPanel = new LinearLayout(this);
+    qrPanel.setOrientation(LinearLayout.VERTICAL);
+    qrPanel.setGravity(Gravity.CENTER_HORIZONTAL);
+    qrPanel.setBackgroundColor(Color.WHITE);
+    qrPanel.setPadding(24, 24, 24, 16);
+    qrImage = new ImageView(this);
+    qrPanel.addView(qrImage, new LinearLayout.LayoutParams(320, 320));
+    qrCaption = new TextView(this);
+    qrCaption.setTextColor(Color.BLACK);
+    qrCaption.setTextSize(15);
+    qrCaption.setGravity(Gravity.CENTER);
+    qrCaption.setPadding(0, 12, 0, 0);
+    qrPanel.addView(qrCaption);
+    FrameLayout.LayoutParams qlp = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+        Gravity.BOTTOM | Gravity.END);
+    qlp.setMargins(32, 32, 32, 32);
+    root.addView(qrPanel, qlp);
+
+    // Tap anywhere to show the QR code for a minute.
+    root.setOnClickListener(v -> showQr());
     setContentView(root);
+
+    token = loadToken();
+    server = new UploadServer(photosDir, token, this::onPhotosChanged);
+    try {
+      server.start();
+    } catch (Exception e) {
+      qrCaption.setText("Upload server failed: " + e.getMessage());
+    }
+    showQr();
+  }
+
+  private String loadToken() {
+    SharedPreferences prefs = getSharedPreferences("frame", MODE_PRIVATE);
+    String t = prefs.getString("token", null);
+    if (t == null) {
+      byte[] b = new byte[12];
+      new SecureRandom().nextBytes(b);
+      t = Base64.encodeToString(b, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+      prefs.edit().putString("token", t).apply();
+    }
+    return t;
+  }
+
+  /** Called from the server thread after an upload (file) or delete (null). */
+  private void onPhotosChanged(File uploaded) {
+    runOnUiThread(() -> {
+      if (uploaded == null || isDestroyed()) return;
+      // Show the new photo right away.
+      queue.add(0, uploaded);
+      handler.removeCallbacks(tick);
+      handler.post(tick);
+    });
+  }
+
+  /** Regenerates the QR (the IP may have changed) and shows it; auto-hides if there are photos. */
+  private void showQr() {
+    String ip = UploadServer.lanAddress();
+    if (ip == null) {
+      qrImage.setImageDrawable(null);
+      qrCaption.setText("Not connected to Wi-Fi");
+    } else {
+      String url = "http://" + ip + ":" + UploadServer.PORT + "/?t=" + token;
+      qrImage.setImageBitmap(qrBitmap(url, 320));
+      qrCaption.setText("Scan to add photos");
+    }
+    qrPanel.setVisibility(View.VISIBLE);
+    handler.removeCallbacks(hideQr);
+    handler.postDelayed(hideQr, QR_VISIBLE_MS);
+  }
+
+  private static Bitmap qrBitmap(String text, int size) {
+    try {
+      BitMatrix m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size);
+      int[] px = new int[size * size];
+      for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+          px[y * size + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+        }
+      }
+      return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888);
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   private ImageView newImageView() {
@@ -93,6 +196,8 @@ public class FrameActivity extends Activity {
   @Override
   protected void onDestroy() {
     super.onDestroy();
+    handler.removeCallbacksAndMessages(null);
+    if (server != null) server.stop();
     decoder.shutdownNow();
   }
 
@@ -125,6 +230,8 @@ public class FrameActivity extends Activity {
   private void showNext() {
     File next = nextFile();
     if (next == null) {
+      hasPhotos = false;
+      qrPanel.setVisibility(View.VISIBLE);
       empty.setVisibility(View.VISIBLE);
       front.setImageDrawable(null);
       back.setImageDrawable(null);
@@ -156,13 +263,18 @@ public class FrameActivity extends Activity {
     return queue.remove(0);
   }
 
-  private static boolean isImage(String name) {
+  static boolean isImage(String name) {
     String n = name.toLowerCase();
     return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
         || n.endsWith(".webp") || n.endsWith(".heic") || n.endsWith(".heif");
   }
 
   private void crossfade(Bitmap bmp) {
+    if (!hasPhotos) {
+      hasPhotos = true;
+      handler.removeCallbacks(hideQr);
+      handler.postDelayed(hideQr, QR_VISIBLE_MS);
+    }
     empty.setVisibility(View.GONE);
     back.setImageBitmap(shown);
     back.setAlpha(1f);

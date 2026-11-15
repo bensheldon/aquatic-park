@@ -51,6 +51,8 @@ done
 
 while IFS= read -r name; do
   [[ -z "$name" ]] && continue
+  # Only manage files this script created; leave phone uploads (phone-*.jpg) alone.
+  [[ "$name" =~ ^[0-9a-f]{16}\.jpg$ ]] || continue
   if ! printf '%s\n' "${want[@]+"${want[@]}"}" | grep -qxF "$name"; then
     "${A[@]}" shell rm -f "$REMOTE/$name"
     rm -f "$CACHE/jpg/$name"
