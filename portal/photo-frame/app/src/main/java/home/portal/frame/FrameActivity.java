@@ -8,12 +8,15 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.drawable.GradientDrawable;
 import android.media.ExifInterface;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -39,14 +42,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Full-screen slideshow of the images in this app's external files dir
- * (/sdcard/Android/data/home.portal.frame/files/photos). Photos are pushed
- * there over adb by the Mac sync script; the folder is rescanned each cycle.
+ * Full-screen slideshow of the photos and videos in this app's external files dir
+ * (/sdcard/Android/data/home.portal.frame/files/photos), uploaded from a phone via
+ * the QR code page. The folder is rescanned each cycle. Videos play muted.
  */
 public class FrameActivity extends Activity {
   private static final long INTERVAL_MS = 30_000;
   private static final long FADE_MS = 1_000;
   private static final long QR_VISIBLE_MS = 60_000;
+  /** Longer videos are cut off here and the slideshow moves on. */
+  private static final long MAX_VIDEO_MS = 60_000;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService decoder = Executors.newSingleThreadExecutor();
@@ -61,6 +66,9 @@ public class FrameActivity extends Activity {
   private TextView empty;
   private File photosDir;
   private Bitmap shown;
+  private TextureView videoView;
+  private MediaPlayer player;
+  private Surface playerSurface;
   private LinearLayout qrPanel;
   private Button quitButton;
   private ImageView qrImage;
@@ -89,9 +97,13 @@ public class FrameActivity extends Activity {
     empty.setTextColor(Color.GRAY);
     empty.setTextSize(20);
     empty.setPadding(48, 48, 48, 48);
-    empty.setText("No photos yet.\n\nScan the QR code with your phone to add some.");
+    empty.setText("No photos or videos yet.\n\nScan the QR code with your phone to add some.");
     root.addView(back);
     root.addView(front);
+    videoView = new TextureView(this);
+    videoView.setAlpha(0f);
+    root.addView(videoView, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     root.addView(empty);
 
     qrPanel = new LinearLayout(this);
@@ -147,7 +159,17 @@ public class FrameActivity extends Activity {
     setContentView(root);
 
     token = loadToken();
-    server = new UploadServer(photosDir, token, this::onPhotosChanged);
+    String page;
+    // InputStream.readAllBytes() needs API 33; the Portal is API 29.
+    try (java.io.InputStream in = getAssets().open("upload.html")) {
+      java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+      byte[] chunk = new byte[8192];
+      for (int n; (n = in.read(chunk)) > 0; ) buf.write(chunk, 0, n);
+      page = buf.toString("UTF-8");
+    } catch (java.io.IOException e) {
+      page = "Upload page missing";
+    }
+    server = new UploadServer(photosDir, token, page, this::onPhotosChanged);
     try {
       server.start();
     } catch (Exception e) {
@@ -172,7 +194,7 @@ public class FrameActivity extends Activity {
   private void onPhotosChanged(File uploaded) {
     runOnUiThread(() -> {
       if (uploaded == null || isDestroyed()) return;
-      // Show the new photo right away.
+      // Show the new photo/video right away.
       queue.add(0, uploaded);
       historyPos = history.size() - 1;
       showNext();
@@ -203,7 +225,7 @@ public class FrameActivity extends Activity {
     } else {
       String url = "http://" + ip + ":" + UploadServer.PORT + "/?t=" + token;
       qrImage.setImageBitmap(qrBitmap(url, 320));
-      qrCaption.setText("Scan to add photos");
+      qrCaption.setText("Scan to add photos & videos");
     }
     setControlsVisible(true);
     handler.removeCallbacks(hideQr);
@@ -245,6 +267,9 @@ public class FrameActivity extends Activity {
   protected void onPause() {
     super.onPause();
     handler.removeCallbacks(tick);
+    // Invalidate any in-flight load and stop video; onResume advances to the next item.
+    generation++;
+    releasePlayer();
   }
 
   @Override
@@ -252,6 +277,7 @@ public class FrameActivity extends Activity {
     super.onDestroy();
     handler.removeCallbacksAndMessages(null);
     if (server != null) server.stop();
+    releasePlayer();
     decoder.shutdownNow();
   }
 
@@ -321,7 +347,12 @@ public class FrameActivity extends Activity {
       front.setImageDrawable(null);
       back.setImageDrawable(null);
       recycleShown(null);
+      fadeOutVideo();
       handler.postDelayed(tick, 5_000);
+      return;
+    }
+    if (isVideo(next.getName())) {
+      playVideo(next, gen);
       return;
     }
     int w = Math.max(front.getWidth(), 1280);
@@ -333,7 +364,10 @@ public class FrameActivity extends Activity {
           if (bmp != null) bmp.recycle();
           return;
         }
-        if (bmp != null) crossfade(bmp);
+        if (bmp != null) {
+          crossfade(bmp);
+          fadeOutVideo();
+        }
         handler.postDelayed(tick, bmp != null ? INTERVAL_MS : 0);
       });
     });
@@ -343,7 +377,7 @@ public class FrameActivity extends Activity {
     // Drop entries deleted since the last scan.
     queue.removeIf(f -> !f.exists());
     if (queue.isEmpty()) {
-      File[] files = photosDir.listFiles(f -> f.isFile() && isImage(f.getName()));
+      File[] files = photosDir.listFiles(f -> f.isFile() && isMedia(f.getName()));
       if (files == null || files.length == 0) return null;
       queue.addAll(Arrays.asList(files));
       Collections.shuffle(queue);
@@ -357,12 +391,130 @@ public class FrameActivity extends Activity {
         || n.endsWith(".webp") || n.endsWith(".heic") || n.endsWith(".heif");
   }
 
-  private void crossfade(Bitmap bmp) {
+  static boolean isVideo(String name) {
+    String n = name.toLowerCase();
+    return n.endsWith(".mp4") || n.endsWith(".mov") || n.endsWith(".m4v")
+        || n.endsWith(".3gp") || n.endsWith(".webm");
+  }
+
+  static boolean isMedia(String name) {
+    return isImage(name) || isVideo(name);
+  }
+
+  /**
+   * Plays a video muted, fading it in over whatever is on screen. Advances when the
+   * video ends, after MAX_VIDEO_MS, or immediately if it can't be played.
+   */
+  private void playVideo(File file, int gen) {
+    releasePlayer();
+    if (!videoView.isAvailable()) {
+      // Surface not ready yet (first layout); try again shortly.
+      handler.postDelayed(() -> { if (gen == generation) playVideo(file, gen); }, 100);
+      return;
+    }
+    MediaPlayer mp = new MediaPlayer();
+    player = mp;
+    Surface surface = new Surface(videoView.getSurfaceTexture());
+    playerSurface = surface;
+    try {
+      mp.setDataSource(file.getPath());
+      mp.setSurface(surface);
+      mp.setVolume(0f, 0f);
+      mp.setOnVideoSizeChangedListener((m, w, h) -> fitVideo(w, h));
+      mp.setOnPreparedListener(m -> {
+        if (gen != generation || player != m) return;
+        fitVideo(m.getVideoWidth(), m.getVideoHeight());
+        m.start();
+        onMediaShown();
+        empty.setVisibility(View.GONE);
+        // Fade the video in and the photos out.
+        videoView.animate().cancel();
+        videoView.animate().alpha(1f).setDuration(FADE_MS).start();
+        front.animate().cancel();
+        back.animate().cancel();
+        front.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
+          if (gen != generation) return;
+          front.setImageDrawable(null);
+          back.setImageDrawable(null);
+          shown = null;
+        }).start();
+        back.animate().alpha(0f).setDuration(FADE_MS).start();
+        int dur = m.getDuration();
+        long playFor = dur > 0 ? Math.min(dur, MAX_VIDEO_MS) : MAX_VIDEO_MS;
+        handler.postDelayed(tick, playFor);
+      });
+      mp.setOnCompletionListener(m -> {
+        if (gen != generation) return;
+        handler.removeCallbacks(tick);
+        handler.post(tick);
+      });
+      mp.setOnErrorListener((m, what, extra) -> {
+        if (gen == generation) {
+          handler.removeCallbacks(tick);
+          handler.post(tick);
+        }
+        return true;
+      });
+      mp.prepareAsync();
+    } catch (Exception e) {
+      releasePlayer();
+      handler.post(tick);
+    }
+  }
+
+  /** Letterboxes the video inside the TextureView (which otherwise stretches it). */
+  private void fitVideo(int vw, int vh) {
+    int w = videoView.getWidth(), h = videoView.getHeight();
+    if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) return;
+    float scale = Math.min((float) w / vw, (float) h / vh);
+    Matrix m = new Matrix();
+    m.setScale(vw * scale / w, vh * scale / h, w / 2f, h / 2f);
+    videoView.setTransform(m);
+  }
+
+  /** Fades the video layer out (when switching to a photo) and stops playback. */
+  private void fadeOutVideo() {
+    if (player == null) return;
+    MediaPlayer mp = player;
+    Surface surface = playerSurface;
+    player = null;
+    playerSurface = null;
+    videoView.animate().cancel();
+    videoView.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
+      try {
+        mp.release();
+      } catch (Exception ignored) {
+      }
+      if (surface != null) surface.release();
+    }).start();
+  }
+
+  private void releasePlayer() {
+    videoView.animate().cancel();
+    if (player != null) {
+      try {
+        player.release();
+      } catch (Exception ignored) {
+      }
+      player = null;
+    }
+    if (playerSurface != null) {
+      playerSurface.release();
+      playerSurface = null;
+    }
+  }
+
+  /** First photo/video on screen: start the QR auto-hide countdown. */
+  private void onMediaShown() {
     if (!hasPhotos) {
       hasPhotos = true;
       handler.removeCallbacks(hideQr);
       handler.postDelayed(hideQr, QR_VISIBLE_MS);
     }
+  }
+
+  private void crossfade(Bitmap bmp) {
+    onMediaShown();
     empty.setVisibility(View.GONE);
     // True crossfade: the old photo fades out while the new one fades in, so
     // the old one never lingers in the new photo's letterbox bars.

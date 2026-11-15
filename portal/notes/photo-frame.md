@@ -1,6 +1,6 @@
 # Photo frame
 
-`photo-frame/` is a minimal Android app (package `home.portal.frame`). It runs a full-screen, shuffled slideshow with a 30 s interval and crossfades, and keeps the screen on. Photos are stored in `/sdcard/Android/data/home.portal.frame/files/photos`, and the app rescans that folder each cycle.
+`photo-frame/` is a minimal Android app (package `home.portal.frame`). It runs a full-screen, shuffled slideshow of photos and videos, and keeps the screen on. Photos stay up for 30 s with crossfades between items. Videos play muted to the end, or for at most 60 s, then the slideshow moves on. Everything is stored in `/sdcard/Android/data/home.portal.frame/files/photos`, and the app rescans that folder each cycle.
 
 AirDrop can't send to the Portal: it has no Google Play Services, so Quick Share's AirDrop support isn't available. Photos come from a phone instead, through the QR code.
 
@@ -10,10 +10,10 @@ Open it from the Portal's Home → Apps tab ("Photo Frame"). The QR panel has a 
 ## Touch controls
 The screen is split into thirds: tapping the left third goes back (through up to 100 photos already shown), the middle third shows or hides the QR code, and the right third advances. Any navigation restarts the 30 s timer. Transitions are a 1 s crossfade: the old photo fades out as the new one fades in.
 
-## Adding photos from a phone (QR code)
-The app runs a web server on port 8080. Tap the middle of the frame to show a QR code for 60 s. The code also stays up while the frame has no photos. Scanning it opens an upload page in Safari, where you can add photos (resized to JPEG ≤1920 px in the browser) or delete them. A new upload is shown right away. The URL carries a random token, kept in the app's prefs, and any request without it gets a 403. Uploads are saved as `phone-*.jpg`.
+## Adding photos and videos from a phone (QR code)
+The app runs a web server on port 8080. Tap the middle of the frame to show a QR code for 60 s. The code also stays up while the frame has no photos. Scanning it opens an upload page in Safari (`assets/upload.html`). There you can add photos, which the browser resizes to JPEG ≤1920 px, and videos, which are uploaded unchanged with a progress bar and a 1 GB limit. You can also delete items there. A new upload is shown right away. Video files are served with HTTP Range support, which Safari needs to show video thumbnails. The URL carries a random token, kept in the app's prefs, and any request without it gets a 403. Uploads are saved as `phone-*.jpg`, or as `.mov`/`.mp4` based on the upload's Content-Type.
 
-## Removing photos
+## Removing photos and videos
 - Use the × on the upload page.
 - Or via adb: `adb shell rm /sdcard/Android/data/home.portal.frame/files/photos/<name>.jpg`
 
@@ -32,3 +32,7 @@ adb shell am start -n home.portal.frame/.FrameActivity
 
 ## History
 - An earlier Mac folder sync (a launchd agent that ran `adb push` from `~/PortalFrame`) was replaced by the QR upload. It was fully removed: the agent, its script, cache, and log.
+
+## Video notes
+- Tested on the device: an HEVC `.mov` like the iPhone default, H.264 `.mp4`, and a `.mov` with 90° rotation metadata (how iPhone portrait videos are stored). The rotated one plays upright.
+- Videos use a TextureView, unlike a SurfaceView, so they can crossfade with photos.
