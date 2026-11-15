@@ -185,6 +185,14 @@ final class CurrentSidebar extends View {
     c.drawPath(lineF, floodLine);
     c.drawLine(mid, top, mid, bottom, axis);
 
+    // Now marker, drawn before the labels so they sit on top of it.
+    float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
+    c.drawLine(36, ny, w, ny, now);
+    float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
+    Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    dot.setColor(Color.WHITE);
+    c.drawCircle(nx, ny, 5, dot);
+
     // Peak speed labels.
     for (InfoBar.Event e : data.currentEvents) {
       if (e.t < t0 || e.t > t1 || e.type.equals("slack")) continue;
@@ -195,6 +203,8 @@ final class CurrentSidebar extends View {
       // Outside the curve: left of an ebb peak, right of a flood peak, kept on screen.
       float tw = Math.max(p.measureText(s), timeText.measureText(t));
       float tx = e.v < 0 ? Math.max(2, x - tw - 5) : Math.min(getWidth() - tw - 2, x + 5);
+      // Dark backing so the label stays readable over the now line.
+      c.drawRoundRect(tx - 3, y - 13, tx + tw + 3, y + 17, 5, 5, pill);
       c.drawText(s, tx, y - 1, p);
       c.drawText(t, tx, y + 13, timeText);
     }
@@ -208,12 +218,5 @@ final class CurrentSidebar extends View {
       c.drawText(t, mid - tw / 2, y + 3, slackText);
     }
 
-    // Now marker.
-    float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
-    c.drawLine(36, ny, w, ny, now);
-    float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
-    Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    dot.setColor(Color.WHITE);
-    c.drawCircle(nx, ny, 5, dot);
   }
 }
