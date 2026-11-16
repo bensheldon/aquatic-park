@@ -688,8 +688,6 @@ final class InfoBar extends View {
     if (waterTempF != null) {
       c.drawText(Math.round(waterTempF) + "°", left + label.measureText("WATER") + 12, 36, mediumBold);
     }
-    // Section label for the bacteria results.
-    c.drawText("WATER QUALITY", left, 58, faint);
     fill.setShader(null);
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
 
@@ -700,12 +698,12 @@ final class InfoBar extends View {
     else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
     else cityColor = Color.GRAY;
     if (citySample != null) cityLine += " · " + citySample;
-    drawWaterEntry(c, left, right, 80, cityColor, cityLine, sampledAgo(cityDate));
+    drawWaterEntry(c, left, right, 72, cityColor, cityLine, sampledAgo(cityDate));
 
     // Surfrider volunteer sample.
     int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
     String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) : "");
-    drawWaterEntry(c, left, right, 120, srColor, srLine, sampledAgo(sampleDate));
+    drawWaterEntry(c, left, right, 116, srColor, srLine, sampledAgo(sampleDate));
   }
 
   private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1, String line2) {
