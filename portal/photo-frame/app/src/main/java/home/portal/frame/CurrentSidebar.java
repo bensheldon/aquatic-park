@@ -126,7 +126,7 @@ final class CurrentSidebar extends View {
 
     // Chart area.
     // Time labels in a left gutter; LABEL_ROOM on each side of the curve for peak labels.
-    float top = 156, bottom = h - 16, left = 36 + LABEL_ROOM, right = w - LABEL_ROOM;
+    float top = 156, bottom = h, left = 36 + LABEL_ROOM, right = w - LABEL_ROOM;
     float mid = (left + right) / 2;
     long t0 = nowT - InfoBar.PAST_HOURS * 3_600_000L, t1 = nowT + InfoBar.FUTURE_HOURS * 3_600_000L;
 
