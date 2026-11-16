@@ -695,25 +695,34 @@ final class InfoBar extends View {
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
 
     // City (SFPUC): posting status + weekly lab sample.
-    int cityColor; String cityLine = "City";
+    int cityColor; String cityLine = "SFPUC";
     if ("posted".equals(cityStatus)) { cityColor = amber; cityLine += " · Posted"; }
     else if ("discharge".equals(cityStatus)) { cityColor = red; cityLine += " · Discharge"; }
     else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
     else cityColor = Color.GRAY;
-    if (citySample != null) cityLine += " · " + citySample + " /100mL"; // enterococcus per 100 mL
-    drawWaterEntry(c, left, right, 72, cityColor, cityLine, sampledAgo(cityDate));
+    if (citySample != null) cityLine += " · " + citySample;
+    drawWaterEntry(c, left, right, 72, cityColor, cityLine, citySample != null ? UNIT : null, sampledAgo(cityDate));
 
     // Surfrider volunteer sample.
     int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
-    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) + " /100mL" : "");
-    drawWaterEntry(c, left, right, 116, srColor, srLine, sampledAgo(sampleDate));
+    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) : "");
+    drawWaterEntry(c, left, right, 116, srColor, srLine, sample != null ? UNIT : null, sampledAgo(sampleDate));
   }
 
-  private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1, String line2) {
+  /** Enterococcus per 100 mL; drawn smaller and grayer after the value. */
+  private static final String UNIT = "/100mL";
+
+  private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1,
+      String unit, String line2) {
     fill.setColor(color);
     c.drawCircle(left + 9, y - 6, 9, fill);
     float tx = left + 28;
-    c.drawText(ellipsize(line1, right - tx, small), tx, y, small);
+    String main = ellipsize(line1, right - tx, small);
+    c.drawText(main, tx, y, small);
+    if (unit != null) {
+      float ux = tx + small.measureText(main) + 4;
+      if (ux + faint.measureText(unit) <= right) c.drawText(unit, ux, y, faint);
+    }
     if (line2 != null) c.drawText(ellipsize(line2, right - tx, label), tx, y + 17, label);
   }
 
@@ -724,7 +733,7 @@ final class InfoBar extends View {
       SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
       f.setTimeZone(SF);
       long days = (f.parse(f.format(new Date())).getTime() - f.parse(ymd).getTime()) / 86_400_000L;
-      return days <= 0 ? "sampled today" : "sampled " + days + "d ago";
+      return days <= 0 ? "Sampled today" : "Sampled " + days + "d ago";
     } catch (Exception e) {
       return null;
     }
