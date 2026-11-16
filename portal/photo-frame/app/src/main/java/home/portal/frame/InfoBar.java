@@ -61,6 +61,13 @@ final class InfoBar extends View {
   /** SFPUC beach sampling results, official DataSF (Socrata) dataset. */
   private static final String DATASF = "https://data.sf.gov/resource/v3fv-x3ux.json";
   private static final double ENTERO_LIMIT = 104;
+  /**
+   * Water temperature stations, closest first. Golden Gate (Fort Point) is the closest to
+   * Aquatic Park but its sensor has been offline since at least Oct 2026; Alameda is the
+   * nearest working NOAA sensor. The first with a reading in the last 3 h wins.
+   */
+  private static final String[][] WATER_TEMP_STATIONS = {
+      {"9414290", "Golden Gate"}, {"9414750", "Alameda"}};
   private static final long REFRESH_MS = 60 * 60_000; // hourly; the chart itself redraws every minute
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
 
@@ -78,6 +85,7 @@ final class InfoBar extends View {
   private List<Point> rainPct = new ArrayList<>();   // forecast chance of rain, hourly, %
   /** SFPUC map status today: safe | posted | discharge | null (unknown). */
   private String cityStatus;
+  private Float waterTempF; private String waterTempWhere;
   /** City's latest sample at Aquatic Park: enterococcus value and how long ago. */
   private String citySample, cityDate; private boolean cityOver;
   /** Latest Surfrider sample (enterococcus MPN/100 mL), its age text, and limits. */
@@ -252,6 +260,18 @@ final class InfoBar extends View {
           if (BEACH_STATION.equals(o.optString("key"))) { site = o; break; }
         }
       } catch (Exception e) { if (city != null) err.append("water "); }
+      Float wt = null; String wtWhere = null;
+      for (String[] st : WATER_TEMP_STATIONS) {
+        try {
+          JSONArray d = noaa("station=" + st[0] + "&product=water_temperature&date=latest").getJSONArray("data");
+          JSONObject last = d.getJSONObject(d.length() - 1);
+          if (System.currentTimeMillis() - noaaTime(last.getString("t")) < 3 * 3_600_000L && !last.getString("v").isEmpty()) {
+            wt = (float) last.getDouble("v"); wtWhere = st[1];
+            break;
+          }
+        } catch (Exception ignored) { /* try the next station */ }
+      }
+      final Float fwt = wt; final String fwtWhere = wtWhere;
       final String fcity = city, fcdate = cdate, fcs = cs; final boolean fcover = cover;
       final JSONObject fsite = site;
       final List<Point> ft = t, fcur = cur; final List<Event> fhl = hl, fce = ce; final List<Hour> fh = h;
@@ -265,6 +285,8 @@ final class InfoBar extends View {
         if (ftemps != null) tempF = ftemps;
         if (frain != null) rainPct = frain;
         cityStatus = fcity;
+        waterTempF = fwt;
+        waterTempWhere = fwtWhere;
         citySample = fcs;
         cityDate = fcdate;
         cityOver = fcover;
@@ -661,10 +683,21 @@ final class InfoBar extends View {
    * value) and how long ago it was sampled. The header shows when the frame last checked.
    */
   private void drawWater(Canvas c, int left, int right, int h) {
-    c.drawText("WATER QUALITY", left, 34, label);
+    // Header: water temperature (with its station) on the left.
+    if (waterTempF != null) {
+      String t = Math.round(waterTempF) + "°";
+      c.drawText(t, left, 36, mediumBold);
+      float tx = left + mediumBold.measureText(t) + 8;
+      c.drawText("water", tx, 34, small);
+      String where = waterTempWhere.toUpperCase(Locale.US);
+      c.drawText(where, right - label.measureText(where), 34, label);
+    } else {
+      c.drawText("WATER", left, 34, label);
+    }
+    // When the frame last fetched (not when anything was sampled), bottom-right.
     if (fetchedAt > 0) {
       String chk = "checked " + clock(fetchedAt);
-      c.drawText(chk, right - faint.measureText(chk), 34, faint);
+      c.drawText(chk, right - faint.measureText(chk), h - 6, faint);
     }
     fill.setShader(null);
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
