@@ -683,17 +683,13 @@ final class InfoBar extends View {
    * value) and how long ago it was sampled. The header shows when the frame last checked.
    */
   private void drawWater(Canvas c, int left, int right, int h) {
-    // Header: water temperature (with its station) on the left.
+    // Header: "WATER  62°" (station is in the notes, not shown).
+    c.drawText("WATER", left, 34, label);
     if (waterTempF != null) {
-      String t = Math.round(waterTempF) + "°";
-      c.drawText(t, left, 36, mediumBold);
-      float tx = left + mediumBold.measureText(t) + 8;
-      c.drawText("water", tx, 34, small);
-      String where = waterTempWhere.toUpperCase(Locale.US);
-      c.drawText(where, right - label.measureText(where), 34, label);
-    } else {
-      c.drawText("WATER", left, 34, label);
+      c.drawText(Math.round(waterTempF) + "°", left + label.measureText("WATER") + 12, 36, mediumBold);
     }
+    // Section label for the bacteria results.
+    c.drawText("QUALITY", left, 58, faint);
     // When the frame last fetched (not when anything was sampled), bottom-right.
     if (fetchedAt > 0) {
       String chk = "checked " + clock(fetchedAt);
@@ -709,12 +705,12 @@ final class InfoBar extends View {
     else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
     else cityColor = Color.GRAY;
     if (citySample != null) cityLine += " · " + citySample;
-    drawWaterEntry(c, left, right, 66, cityColor, cityLine, sampledAgo(cityDate));
+    drawWaterEntry(c, left, right, 80, cityColor, cityLine, sampledAgo(cityDate));
 
     // Surfrider volunteer sample.
     int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
     String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) : "");
-    drawWaterEntry(c, left, right, 114, srColor, srLine, sampledAgo(sampleDate));
+    drawWaterEntry(c, left, right, 120, srColor, srLine, sampledAgo(sampleDate));
   }
 
   private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1, String line2) {
@@ -722,7 +718,7 @@ final class InfoBar extends View {
     c.drawCircle(left + 9, y - 6, 9, fill);
     float tx = left + 28;
     c.drawText(ellipsize(line1, right - tx, small), tx, y, small);
-    if (line2 != null) c.drawText(ellipsize(line2, right - tx, label), tx, y + 20, label);
+    if (line2 != null) c.drawText(ellipsize(line2, right - tx, label), tx, y + 17, label);
   }
 
   /** "sampled today" / "sampled 1d ago" / "sampled 6d ago" for a yyyy-MM-dd date. */
