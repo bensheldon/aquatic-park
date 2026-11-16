@@ -46,6 +46,8 @@ import java.util.concurrent.Executors;
  */
 final class InfoBar extends View {
   static final int HEIGHT = 150;
+  /** Horizontal margin used throughout the bar and the current sidebar. */
+  static final int MARGIN = 16;
 
   private static final String NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter";
   private static final String TIDE_STATION = "9414305"; // North Point, Pier 41 (highs/lows only)
@@ -475,7 +477,7 @@ final class InfoBar extends View {
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 
     // Same horizontal margin at the screen edges and on both sides of each divider.
-    final int pad = 20;
+    final int pad = MARGIN;
     drawChart(c, x0 + pad, x2 - pad, h, now);
     drawWater(c, x2 + pad, x3 - pad, h);
     drawWeather(c, x3 + pad, w - pad, h, now);

@@ -49,6 +49,10 @@ final class CurrentSidebar extends View {
   private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
   /** Space reserved outside the chart on each side for peak speed/time labels. */
   private static final float LABEL_ROOM = 40;
+  /** Outer margin, shared with the info bar (InfoBar.MARGIN). */
+  private static final int M = InfoBar.MARGIN;
+  /** Width of the time-label column on the left. */
+  private static final int GUTTER = M + 32;
 
   CurrentSidebar(Context c, InfoBar data) {
     super(c);
@@ -101,15 +105,15 @@ final class CurrentSidebar extends View {
     List<InfoBar.Point> pts = data.current;
 
     // Header: state, speed, next slack/max.
-    c.drawText("CURRENT · PIER 35", 16, 26, label);
-    if (pts.isEmpty()) { small.setColor(Color.GRAY); c.drawText("—", 16, 60, small); return; }
+    c.drawText("CURRENT · PIER 35", M, 26, label);
+    if (pts.isEmpty()) { small.setColor(Color.GRAY); c.drawText("—", M, 60, small); return; }
     float v = InfoBar.interp(pts, nowT);
     boolean slack = Math.abs(v) < 0.2f;
     big.setColor(slack ? Color.WHITE : v >= 0 ? FLOOD : EBB);
     String speed = InfoBar.fmt1(Math.abs(v)) + " kt";
-    c.drawText(speed, 16, 60, big);
+    c.drawText(speed, M, 60, big);
     small.setColor(big.getColor());
-    c.drawText(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb", 16 + big.measureText(speed) + 10, 60, small);
+    c.drawText(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb", M + big.measureText(speed) + 10, 60, small);
     InfoBar.Event nextSlack = null, nextMax = null;
     for (InfoBar.Event e : data.currentEvents) {
       if (e.t <= nowT) continue;
@@ -118,15 +122,15 @@ final class CurrentSidebar extends View {
       if (nextSlack != null && nextMax != null) break;
     }
     small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
-    if (nextSlack != null) c.drawText("Slack " + InfoBar.clock(nextSlack.t), 16, 84, small);
+    if (nextSlack != null) c.drawText("Slack " + InfoBar.clock(nextSlack.t), M, 84, small);
     if (nextMax != null) {
       String s = "Max " + nextMax.type + " " + InfoBar.fmt1(Math.abs(nextMax.v)) + " · " + InfoBar.clock(nextMax.t);
-      c.drawText(s, 16, 106, small);
+      c.drawText(s, M, 106, small);
     }
 
     // Chart area.
     // Time labels in a left gutter; LABEL_ROOM on each side of the curve for peak labels.
-    float top = 156, bottom = h, left = 36 + LABEL_ROOM, right = w - LABEL_ROOM;
+    float top = 156, bottom = h, left = GUTTER + LABEL_ROOM, right = w - M - LABEL_ROOM + 12;
     float mid = (left + right) / 2;
     long t0 = nowT - InfoBar.PAST_HOURS * 3_600_000L, t1 = nowT + InfoBar.FUTURE_HOURS * 3_600_000L;
 
@@ -143,8 +147,8 @@ final class CurrentSidebar extends View {
       c.drawText(s, mid - dx - label.measureText(s) / 2, top - 6, ebbText);
       c.drawText(s, mid + dx - label.measureText(s) / 2, top - 6, floodText);
     }
-    c.drawText("← EBB", 36, top - 26, ebbText);
-    c.drawText("FLOOD →", w - 4 - floodText.measureText("FLOOD →"), top - 26, floodText);
+    c.drawText("← EBB", GUTTER, top - 26, ebbText);
+    c.drawText("FLOOD →", w - M - floodText.measureText("FLOOD →"), top - 26, floodText);
 
     // Time labels (every 6h) and day lines on the left edge.
     Calendar cal = Calendar.getInstance(SF);
@@ -156,11 +160,11 @@ final class CurrentSidebar extends View {
       int hr = cal.get(Calendar.HOUR_OF_DAY);
       if (hr % 6 != 0) continue;
       float y = top + (bottom - top) * (t - t0) / (float) (t1 - t0);
-      if (hr == 0) c.drawLine(36, y, w, y, dayLine);
+      if (hr == 0) c.drawLine(GUTTER, y, w, y, dayLine);
       SimpleDateFormat f = new SimpleDateFormat("EEE", Locale.US);
       f.setTimeZone(SF);
       String s = hr == 0 ? f.format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
-      c.drawText(s, 6, y + 5, label);
+      c.drawText(s, M, y + 5, label);
     }
 
     // Filled current curve, split into ebb (left) and flood (right) by sign.
@@ -196,7 +200,7 @@ final class CurrentSidebar extends View {
 
     // Now marker, drawn before the labels so they sit on top of it.
     float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
-    c.drawLine(36, ny, w, ny, now);
+    c.drawLine(GUTTER, ny, w, ny, now);
     float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
     Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     dot.setColor(Color.WHITE);
@@ -211,7 +215,7 @@ final class CurrentSidebar extends View {
       Paint p = e.v < 0 ? ebbText : floodText;
       // Outside the curve: left of an ebb peak, right of a flood peak, kept on screen.
       float tw = Math.max(p.measureText(s), timeText.measureText(t));
-      float tx = e.v < 0 ? Math.max(2, x - tw - 5) : Math.min(getWidth() - tw - 2, x + 5);
+      float tx = e.v < 0 ? Math.max(M, x - tw - 5) : Math.min(getWidth() - M - tw, x + 5);
       haloText(c, s, tx, y - 1, p);
       haloText(c, t, tx, y + 13, timeText);
     }
