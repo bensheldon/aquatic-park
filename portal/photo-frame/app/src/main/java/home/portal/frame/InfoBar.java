@@ -690,11 +690,6 @@ final class InfoBar extends View {
     }
     // Section label for the bacteria results.
     c.drawText("QUALITY", left, 58, faint);
-    // When the frame last fetched (not when anything was sampled), bottom-right.
-    if (fetchedAt > 0) {
-      String chk = "checked " + clock(fetchedAt);
-      c.drawText(chk, right - faint.measureText(chk), h - 6, faint);
-    }
     fill.setShader(null);
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
 
