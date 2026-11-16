@@ -606,9 +606,12 @@ final class InfoBar extends View {
     float whereX = right - label.measureText(where);
     c.drawText(where, whereX, 34, label);
     if (cur != null) {
+      // "AIR  60°  Light Rain…" to match the water column's "WATER  62°".
+      c.drawText("AIR", left, 34, label);
+      float ax = left + label.measureText("AIR") + 12;
       String t = cur.temp + "°";
-      c.drawText(t, left, 36, mediumBold);
-      float tx = left + mediumBold.measureText(t) + 10;
+      c.drawText(t, ax, 36, mediumBold);
+      float tx = ax + mediumBold.measureText(t) + 10;
       c.drawText(ellipsize(cur.sky, whereX - 12 - tx, small), tx, 34, small);
     } else {
       c.drawText("WEATHER", left, 34, label);
@@ -697,12 +700,12 @@ final class InfoBar extends View {
     else if ("discharge".equals(cityStatus)) { cityColor = red; cityLine += " · Discharge"; }
     else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
     else cityColor = Color.GRAY;
-    if (citySample != null) cityLine += " · " + citySample;
+    if (citySample != null) cityLine += " · " + citySample + " bacteria"; // enterococcus per 100 mL
     drawWaterEntry(c, left, right, 72, cityColor, cityLine, sampledAgo(cityDate));
 
     // Surfrider volunteer sample.
     int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
-    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) : "");
+    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) + " bacteria" : "");
     drawWaterEntry(c, left, right, 116, srColor, srLine, sampledAgo(sampleDate));
   }
 
