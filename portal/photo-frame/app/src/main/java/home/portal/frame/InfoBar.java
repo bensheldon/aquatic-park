@@ -700,12 +700,12 @@ final class InfoBar extends View {
     else if ("discharge".equals(cityStatus)) { cityColor = red; cityLine += " · Discharge"; }
     else if ("safe".equals(cityStatus)) cityColor = cityOver ? red : green;
     else cityColor = Color.GRAY;
-    if (citySample != null) cityLine += " · " + citySample + " bacteria"; // enterococcus per 100 mL
+    if (citySample != null) cityLine += " · " + citySample + " bacteria / 100mL"; // enterococcus per 100 mL
     drawWaterEntry(c, left, right, 72, cityColor, cityLine, sampledAgo(cityDate));
 
     // Surfrider volunteer sample.
     int srColor = sample == null || sampleStale ? Color.GRAY : sampleOver ? red : sampleCaution ? amber : green;
-    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) + " bacteria" : "");
+    String srLine = "Surfrider" + (sample != null ? " · " + Math.round(sample) + " bacteria / 100mL" : "");
     drawWaterEntry(c, left, right, 116, srColor, srLine, sampledAgo(sampleDate));
   }
 
