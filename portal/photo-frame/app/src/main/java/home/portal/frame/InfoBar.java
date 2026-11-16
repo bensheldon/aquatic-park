@@ -474,9 +474,11 @@ final class InfoBar extends View {
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 
-    drawChart(c, x0 + 24, x2 - 20, h, now);
-    drawWater(c, x2 + 20, x3 - 12, h);
-    drawWeather(c, x3 + 20, w - 20, h, now);
+    // Same horizontal margin at the screen edges and on both sides of each divider.
+    final int pad = 20;
+    drawChart(c, x0 + pad, x2 - pad, h, now);
+    drawWater(c, x2 + pad, x3 - pad, h);
+    drawWeather(c, x3 + pad, w - pad, h, now);
 
     if (error != null) c.drawText(error, w - 16 - small.measureText(error), h - 8, label);
   }
