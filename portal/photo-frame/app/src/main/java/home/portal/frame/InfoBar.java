@@ -470,7 +470,7 @@ final class InfoBar extends View {
 
     // Column layout: tide | current | weather | water quality
     // Column layout: tide+current chart | water quality | weather
-    int x0 = 0, x2 = (int) (w * 0.385f), x3 = (int) (w * 0.615f); // tide and weather equal width
+    int x0 = 0, x2 = (int) (w * 0.37f), x3 = (int) (w * 0.63f); // tide and weather equal width
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 
