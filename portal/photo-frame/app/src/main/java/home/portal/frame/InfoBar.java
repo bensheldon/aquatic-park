@@ -689,7 +689,7 @@ final class InfoBar extends View {
       c.drawText(Math.round(waterTempF) + "°", left + label.measureText("WATER") + 12, 36, mediumBold);
     }
     // Section label for the bacteria results.
-    c.drawText("QUALITY", left, 58, faint);
+    c.drawText("WATER QUALITY", left, 58, faint);
     fill.setShader(null);
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
 
