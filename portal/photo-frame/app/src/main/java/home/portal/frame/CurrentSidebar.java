@@ -26,7 +26,7 @@ import java.util.TimeZone;
 final class CurrentSidebar extends View {
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
   private static final int EBB = Color.rgb(0x5C, 0xD6, 0x9A);   // slightly green
-  private static final int FLOOD = Color.rgb(0x8C, 0x8C, 0xFF); // indigo-blue, distinct from the tide chart
+  private static final int FLOOD = Color.rgb(0x5A, 0xB8, 0xFF); // sky blue (the tide chart is indigo)
 
   private final InfoBar data;
   private final Paint bg = new Paint();

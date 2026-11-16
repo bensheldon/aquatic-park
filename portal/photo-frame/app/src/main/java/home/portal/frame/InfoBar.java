@@ -143,7 +143,7 @@ final class InfoBar extends View {
     big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
     small.setTextSize(19);
-    line.setColor(Color.rgb(0x5A, 0xB8, 0xFF));
+    line.setColor(Color.rgb(0x8C, 0x8C, 0xFF)); // tide: indigo (flood current is sky blue)
     line.setStrokeWidth(3);
     line.setStyle(Paint.Style.STROKE);
     marker.setColor(Color.rgb(0xFF, 0xC8, 0x3C));
@@ -163,7 +163,7 @@ final class InfoBar extends View {
     mediumBold.setColor(Color.rgb(0xF0, 0xF0, 0xF0));
     mediumBold.setTextSize(24);
     mediumBold.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-    tideLabel.setColor(Color.rgb(0x8C, 0xC8, 0xFF));
+    tideLabel.setColor(Color.rgb(0xB4, 0xB4, 0xFF));
     tideLabel.setTextSize(14);
     nowPaint.setColor(Color.WHITE);
     nowPaint.setStrokeWidth(2);
@@ -536,7 +536,7 @@ final class InfoBar extends View {
       }
       area.lineTo(lastX, bottom);
       area.close();
-      fill.setShader(new LinearGradient(0, top, 0, bottom, Color.argb(90, 90, 184, 255), Color.argb(8, 90, 184, 255), Shader.TileMode.CLAMP));
+      fill.setShader(new LinearGradient(0, top, 0, bottom, Color.argb(90, 0x8C, 0x8C, 0xFF), Color.argb(8, 0x8C, 0x8C, 0xFF), Shader.TileMode.CLAMP));
       c.drawPath(area, fill);
       fill.setShader(null);
       c.drawPath(path, line);
