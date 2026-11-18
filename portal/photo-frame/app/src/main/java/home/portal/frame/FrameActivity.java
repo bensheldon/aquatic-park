@@ -134,11 +134,11 @@ public class FrameActivity extends Activity {
     // South End Rowing Club live webcam (YouTube), bottom-right of the bar.
     // Left column, full height: labeled webcam panel on top, current chart below. The
     // panel matches the sidebar (same background, 16px margins, same label style).
-    int m = InfoBar.MARGIN, labelH = 36;
+    int m = InfoBar.MARGIN, labelH = 44;
     int videoW = sidebarW - 2 * m, videoH = videoW * 9 / 16;
     int camH = labelH + videoH + m / 2;
     FrameLayout camPanel = new FrameLayout(this);
-    camPanel.setBackgroundColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    camPanel.setBackgroundColor(Color.BLACK);
     TextView camLabel = new TextView(this);
     camLabel.setText("SERC WEBCAM");
     camLabel.setTextColor(Color.rgb(0x9A, 0x9A, 0x9A));

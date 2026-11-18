@@ -100,7 +100,7 @@ final class WebcamView extends android.widget.FrameLayout {
   /** Frame copy rate (~2 fps; the camera scene changes slowly). */
   private static final long GRAB_MS = 1000;
   /** Faster copying while shown big (the WebView handles ~4 fps at 640 px). */
-  private static final long GRAB_MS_BIG = 125;
+  private static final long GRAB_MS_BIG = 66;
   private boolean big;
 
   void setBig(boolean b) { big = b; }

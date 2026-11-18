@@ -57,7 +57,7 @@ final class CurrentSidebar extends View {
   CurrentSidebar(Context c, InfoBar data) {
     super(c);
     this.data = data;
-    bg.setColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    bg.setColor(Color.BLACK);
     label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
     label.setTextSize(15);
     label.setLetterSpacing(0.06f);

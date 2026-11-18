@@ -136,7 +136,7 @@ final class InfoBar extends View {
 
   InfoBar(Context c) {
     super(c);
-    bg.setColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    bg.setColor(Color.BLACK);
     label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
     label.setTextSize(17);
     label.setLetterSpacing(0.08f);
