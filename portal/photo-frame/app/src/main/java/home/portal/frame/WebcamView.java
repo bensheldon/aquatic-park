@@ -66,10 +66,46 @@ final class WebcamView extends android.widget.FrameLayout {
       return true;
     });
     addView(video, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    loadVideo();
+  }
+
+  private static final String EMBED_URL = "https://www.youtube.com/embed/" + YOUTUBE_ID
+      + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1";
+  /** Check every minute that the video is advancing; reload if it stalled. */
+  private static final long WATCHDOG_MS = 60_000;
+  /** Reload anyway every few hours: long-running live players drift or freeze. */
+  private static final long FORCE_RELOAD_MS = 3 * 60 * 60_000L;
+  private double lastTime = -2;
+  private int stalls;
+  private long loadedAt;
+  private final Runnable watchdog = this::checkVideo;
+
+  private void loadVideo() {
     java.util.Map<String, String> h = new java.util.HashMap<>();
     h.put("Referer", "https://serc.com/");
-    video.loadUrl("https://www.youtube.com/embed/" + YOUTUBE_ID
-        + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1", h);
+    video.loadUrl(EMBED_URL, h);
+    loadedAt = System.currentTimeMillis();
+    lastTime = -2;
+    stalls = 0;
+    handler.removeCallbacks(watchdog);
+    handler.postDelayed(watchdog, WATCHDOG_MS);
+  }
+
+  private void checkVideo() {
+    if (System.currentTimeMillis() - loadedAt > FORCE_RELOAD_MS) { loadVideo(); return; }
+    video.evaluateJavascript(
+        "(function(){var v=document.querySelector('video');"
+            + "if(!v)return -1;if(v.paused)v.play();return v.currentTime;})()",
+        result -> {
+          double t;
+          try { t = Double.parseDouble(result); } catch (Exception e) { t = -1; }
+          // Not advancing (or no video element) for 2 checks in a row: reload.
+          stalls = (t < 0 || t == lastTime) ? stalls + 1 : 0;
+          lastTime = t;
+          android.util.Log.i("Webcam", "watchdog t=" + t + " stalls=" + stalls);
+          if (stalls >= 2) loadVideo();
+          else handler.postDelayed(watchdog, WATCHDOG_MS);
+        });
   }
 
   @Override
