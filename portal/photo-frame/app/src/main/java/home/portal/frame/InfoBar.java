@@ -479,8 +479,8 @@ final class InfoBar extends View {
 
     // Same horizontal margin at the screen edges and on both sides of each divider.
     final int pad = MARGIN;
-    // Tide starts flush with the photo's left edge (the bar begins where the photo does).
-    drawChart(c, x0, x2 - pad, h, now);
+    // Tide starts one margin right of the divider at the bar's left edge.
+    drawChart(c, x0 + pad, x2 - pad, h, now);
     drawWater(c, x2 + pad, x3 - pad, h);
     drawWeather(c, x3 + pad, cw - pad, h, now);
 
