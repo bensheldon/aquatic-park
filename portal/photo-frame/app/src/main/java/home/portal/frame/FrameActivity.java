@@ -161,12 +161,28 @@ public class FrameActivity extends Activity {
     // Tap the webcam to show it over the whole photo area; tap again to put it back.
     final FrameLayout.LayoutParams smallLp = camLp;
     final FrameLayout.LayoutParams bigLp = new FrameLayout.LayoutParams(mediaW, mediaH, Gravity.TOP | Gravity.END);
-    webcam.setOnTap(() -> {
+    // While big, a "Minimize" button fills the webcam's usual spot.
+    TextView minimize = new TextView(this);
+    minimize.setText("⤡  Minimize");
+    minimize.setTextColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    minimize.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18);
+    minimize.setGravity(Gravity.CENTER);
+    android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+    box.setColor(Color.argb(255, 0x26, 0x26, 0x26));
+    box.setStroke(2, Color.argb(90, 255, 255, 255));
+    box.setCornerRadius(8);
+    minimize.setBackground(box);
+    minimize.setVisibility(View.GONE);
+    camPanel.addView(minimize, new FrameLayout.LayoutParams(smallLp));
+    Runnable toggle = () -> {
       boolean big = webcam.getParent() == root;
       ((android.view.ViewGroup) webcam.getParent()).removeView(webcam);
       if (big) camPanel.addView(webcam, smallLp);
       else root.addView(webcam, root.indexOfChild(infoBarRef), bigLp); // below bar/QR/Quit
-    });
+      minimize.setVisibility(big ? View.GONE : View.VISIBLE);
+    };
+    webcam.setOnTap(toggle);
+    minimize.setOnClickListener(v -> toggle.run());
     root.addView(camPanel, new FrameLayout.LayoutParams(sidebarW, camH, Gravity.TOP | Gravity.START));
     FrameLayout.LayoutParams sideLp = new FrameLayout.LayoutParams(
         sidebarW, screenH - camH, Gravity.TOP | Gravity.START);

@@ -160,7 +160,7 @@ final class CurrentSidebar extends View {
       int hr = cal.get(Calendar.HOUR_OF_DAY);
       if (hr % 6 != 0) continue;
       float y = top + (bottom - top) * (t - t0) / (float) (t1 - t0);
-      if (hr == 0) c.drawLine(GUTTER, y, w, y, dayLine);
+      if (hr == 0) c.drawLine(GUTTER, y, w - M, y, dayLine);
       SimpleDateFormat f = new SimpleDateFormat("EEE", Locale.US);
       f.setTimeZone(SF);
       String s = hr == 0 ? f.format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
@@ -200,7 +200,7 @@ final class CurrentSidebar extends View {
 
     // Now marker, drawn before the labels so they sit on top of it.
     float ny = top + (bottom - top) * (nowT - t0) / (float) (t1 - t0);
-    c.drawLine(GUTTER, ny, w, ny, now);
+    c.drawLine(GUTTER, ny, w - M, ny, now);
     float nx = mid + half * Math.max(-maxKt, Math.min(maxKt, v)) / maxKt;
     Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     dot.setColor(Color.WHITE);
