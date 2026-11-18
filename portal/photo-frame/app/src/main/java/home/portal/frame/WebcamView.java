@@ -1,59 +1,117 @@
 package home.portal.frame;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.widget.ImageView;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Muted live video from the South End Rowing Club webcam at Aquatic Park
- * (https://serc.com/webcam). That page embeds a YouTube live stream; we embed the same
- * stream directly. Loaded with serc.com as the base URL so YouTube sees a normal embed
- * origin. Reloads every 30 minutes in case the stream restarts.
+ * South End Rowing Club rooftop webcam at Aquatic Park (https://serc.com/webcam), as a
+ * still image refreshed every minute. The live video is a YouTube stream, which the
+ * Portal's WebView can't play (it gets redirected to m.youtube.com, which refuses to be
+ * framed). YouTube's live thumbnail updates every few minutes and is a plain JPEG.
  */
-final class WebcamView extends WebView {
+final class WebcamView extends android.widget.FrameLayout {
   static final String YOUTUBE_ID = "SRke6xyWHwU";
-  private static final long RELOAD_MS = 30 * 60_000;
-  private final Handler handler = new Handler(Looper.getMainLooper());
-  private final Runnable reload = this::load;
+  private static final String IMAGE_URL = "https://i.ytimg.com/vi/" + YOUTUBE_ID + "/hqdefault_live.jpg";
+  private static final long REFRESH_MS = 60_000;
 
-  @SuppressLint("SetJavaScriptEnabled")
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private final ExecutorService io = Executors.newSingleThreadExecutor();
+  private final Runnable refresh = this::refresh;
+  private Bitmap shown;
+
+  private final ImageView still;
+  private final android.webkit.WebView video;
+
+  @android.annotation.SuppressLint("SetJavaScriptEnabled")
   WebcamView(Context c) {
     super(c);
     setBackgroundColor(Color.BLACK);
-    WebSettings s = getSettings();
-    s.setJavaScriptEnabled(true);
-    s.setMediaPlaybackRequiresUserGesture(false);
-    s.setDomStorageEnabled(true);
-    setWebViewClient(new WebViewClient());
-    setWebChromeClient(new WebChromeClient());
-    setVerticalScrollBarEnabled(false);
-    setHorizontalScrollBarEnabled(false);
-    // The frame isn't for browsing: ignore touches so taps don't open YouTube.
-    setOnTouchListener((v, e) -> true);
-    load();
-  }
-
-  private void load() {
-    handler.removeCallbacks(reload);
-    String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-        + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
-        + "iframe{border:0;width:100%;height:100%}</style></head><body>"
-        + "<iframe src='https://www.youtube.com/embed/" + YOUTUBE_ID
-        + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1'"
-        + " allow='autoplay; encrypted-media'></iframe></body></html>";
-    loadDataWithBaseURL("https://serc.com/webcam", html, "text/html", "UTF-8", null);
-    handler.postDelayed(reload, RELOAD_MS);
+    // Still frame underneath (fallback); live video WebView on top once it plays.
+    still = new ImageView(c);
+    still.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    addView(still, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    video = new android.webkit.WebView(c);
+    video.setBackgroundColor(Color.TRANSPARENT);
+    android.webkit.WebSettings ws = video.getSettings();
+    ws.setJavaScriptEnabled(true);
+    ws.setDomStorageEnabled(true);
+    ws.setMediaPlaybackRequiresUserGesture(false);
+    // A desktop UA keeps YouTube from redirecting the embed to m.youtube.com.
+    ws.setUserAgentString("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+    video.setWebViewClient(new android.webkit.WebViewClient());
+    video.setWebChromeClient(new android.webkit.WebChromeClient() {
+      @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+        android.util.Log.i("Webcam", "console: " + m.message());
+        return true;
+      }
+    });
+    video.setOnTouchListener((v, e) -> true);
+    addView(video, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    java.util.Map<String, String> h = new java.util.HashMap<>();
+    h.put("Referer", "https://serc.com/");
+    video.loadUrl("https://www.youtube.com/embed/" + YOUTUBE_ID
+        + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1", h);
   }
 
   @Override
-  public void destroy() {
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    handler.post(refresh);
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    super.onDetachedFromWindow();
+    destroy();
+  }
+
+  void destroy() {
     handler.removeCallbacksAndMessages(null);
-    super.destroy();
+    io.shutdownNow();
+    video.destroy();
+  }
+
+  private void refresh() {
+    handler.removeCallbacks(refresh);
+    if (io.isShutdown()) return;
+    io.execute(() -> {
+      Bitmap bmp = null;
+      try {
+        // Cache-buster: the CDN otherwise serves a stale frame for a while.
+        HttpURLConnection c = (HttpURLConnection) new URL(IMAGE_URL + "?t=" + System.currentTimeMillis() / REFRESH_MS).openConnection();
+        c.setConnectTimeout(15_000);
+        c.setReadTimeout(20_000);
+        c.setUseCaches(false);
+        try (InputStream in = c.getInputStream()) {
+          bmp = BitmapFactory.decodeStream(in);
+        } finally {
+          c.disconnect();
+        }
+      } catch (Exception ignored) {
+        // keep the last frame
+      }
+      final Bitmap fb = bmp;
+      handler.post(() -> {
+        if (fb != null) {
+          Bitmap old = shown;
+          shown = fb;
+          still.setImageBitmap(fb);
+          if (old != null) old.recycle();
+        }
+      });
+    });
+    handler.postDelayed(refresh, REFRESH_MS);
   }
 }

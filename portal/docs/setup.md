@@ -24,13 +24,13 @@ Undo: `brew uninstall openjdk@17 && brew uninstall --cask android-commandlinetoo
 USB debugging survives reboots, so there's nothing to turn on again on the device.
 
 ## 3. Switch adb to Wi-Fi (so you can unplug)
+**Do this every time the Portal is plugged in.** adb over Wi-Fi turns off whenever the Portal reboots or loses power, and the only way to turn it back on is over USB.
 ```sh
-IP=$(adb -d shell ip -4 addr show wlan0 | awk '/inet /{sub(/\/.*/,"",$2);print $2}')
-adb -d tcpip 5555
-adb connect $IP:5555
+bin/portal-wifi-adb      # waits for USB adb, runs `adb tcpip 5555`, connects over Wi-Fi
 ```
-This lasts **until the next reboot or power loss**. After that, repeat steps 2–3.
-Undo: `adb usb`.
+When it prints "Wi-Fi adb on: <ip>:5555", unplug USB. Undo: `adb usb`.
+
+If `adb connect` fails with **"No route to host"** while the Portal is clearly on the network, macOS is blocking adb from the local network. See [gotchas](gotchas.md#macos-local-network-permission).
 
 ## 4. Build and install Photo Frame
 ```sh

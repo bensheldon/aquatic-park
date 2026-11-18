@@ -15,8 +15,8 @@ Hacking my own Meta Portal (Android 10 smart display) into a photo frame.
 
 ## Quick reference
 ```sh
-# after a Portal reboot: plug in USB, wait ~30 s, then
-adb -d tcpip 5555 && adb connect <portal-ip>:5555
+# after a Portal reboot (or any time it's plugged in): plug in USB, then
+bin/portal-wifi-adb
 # build + install
 cd photo-frame && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
 # update over Wi-Fi without adb (app open on Portal, tap Install there)

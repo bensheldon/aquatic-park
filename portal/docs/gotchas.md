@@ -20,3 +20,13 @@ AirDrop or Quick Share to the Portal isn't possible: it needs Google Play Servic
 
 ## HTTPS on Android 10
 - data.sf.gov chains to **GlobalSign Root R46**, which Android 10 doesn't trust, so requests fail with "Trust anchor for certification path not found". The app bundles that root (`res/raw/globalsign_root_r46.pem`, copied from the macOS system keychain) and trusts it only for data.sf.gov via `res/xml/network_security_config.xml`. Any new data source with a recent root CA may need the same treatment. Check the chain with `openssl s_client -connect host:443 -showcerts`.
+
+## macOS Local Network permission
+- On recent macOS, apps need **Local Network** permission to reach devices on your LAN. Without it, `adb connect <ip>:5555` (and any Homebrew tool) fails with **"No route to host"**, even though Apple's own `/usr/bin/nc -z <ip> 5555` succeeds and the Portal's port is open.
+- Fix: System Settings → Privacy & Security → **Local Network** → turn on the app that runs adb (Terminal, Conductor, etc.). Then `adb kill-server` and run `bin/portal-wifi-adb` again.
+- Quick check: `/usr/bin/nc -z -G 3 <ip> 5555` works but `adb connect` says "No route to host" → it's this permission.
+
+## Webcam video
+- The SERC webcam is a YouTube live stream. Embedding it in the Portal's WebView with the default user agent fails: YouTube redirects to m.youtube.com, which refuses to be framed. Loading `youtube.com/embed/<id>` top-level with a **desktop Chrome user agent** and `Referer: https://serc.com/` plays fine.
+- YouTube's live thumbnail (`i.ytimg.com/vi/<id>/hqdefault_live.jpg`) only refreshes every few hours, so it's only a fallback under the video.
+- Getting a raw HLS URL from YouTube's player API doesn't work without browser tokens.
