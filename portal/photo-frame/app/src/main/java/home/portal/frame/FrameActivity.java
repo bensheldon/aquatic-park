@@ -131,16 +131,20 @@ public class FrameActivity extends Activity {
     root.addView(videoView, new FrameLayout.LayoutParams(mediaLp));
     // Persistent tide/water/weather bar along the bottom, currents in a left sidebar.
     // South End Rowing Club live webcam (YouTube), bottom-right of the bar.
+    // Left column, full height: webcam (16:9, full column width) on top, current chart below.
+    int camH = sidebarW * 9 / 16;
     FrameLayout.LayoutParams camLp = new FrameLayout.LayoutParams(
-        InfoBar.WEBCAM_W, InfoBar.WEBCAM_H, Gravity.BOTTOM | Gravity.END);
-    camLp.setMargins(0, 0, InfoBar.MARGIN, InfoBar.MARGIN);
+        sidebarW, camH, Gravity.TOP | Gravity.START);
     webcam = new WebcamView(this);
     InfoBar infoBar = new InfoBar(this);
+    // Bar spans the width to the right of the left column.
     root.addView(infoBar, new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.MATCH_PARENT, InfoBar.HEIGHT, Gravity.BOTTOM));
+        screenW - sidebarW, InfoBar.HEIGHT, Gravity.BOTTOM | Gravity.END));
     root.addView(webcam, camLp);
-    root.addView(new CurrentSidebar(this, infoBar), new FrameLayout.LayoutParams(
-        sidebarW, mediaH, Gravity.TOP | Gravity.START));
+    FrameLayout.LayoutParams sideLp = new FrameLayout.LayoutParams(
+        sidebarW, screenH - camH, Gravity.TOP | Gravity.START);
+    sideLp.topMargin = camH;
+    root.addView(new CurrentSidebar(this, infoBar), sideLp);
     root.addView(empty);
 
     qrPanel = new LinearLayout(this);

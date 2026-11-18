@@ -13,7 +13,7 @@
 - Launch it from **Home → Apps → Photo Frame**. **Quit** closes it and stops the upload server.
 
 ## Layout
-Photos keep the display's 16:10 shape, just smaller, in the top-right. The **current sidebar** is on the left, and the **info bar** runs along the bottom.
+Photos keep the display's 16:10 shape, just smaller, in the top-right. The left column, full height, has the **webcam** on top and the **current chart** below it. The **info bar** runs along the bottom, right of that column.
 
 ### Current sidebar (Pier 35)
 Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The center line is slack: **ebb** extends left in green, **flood** extends right in blue. The vertical grid lines mark every knot. Each peak is labeled outside the curve with its speed (kt) and time, and each slack time sits in a small pill on the center line. The header shows the current right now, the next slack, and the next peak.
@@ -24,7 +24,7 @@ From left to right:
 - **Water:** the header shows the water temperature ("WATER 62°"; the station is listed in the notes). Below it, water quality at Aquatic Park: two entries, each a status dot, the source and its bacteria count ("/100mL" = enterococcus bacteria per 100 mL, lab unit MPN/100mL), and how long ago it was sampled. **SFPUC** (SF Public Utilities Commission) is the city's weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
 - **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the air temperature ("AIR 60°") and conditions right now.
 
-- **Webcam (far right):** live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
+- **Webcam (top-left):** live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
 
 Tide and weather are the same width. Data refreshes hourly; the charts redraw every minute.
 

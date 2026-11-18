@@ -48,8 +48,6 @@ final class InfoBar extends View {
   static final int HEIGHT = 150;
   /** Horizontal margin used throughout the bar and the current sidebar. */
   static final int MARGIN = 16;
-  /** Webcam video size at the right end of the bar (16:9, full bar height minus margins). */
-  static final int WEBCAM_H = HEIGHT - 2 * MARGIN, WEBCAM_W = WEBCAM_H * 16 / 9;
 
   private static final String NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter";
   private static final String TIDE_STATION = "9414305"; // North Point, Pier 41 (highs/lows only)
@@ -472,13 +470,11 @@ final class InfoBar extends View {
     c.drawRect(0, 0, w, h, bg);
     long now = System.currentTimeMillis();
 
-    // Column layout: tide chart | water | weather | webcam (a WebView placed over the
-    // right end by FrameActivity; WEBCAM_W reserves its space).
-    int cw = w - WEBCAM_W - MARGIN;
+    // Column layout: tide chart | water | weather (the webcam sits above the current sidebar).
+    int cw = w;
     int x0 = 0, x2 = (int) (cw * 0.37f), x3 = (int) (cw * 0.63f); // tide and weather equal width
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
-    c.drawRect(cw, 20, cw + 1, h - 20, divider);
 
     // Same horizontal margin at the screen edges and on both sides of each divider.
     final int pad = MARGIN;
