@@ -163,7 +163,7 @@ public class FrameActivity extends Activity {
     final FrameLayout.LayoutParams bigLp = new FrameLayout.LayoutParams(mediaW, mediaH, Gravity.TOP | Gravity.END);
     // While big, a "Minimize" button fills the webcam's usual spot.
     TextView minimize = new TextView(this);
-    minimize.setText("⤡  Minimize");
+    minimize.setText("Minimize");
     minimize.setTextColor(Color.rgb(0xDA, 0xDA, 0xDA));
     minimize.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18);
     minimize.setGravity(Gravity.CENTER);
@@ -776,8 +776,10 @@ public class FrameActivity extends Activity {
       c.drawColor(Color.BLACK);
       android.graphics.Paint paint = new android.graphics.Paint(
           android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
-      drawFit(c, left, 0, halfW, sh, paint);
-      drawFit(c, right, sw - halfW, halfW, sh, paint);
+      // Left photo flush with the left edge, right photo flush with the right edge;
+      // any leftover space ends up in the middle.
+      drawFit(c, left, 0, halfW, sh, paint, -1);
+      drawFit(c, right, sw - halfW, halfW, sh, paint, 1);
       return out;
     } catch (OutOfMemoryError e) {
       return left;
@@ -786,11 +788,13 @@ public class FrameActivity extends Activity {
     }
   }
 
+  /** align: -1 = flush left, 0 = centered, 1 = flush right (vertically always centered). */
   private static void drawFit(android.graphics.Canvas c, Bitmap bmp, int x, int w, int h,
-      android.graphics.Paint paint) {
+      android.graphics.Paint paint, int align) {
     float s = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
     float dw = bmp.getWidth() * s, dh = bmp.getHeight() * s;
-    float left = x + (w - dw) / 2f, top = (h - dh) / 2f;
+    float left = align < 0 ? x : align > 0 ? x + w - dw : x + (w - dw) / 2f;
+    float top = (h - dh) / 2f;
     c.drawBitmap(bmp, null, new android.graphics.RectF(left, top, left + dw, top + dh), paint);
   }
 
