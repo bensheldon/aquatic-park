@@ -759,11 +759,12 @@ public class FrameActivity extends Activity {
   }
 
   /** Gap between the two photos of a side-by-side pair, in pixels. */
-  private static final int PAIR_GAP = 8;
+  private static final int PAIR_GAP = InfoBar.MARGIN;
 
   /**
-   * Draws two portrait photos side by side on a screen-sized black canvas, each scaled
-   * to fit (never cropped) and centered in its half. Falls back to whichever decodes.
+   * Draws two portrait photos side by side on a screen-sized black canvas, separated by
+   * PAIR_GAP. Each zooms to fill its half, cropping at most MAX_CROP (like landscapes),
+   * so usually the only black is the gap. Falls back to whichever decodes.
    */
   private static Bitmap composePair(File a, File b, int sw, int sh) {
     int halfW = (sw - PAIR_GAP) / 2;
@@ -777,9 +778,15 @@ public class FrameActivity extends Activity {
       android.graphics.Paint paint = new android.graphics.Paint(
           android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
       // Left photo flush with the left edge, right photo flush with the right edge;
-      // any leftover space ends up in the middle.
+      // any leftover space (if the crop cap was hit) ends up in the middle.
+      c.save();
+      c.clipRect(0, 0, halfW, sh);
       drawFit(c, left, 0, halfW, sh, paint, -1);
+      c.restore();
+      c.save();
+      c.clipRect(sw - halfW, 0, sw, sh);
       drawFit(c, right, sw - halfW, halfW, sh, paint, 1);
+      c.restore();
       return out;
     } catch (OutOfMemoryError e) {
       return left;
@@ -791,9 +798,13 @@ public class FrameActivity extends Activity {
   /** align: -1 = flush left, 0 = centered, 1 = flush right (vertically always centered). */
   private static void drawFit(android.graphics.Canvas c, Bitmap bmp, int x, int w, int h,
       android.graphics.Paint paint, int align) {
-    float s = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+    // Zoom toward filling the w x h box, cropping at most MAX_CROP of the photo.
+    float fit = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+    float fill = Math.max((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+    float s = Math.min(fill, fit / (1f - MAX_CROP));
     float dw = bmp.getWidth() * s, dh = bmp.getHeight() * s;
-    float left = align < 0 ? x : align > 0 ? x + w - dw : x + (w - dw) / 2f;
+    float left = dw >= w ? x + (w - dw) / 2f // overflows: center, clip trims both sides
+        : align < 0 ? x : align > 0 ? x + w - dw : x + (w - dw) / 2f;
     float top = (h - dh) / 2f;
     c.drawBitmap(bmp, null, new android.graphics.RectF(left, top, left + dw, top + dh), paint);
   }
