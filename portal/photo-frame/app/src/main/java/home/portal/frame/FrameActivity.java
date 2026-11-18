@@ -82,6 +82,7 @@ public class FrameActivity extends Activity {
   private Bitmap shown;
   private TextureView videoView;
   private int mediaW, sidebarW;
+  private WebcamView webcam;
   private MediaPlayer player;
   private Surface playerSurface;
   private LinearLayout qrPanel;
@@ -129,9 +130,15 @@ public class FrameActivity extends Activity {
     videoView.setAlpha(0f);
     root.addView(videoView, new FrameLayout.LayoutParams(mediaLp));
     // Persistent tide/water/weather bar along the bottom, currents in a left sidebar.
+    // South End Rowing Club live webcam (YouTube), bottom-right of the bar.
+    FrameLayout.LayoutParams camLp = new FrameLayout.LayoutParams(
+        InfoBar.WEBCAM_W, InfoBar.WEBCAM_H, Gravity.BOTTOM | Gravity.END);
+    camLp.setMargins(0, 0, InfoBar.MARGIN, InfoBar.MARGIN);
+    webcam = new WebcamView(this);
     InfoBar infoBar = new InfoBar(this);
     root.addView(infoBar, new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, InfoBar.HEIGHT, Gravity.BOTTOM));
+    root.addView(webcam, camLp);
     root.addView(new CurrentSidebar(this, infoBar), new FrameLayout.LayoutParams(
         sidebarW, mediaH, Gravity.TOP | Gravity.START));
     root.addView(empty);
@@ -369,6 +376,7 @@ public class FrameActivity extends Activity {
     handler.removeCallbacksAndMessages(null);
     if (server != null) server.stop();
     releasePlayer();
+    if (webcam != null) webcam.destroy();
     decoder.shutdownNow();
   }
 
