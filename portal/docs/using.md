@@ -21,8 +21,8 @@ Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The
 ### Info bar
 From left to right:
 - **Tide (Pier 41):** the same 48 h window as a curve, with high and low times only, no heights.
-- **Water:** the header shows the water temperature ("WATER 62°"; the station is listed in the notes). Below it, water quality at Aquatic Park: two entries, each a status dot, the source and its bacteria count ("/100mL" = enterococcus bacteria per 100 mL, lab unit MPN/100mL), and how long ago it was sampled. **SFPUC** (SF Public Utilities Commission) is the city's weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
-- **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the air temperature ("AIR 60°") and conditions right now.
+- **Water quality:** the header shows the water temperature ("WATER QUALITY 62°"; the station is listed in the notes). Below it, water quality at Aquatic Park: two entries, each a status dot, the source and its bacteria count ("/100mL" = enterococcus bacteria per 100 mL, lab unit MPN/100mL), and how long ago it was sampled. **SFPUC** (SF Public Utilities Commission) is the city's weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
+- **Weather:** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the air temperature ("AIR 60°") and conditions right now.
 
 - **Webcam (top-left, "SERC WEBCAM"):** tap it to show it over the whole photo area, tap again to shrink it back. Live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
 

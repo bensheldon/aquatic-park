@@ -607,9 +607,7 @@ final class InfoBar extends View {
     Hour cur = null;
     for (Hour hr : hours) if (hr.t <= now) cur = hr;
     if (cur == null && !hours.isEmpty()) cur = hours.get(0);
-    String where = "AQUATIC PARK";
-    float whereX = right - label.measureText(where);
-    c.drawText(where, whereX, 34, label);
+    float whereX = right;
     if (cur != null) {
       // "AIR  60°  Light Rain…" to match the water column's "WATER  62°".
       c.drawText("AIR", left, 34, label);
@@ -692,9 +690,9 @@ final class InfoBar extends View {
    */
   private void drawWater(Canvas c, int left, int right, int h) {
     // Header: "WATER  62°" (station is in the notes, not shown).
-    c.drawText("WATER", left, 34, label);
+    c.drawText("WATER QUALITY", left, 34, label);
     if (waterTempF != null) {
-      c.drawText(Math.round(waterTempF) + "°", left + label.measureText("WATER") + 12, 36, mediumBold);
+      c.drawText(Math.round(waterTempF) + "°", left + label.measureText("WATER QUALITY") + 12, 36, mediumBold);
     }
     fill.setShader(null);
     int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
@@ -728,7 +726,7 @@ final class InfoBar extends View {
       float ux = tx + small.measureText(main) + 4;
       if (ux + faint.measureText(unit) <= right) c.drawText(unit, ux, y, faint);
     }
-    if (line2 != null) c.drawText(ellipsize(line2, right - tx, label), tx, y + 17, label);
+    if (line2 != null) c.drawText(ellipsize(line2, right - tx, faint), tx, y + 16, faint); // same size as the unit
   }
 
   /** "sampled today" / "sampled 1d ago" / "sampled 6d ago" for a yyyy-MM-dd date. */
