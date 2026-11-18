@@ -29,6 +29,9 @@ final class WebcamView extends android.widget.FrameLayout {
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   private final Runnable refresh = this::refresh;
   private Bitmap shown;
+  private Runnable onTap;
+
+  void setOnTap(Runnable r) { onTap = r; }
 
   private final ImageView still;
   private final android.webkit.WebView video;
@@ -57,7 +60,11 @@ final class WebcamView extends android.widget.FrameLayout {
         return true;
       }
     });
-    video.setOnTouchListener((v, e) -> true);
+    // Taps go to onTap; YouTube itself never gets them.
+    video.setOnTouchListener((v, e) -> {
+      if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && onTap != null) onTap.run();
+      return true;
+    });
     addView(video, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     java.util.Map<String, String> h = new java.util.HashMap<>();
     h.put("Referer", "https://serc.com/");

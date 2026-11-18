@@ -83,6 +83,7 @@ public class FrameActivity extends Activity {
   private TextureView videoView;
   private int mediaW, sidebarW;
   private WebcamView webcam;
+  private InfoBar infoBarRef;
   private MediaPlayer player;
   private Surface playerSurface;
   private LinearLayout qrPanel;
@@ -131,16 +132,42 @@ public class FrameActivity extends Activity {
     root.addView(videoView, new FrameLayout.LayoutParams(mediaLp));
     // Persistent tide/water/weather bar along the bottom, currents in a left sidebar.
     // South End Rowing Club live webcam (YouTube), bottom-right of the bar.
-    // Left column, full height: webcam (16:9, full column width) on top, current chart below.
-    int camH = sidebarW * 9 / 16;
-    FrameLayout.LayoutParams camLp = new FrameLayout.LayoutParams(
-        sidebarW, camH, Gravity.TOP | Gravity.START);
+    // Left column, full height: labeled webcam panel on top, current chart below. The
+    // panel matches the sidebar (same background, 16px margins, same label style).
+    int m = InfoBar.MARGIN, labelH = 36;
+    int videoW = sidebarW - 2 * m, videoH = videoW * 9 / 16;
+    int camH = labelH + videoH + m / 2;
+    FrameLayout camPanel = new FrameLayout(this);
+    camPanel.setBackgroundColor(Color.argb(235, 0x1A, 0x1A, 0x1A));
+    TextView camLabel = new TextView(this);
+    camLabel.setText("SERC WEBCAM");
+    camLabel.setTextColor(Color.rgb(0x9A, 0x9A, 0x9A));
+    camLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15);
+    camLabel.setLetterSpacing(0.06f);
+    camLabel.setIncludeFontPadding(false);
+    FrameLayout.LayoutParams labelLp = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+    labelLp.setMargins(m, 14, m, 0);
+    camPanel.addView(camLabel, labelLp);
+    FrameLayout.LayoutParams camLp = new FrameLayout.LayoutParams(videoW, videoH);
+    camLp.setMargins(m, labelH, m, 0);
     webcam = new WebcamView(this);
     InfoBar infoBar = new InfoBar(this);
+    infoBarRef = infoBar;
     // Bar spans the width to the right of the left column.
     root.addView(infoBar, new FrameLayout.LayoutParams(
         screenW - sidebarW, InfoBar.HEIGHT, Gravity.BOTTOM | Gravity.END));
-    root.addView(webcam, camLp);
+    camPanel.addView(webcam, camLp);
+    // Tap the webcam to show it over the whole photo area; tap again to put it back.
+    final FrameLayout.LayoutParams smallLp = camLp;
+    final FrameLayout.LayoutParams bigLp = new FrameLayout.LayoutParams(mediaW, mediaH, Gravity.TOP | Gravity.END);
+    webcam.setOnTap(() -> {
+      boolean big = webcam.getParent() == root;
+      ((android.view.ViewGroup) webcam.getParent()).removeView(webcam);
+      if (big) camPanel.addView(webcam, smallLp);
+      else root.addView(webcam, root.indexOfChild(infoBarRef), bigLp); // below bar/QR/Quit
+    });
+    root.addView(camPanel, new FrameLayout.LayoutParams(sidebarW, camH, Gravity.TOP | Gravity.START));
     FrameLayout.LayoutParams sideLp = new FrameLayout.LayoutParams(
         sidebarW, screenH - camH, Gravity.TOP | Gravity.START);
     sideLp.topMargin = camH;

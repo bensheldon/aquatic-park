@@ -24,7 +24,7 @@ From left to right:
 - **Water:** the header shows the water temperature ("WATER 62°"; the station is listed in the notes). Below it, water quality at Aquatic Park: two entries, each a status dot, the source and its bacteria count ("/100mL" = enterococcus bacteria per 100 mL, lab unit MPN/100mL), and how long ago it was sampled. **SFPUC** (SF Public Utilities Commission) is the city's weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
 - **Weather (Aquatic Park):** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the air temperature ("AIR 60°") and conditions right now.
 
-- **Webcam (top-left):** live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
+- **Webcam (top-left, "SERC WEBCAM"):** tap it to show it over the whole photo area, tap again to shrink it back. Live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
 
 Tide and weather are the same width. Data refreshes hourly; the charts redraw every minute.
 
