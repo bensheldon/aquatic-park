@@ -473,6 +473,7 @@ final class InfoBar extends View {
     // Column layout: tide chart | water | weather (the webcam sits above the current sidebar).
     int cw = w;
     int x0 = 0, x2 = (int) (cw * 0.37f), x3 = (int) (cw * 0.63f); // tide and weather equal width
+    c.drawRect(0, 20, 1, h - 20, divider); // between the current sidebar and the tide chart
     c.drawRect(x2, 20, x2 + 1, h - 20, divider);
     c.drawRect(x3, 20, x3 + 1, h - 20, divider);
 

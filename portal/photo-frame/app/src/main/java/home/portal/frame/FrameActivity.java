@@ -180,6 +180,7 @@ public class FrameActivity extends Activity {
       if (big) camPanel.addView(webcam, smallLp);
       else root.addView(webcam, root.indexOfChild(infoBarRef), bigLp); // below bar/QR/Quit
       minimize.setVisibility(big ? View.GONE : View.VISIBLE);
+      webcam.setBig(!big);
     };
     webcam.setOnTap(toggle);
     minimize.setOnClickListener(v -> toggle.run());

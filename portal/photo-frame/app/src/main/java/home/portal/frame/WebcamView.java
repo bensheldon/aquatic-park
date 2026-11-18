@@ -94,11 +94,18 @@ final class WebcamView extends android.widget.FrameLayout {
     handler.removeCallbacks(watchdog);
     handler.postDelayed(watchdog, WATCHDOG_MS);
     handler.removeCallbacks(grab);
-    handler.postDelayed(grab, GRAB_MS);
+    handler.postDelayed(grab, grabMs());
   }
 
   /** Frame copy rate (~2 fps; the camera scene changes slowly). */
   private static final long GRAB_MS = 1000;
+  /** Faster copying while shown big (the WebView handles ~4 fps at 640 px). */
+  private static final long GRAB_MS_BIG = 125;
+  private boolean big;
+
+  void setBig(boolean b) { big = b; }
+
+  private long grabMs() { return big ? GRAB_MS_BIG : GRAB_MS; }
   private long grabStarted;
   private int frames;
   private boolean grabbing;
@@ -112,7 +119,7 @@ final class WebcamView extends android.widget.FrameLayout {
       + "catch(e){return 'ERR:'+e;}})()";
 
   private void grabFrame() {
-    handler.postDelayed(grab, GRAB_MS);
+    handler.postDelayed(grab, grabMs());
     // A JS call that never returns would otherwise stop grabbing forever.
     if (grabbing && System.currentTimeMillis() - grabStarted < 5000) return;
     grabbing = true;
@@ -140,7 +147,7 @@ final class WebcamView extends android.widget.FrameLayout {
     still.setImageBitmap(b);
     if (old != null) old.recycle();
     liveFrames = true;
-    if (++frames % 30 == 1) android.util.Log.i("Webcam", "frames=" + frames);
+    if (++frames % 40 == 1) android.util.Log.i("Webcam", "frames=" + frames + (big ? " big" : ""));
   }
 
   /** True once frames from the live video are showing (thumbnail refresh stops then). */
