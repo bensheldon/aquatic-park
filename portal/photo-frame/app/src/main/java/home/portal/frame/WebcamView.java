@@ -21,8 +21,14 @@ import java.util.concurrent.Executors;
  * framed). YouTube's live thumbnail updates every few minutes and is a plain JPEG.
  */
 final class WebcamView extends android.widget.FrameLayout {
-  static final String YOUTUBE_ID = "SRke6xyWHwU";
-  private static final String IMAGE_URL = "https://i.ytimg.com/vi/" + YOUTUBE_ID + "/hqdefault_live.jpg";
+  /** Last known stream ID; SERC starts a new YouTube stream now and then. */
+  private static final String DEFAULT_ID = "pIcWHvl_1SE";
+  /** SERC's webcam page embeds this; it names the current stream's YouTube ID. */
+  private static final String LOOKUP_URL = "https://serc-live-webcam.ps-07f.workers.dev/embed";
+  private static final java.util.regex.Pattern ID_RE =
+      java.util.regex.Pattern.compile("youtube\\.com/embed/([A-Za-z0-9_-]{11})");
+  private volatile String youtubeId = DEFAULT_ID;
+  private String imageUrl() { return "https://i.ytimg.com/vi/" + youtubeId + "/hqdefault_live.jpg"; }
   private static final long REFRESH_MS = 60_000;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
@@ -73,8 +79,8 @@ final class WebcamView extends android.widget.FrameLayout {
     loadVideo();
   }
 
-  private static final String EMBED_URL = "https://www.youtube.com/embed/" + YOUTUBE_ID
-      + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1";
+
+  private static final String EMBED_PARAMS = "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1";
   /** Check every minute that the video is advancing; reload if it stalled. */
   private static final long WATCHDOG_MS = 60_000;
   /** Reload anyway every few hours: long-running live players drift or freeze. */
@@ -84,26 +90,69 @@ final class WebcamView extends android.widget.FrameLayout {
   private long loadedAt;
   private final Runnable watchdog = this::checkVideo;
 
+  /** Looks up the current stream ID (off the main thread), then loads it. */
   private void loadVideo() {
+    if (io.isShutdown()) return;
+    io.execute(() -> {
+      String id = lookupId();
+      handler.post(() -> {
+        if (id != null && !id.equals(youtubeId)) {
+          android.util.Log.i("Webcam", "stream id " + youtubeId + " -> " + id);
+          youtubeId = id;
+          liveFrames = false;
+          handler.post(refresh);
+        }
+        loadVideoNow();
+      });
+    });
+  }
+
+  private String lookupId() {
+    try {
+      HttpURLConnection c = (HttpURLConnection) new URL(LOOKUP_URL).openConnection();
+      c.setConnectTimeout(15_000);
+      c.setReadTimeout(20_000);
+      try (InputStream in = c.getInputStream()) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        java.util.regex.Matcher m = ID_RE.matcher(out.toString("UTF-8"));
+        return m.find() ? m.group(1) : null;
+      } finally {
+        c.disconnect();
+      }
+    } catch (Exception e) {
+      android.util.Log.w("Webcam", "stream id lookup failed: " + e);
+      return null;
+    }
+  }
+
+  private void loadVideoNow() {
     java.util.Map<String, String> h = new java.util.HashMap<>();
     h.put("Referer", "https://serc.com/");
-    video.loadUrl(EMBED_URL, h);
+    video.loadUrl("https://www.youtube.com/embed/" + youtubeId + EMBED_PARAMS, h);
     loadedAt = System.currentTimeMillis();
     lastTime = -2;
     stalls = 0;
+    checking = false;
+    grabbing = false;
     handler.removeCallbacks(watchdog);
     handler.postDelayed(watchdog, WATCHDOG_MS);
     handler.removeCallbacks(grab);
     handler.postDelayed(grab, grabMs());
   }
 
-  /** Frame copy rate (~2 fps; the camera scene changes slowly). */
+  /** Frame copy rate while small (1 fps; the camera scene changes slowly). */
   private static final long GRAB_MS = 1000;
-  /** Faster copying while shown big (the WebView handles ~4 fps at 640 px). */
+  /** Copy rate while shown big (~15 fps at 640 px; slow grabs just drop frames). */
   private static final long GRAB_MS_BIG = 66;
   private boolean big;
 
-  void setBig(boolean b) { big = b; }
+  void setBig(boolean b) {
+    big = b;
+    handler.removeCallbacks(grab); // switch rate now, not after the pending 1 s tick
+    handler.post(grab);
+  }
 
   private long grabMs() { return big ? GRAB_MS_BIG : GRAB_MS; }
   private long grabStarted;
@@ -153,12 +202,26 @@ final class WebcamView extends android.widget.FrameLayout {
   /** True once frames from the live video are showing (thumbnail refresh stops then). */
   private boolean liveFrames;
 
+  /** True while a watchdog JS check is waiting for its reply. */
+  private boolean checking;
+
   private void checkVideo() {
     if (System.currentTimeMillis() - loadedAt > FORCE_RELOAD_MS) { loadVideo(); return; }
+    // Schedule the next check first, so a WebView whose JS thread hangs (never calls
+    // back) still gets checked, counted as stalled, and reloaded.
+    handler.postDelayed(watchdog, WATCHDOG_MS);
+    if (checking) {
+      stalls++;
+      android.util.Log.w("Webcam", "watchdog: no JS reply, stalls=" + stalls);
+      if (stalls >= 2) loadVideo();
+      return;
+    }
+    checking = true;
     video.evaluateJavascript(
         "(function(){var v=document.querySelector('video');"
             + "if(!v)return -1;if(v.paused)v.play();return v.currentTime;})()",
         result -> {
+          checking = false;
           double t;
           try { t = Double.parseDouble(result); } catch (Exception e) { t = -1; }
           // Not advancing (or no video element) for 2 checks in a row: reload.
@@ -166,7 +229,6 @@ final class WebcamView extends android.widget.FrameLayout {
           lastTime = t;
           android.util.Log.i("Webcam", "watchdog t=" + t + " stalls=" + stalls);
           if (stalls >= 2) loadVideo();
-          else handler.postDelayed(watchdog, WATCHDOG_MS);
         });
   }
 
@@ -192,7 +254,7 @@ final class WebcamView extends android.widget.FrameLayout {
       Bitmap bmp = null;
       try {
         // Cache-buster: the CDN otherwise serves a stale frame for a while.
-        HttpURLConnection c = (HttpURLConnection) new URL(IMAGE_URL + "?t=" + System.currentTimeMillis() / REFRESH_MS).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(imageUrl() + "?t=" + System.currentTimeMillis() / REFRESH_MS).openConnection();
         c.setConnectTimeout(15_000);
         c.setReadTimeout(20_000);
         c.setUseCaches(false);
