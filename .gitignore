@@ -1,0 +1,12 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcarchive
+*.ipa
+*.p8
+*.mobileprovision
+AuthKey_*
+.context/

@@ -1,0 +1,123 @@
+import SwiftUI
+
+/// Colors from the Android InfoBar / CurrentSidebar.
+enum Palette {
+    static func rgb(_ r: Int, _ g: Int, _ b: Int, _ a: Double = 1) -> Color {
+        Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: a)
+    }
+    static let label = rgb(0x9A, 0x9A, 0x9A)
+    static let big = rgb(0xF0, 0xF0, 0xF0)
+    static let small = rgb(0xDA, 0xDA, 0xDA)
+    static let faint = rgb(0x8A, 0x8A, 0x8A)
+    static let tide = rgb(0x3A, 0x6F, 0xF0)
+    static let tideLabel = rgb(0x9C, 0xB8, 0xFF)
+    static let ebb = rgb(0x5C, 0xD6, 0x9A)
+    static let flood = rgb(0x5A, 0xB8, 0xFF)
+    static let temp = rgb(0xFF, 0x7A, 0x6B)
+    static let tempLabel = rgb(0xFF, 0x9A, 0x8C)
+    static let rain = rgb(0x5A, 0xB8, 0xFF, 150.0 / 255)
+    static let rainLabel = rgb(0x8C, 0xC8, 0xFF)
+    static let green = rgb(0x46, 0xA7, 0x58)
+    static let amber = rgb(0xF5, 0xA6, 0x23)
+    static let red = rgb(0xE5, 0x48, 0x4D)
+    static let divider = Color.white.opacity(60.0 / 255)
+    static let grid = Color.white.opacity(28.0 / 255)
+    static let card = Color.white.opacity(0.06)
+}
+
+/// Maps times in the chart window to x positions.
+struct TimeAxis {
+    let t0: Date, t1: Date, left: CGFloat, right: CGFloat
+    init(now: Date, left: CGFloat, right: CGFloat) {
+        let r = Window.range(now: now)
+        t0 = r.lowerBound; t1 = r.upperBound; self.left = left; self.right = right
+    }
+    func x(_ t: Date) -> CGFloat {
+        left + (right - left) * CGFloat(t.timeIntervalSince(t0) / t1.timeIntervalSince(t0))
+    }
+    func contains(_ t: Date) -> Bool { t >= t0 && t <= t1 }
+
+    /// Whole hours in the window whose SF hour-of-day passes `filter`.
+    func hours(where filter: (Int) -> Bool) -> [(Date, Int)] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = sfTimeZone
+        var start = cal.dateInterval(of: .hour, for: t0)!.start
+        var out: [(Date, Int)] = []
+        while start <= t1 {
+            let hr = cal.component(.hour, from: start)
+            if start >= t0 && filter(hr) { out.append((start, hr)) }
+            start += 3600
+        }
+        return out
+    }
+}
+
+func hourTickLabel(_ t: Date, _ hr: Int) -> String {
+    if hr == 0 {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = sfTimeZone
+        f.dateFormat = "EEE"
+        return f.string(from: t)
+    }
+    if hr == 12 { return "12p" }
+    return hr < 12 ? "\(hr)a" : "\(hr - 12)p"
+}
+
+extension GraphicsContext {
+    /// Text with a soft dark halo so it reads over lines and fills.
+    func haloText(_ s: String, at p: CGPoint, anchor: UnitPoint = .center, color: Color, size: CGFloat = 12, weight: Font.Weight = .regular) {
+        let text = Text(s).font(.system(size: size, weight: weight)).foregroundStyle(color)
+        drawLayer { ctx in
+            ctx.addFilter(.shadow(color: .black, radius: 3))
+            ctx.addFilter(.shadow(color: .black.opacity(0.8), radius: 1.5))
+            ctx.draw(text, at: p, anchor: anchor)
+        }
+    }
+
+    func vLine(x: CGFloat, top: CGFloat, bottom: CGFloat, color: Color, width: CGFloat = 1) {
+        var p = Path()
+        p.move(to: CGPoint(x: x, y: top)); p.addLine(to: CGPoint(x: x, y: bottom))
+        stroke(p, with: .color(color), lineWidth: width)
+    }
+
+    func hLine(y: CGFloat, left: CGFloat, right: CGFloat, color: Color, width: CGFloat = 1) {
+        var p = Path()
+        p.move(to: CGPoint(x: left, y: y)); p.addLine(to: CGPoint(x: right, y: y))
+        stroke(p, with: .color(color), lineWidth: width)
+    }
+
+    /// Day lines (midnight) and lighter grid lines, with labels under the chart.
+    func timeGrid(_ axis: TimeAxis, top: CGFloat, bottom: CGFloat, labelY: CGFloat, every: (Int) -> Bool) {
+        for (t, hr) in axis.hours(where: every) {
+            let x = axis.x(t)
+            vLine(x: x, top: top, bottom: bottom, color: hr == 0 ? Palette.divider : Palette.grid)
+            draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.label),
+                 at: CGPoint(x: x, y: labelY), anchor: .top)
+        }
+    }
+}
+
+/// Card with a small-caps header row.
+struct Card<Header: View, Content: View>: View {
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            content
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct SectionLabel: View {
+    let text: String
+    var color: Color = Palette.label
+    init(_ text: String, color: Color = Palette.label) { self.text = text; self.color = color }
+    var body: some View {
+        Text(text.uppercased()).font(.system(size: 13, weight: .medium)).tracking(1.2).foregroundStyle(color)
+    }
+}
