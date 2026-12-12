@@ -52,11 +52,13 @@ struct DashboardView: View {
                               city: store.citySample, surfrider: store.surfrider)
         VStack(spacing: 14) {
             if sizeClass == .regular {
+                // Like the photo frame: the vertical current chart runs down a sidebar.
                 HStack(alignment: .top, spacing: 14) {
-                    WebcamView(streamID: store.streamID).frame(maxWidth: .infinity)
-                    VStack(spacing: 14) { water; current }.frame(maxWidth: .infinity)
+                    VStack(spacing: 14) { WebcamView(streamID: store.streamID); tide; weather }
+                        .frame(maxWidth: .infinity)
+                    VStack(spacing: 14) { water; current.chartHeight(620) }
+                        .frame(width: 340)
                 }
-                HStack(alignment: .top, spacing: 14) { tide; weather }
             } else {
                 WebcamView(streamID: store.streamID)
                 water

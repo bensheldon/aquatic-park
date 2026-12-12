@@ -63,8 +63,8 @@ struct TideCard: View {
 
 // MARK: - Currents
 
-/// Pier 35 current. The Android sidebar runs time top-to-bottom; here time runs left-to-right
-/// to match the tide chart: flood (blue) above the slack line, ebb (green) below.
+/// Pier 35 current, drawn like the photo frame's sidebar: time runs top to bottom over the
+/// same window as the tide chart, ebb (green) extends left of the slack line, flood (blue) right.
 struct CurrentCard: View {
     let curve: [Point]
     let events: [Event]
@@ -99,77 +99,89 @@ struct CurrentCard: View {
             }
         } content: {
             Canvas { ctx, size in draw(ctx, size) }
-                .frame(height: 190)
+                .frame(height: chartHeight)
                 .accessibilityLabel("Current chart")
         }
     }
 
+    var chartHeight: CGFloat = 460
+
+    func chartHeight(_ h: CGFloat) -> CurrentCard { var c = self; c.chartHeight = h; return c }
+
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        let gutter: CGFloat = 22
-        let top: CGFloat = 26, bottom = size.height - 38, mid = (top + bottom) / 2
-        let axis = TimeAxis(now: now, left: gutter, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: size.height - 16) { $0 % 6 == 0 }
-        guard curve.count >= 2 else { return }
-
-        let peak = curve.filter { axis.contains($0.t) }.map { abs($0.v) }.max() ?? 0
+        let gutter: CGFloat = 34, room: CGFloat = 36
+        let top: CGFloat = 40, bottom = size.height - 4
+        let left = gutter + room, right = size.width - room
+        let mid = (left + right) / 2, half = (right - left) / 2
+        let r = Window.range(now: now)
+        func y(_ t: Date) -> CGFloat { top + (bottom - top) * CGFloat(t.timeIntervalSince(r.lowerBound) / r.upperBound.timeIntervalSince(r.lowerBound)) }
+        let pts = curve.filter { r.contains($0.t) }
+        let peak = pts.map { abs($0.v) }.max() ?? 0
         let maxKt = max(1, Int(ceil(peak)))
-        let half = (bottom - top) / 2
-        func y(_ v: Double) -> CGFloat { mid - half * CGFloat(max(-Double(maxKt), min(Double(maxKt), v)) / Double(maxKt)) }
+        func x(_ v: Double) -> CGFloat { mid + half * CGFloat(max(-Double(maxKt), min(Double(maxKt), v)) / Double(maxKt)) }
 
-        // Knot grid.
+        // Knot grid and direction labels.
         for k in 1...maxKt {
-            let dy = half * CGFloat(k) / CGFloat(maxKt)
-            ctx.hLine(y: mid - dy, left: gutter, right: size.width, color: Color.white.opacity(40 / 255))
-            ctx.hLine(y: mid + dy, left: gutter, right: size.width, color: Color.white.opacity(40 / 255))
-            ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: 2, y: mid - dy), anchor: .leading)
-            ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: 2, y: mid + dy), anchor: .leading)
+            let dx = half * CGFloat(k) / CGFloat(maxKt)
+            ctx.vLine(x: mid - dx, top: top, bottom: bottom, color: Color.white.opacity(40 / 255))
+            ctx.vLine(x: mid + dx, top: top, bottom: bottom, color: Color.white.opacity(40 / 255))
+            ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: mid - dx, y: top - 6), anchor: .bottom)
+            ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: mid + dx, y: top - 6), anchor: .bottom)
         }
-        ctx.draw(Text("FLOOD ↑").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: size.width, y: 6), anchor: .trailing)
-        ctx.draw(Text("EBB ↓").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: size.width, y: bottom + 6), anchor: .trailing)
+        ctx.draw(Text("← EBB").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: gutter, y: 0), anchor: .topLeading)
+        ctx.draw(Text("FLOOD →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: size.width, y: 0), anchor: .topTrailing)
+
+        // Time labels every 6 h in the left gutter; day lines across.
+        let axis = TimeAxis(now: now, left: 0, right: 1)
+        for (t, hr) in axis.hours(where: { $0 % 6 == 0 }) {
+            if hr == 0 { ctx.hLine(y: y(t), left: gutter, right: size.width, color: Palette.divider) }
+            ctx.draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.label), at: CGPoint(x: 0, y: y(t)), anchor: .leading)
+        }
+        guard let first = pts.first, let last = pts.last else { return }
 
         // Filled curve split by sign.
-        var flood = Path(), ebb = Path(), lineF = Path(), lineE = Path()
-        var startedF = false, startedE = false
-        let pts = curve.filter { axis.contains($0.t) }
-        guard let first = pts.first, let last = pts.last else { return }
-        flood.move(to: CGPoint(x: axis.x(first.t), y: mid)); ebb.move(to: CGPoint(x: axis.x(first.t), y: mid))
+        var ebb = Path(), flood = Path(), lineE = Path(), lineF = Path()
+        ebb.move(to: CGPoint(x: mid, y: y(first.t))); flood.move(to: CGPoint(x: mid, y: y(first.t)))
+        var startedE = false, startedF = false
         for p in pts {
-            let x = axis.x(p.t), py = y(p.v)
-            flood.addLine(to: CGPoint(x: x, y: min(py, mid)))
-            ebb.addLine(to: CGPoint(x: x, y: max(py, mid)))
-            if p.v >= 0 {
-                if startedF { lineF.addLine(to: CGPoint(x: x, y: py)) } else { lineF.move(to: CGPoint(x: x, y: py)); startedF = true }
-                startedE = false
-            } else {
-                if startedE { lineE.addLine(to: CGPoint(x: x, y: py)) } else { lineE.move(to: CGPoint(x: x, y: py)); startedE = true }
+            let px = x(p.v), py = y(p.t)
+            ebb.addLine(to: CGPoint(x: min(px, mid), y: py))
+            flood.addLine(to: CGPoint(x: max(px, mid), y: py))
+            if p.v < 0 {
+                if startedE { lineE.addLine(to: CGPoint(x: px, y: py)) } else { lineE.move(to: CGPoint(x: px, y: py)); startedE = true }
                 startedF = false
+            } else {
+                if startedF { lineF.addLine(to: CGPoint(x: px, y: py)) } else { lineF.move(to: CGPoint(x: px, y: py)); startedF = true }
+                startedE = false
             }
         }
-        flood.addLine(to: CGPoint(x: axis.x(last.t), y: mid)); flood.closeSubpath()
-        ebb.addLine(to: CGPoint(x: axis.x(last.t), y: mid)); ebb.closeSubpath()
-        ctx.fill(flood, with: .linearGradient(Gradient(colors: [Palette.flood.opacity(110 / 255), Palette.flood.opacity(8 / 255)]),
-                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: mid)))
+        ebb.addLine(to: CGPoint(x: mid, y: y(last.t))); ebb.closeSubpath()
+        flood.addLine(to: CGPoint(x: mid, y: y(last.t))); flood.closeSubpath()
         ctx.fill(ebb, with: .linearGradient(Gradient(colors: [Palette.ebb.opacity(110 / 255), Palette.ebb.opacity(8 / 255)]),
-                                            startPoint: CGPoint(x: 0, y: bottom), endPoint: CGPoint(x: 0, y: mid)))
-        ctx.stroke(lineF, with: .color(Palette.flood), lineWidth: 2.5)
+                                            startPoint: CGPoint(x: left, y: 0), endPoint: CGPoint(x: mid, y: 0)))
+        ctx.fill(flood, with: .linearGradient(Gradient(colors: [Palette.flood.opacity(110 / 255), Palette.flood.opacity(8 / 255)]),
+                                              startPoint: CGPoint(x: right, y: 0), endPoint: CGPoint(x: mid, y: 0)))
         ctx.stroke(lineE, with: .color(Palette.ebb), lineWidth: 2.5)
-        ctx.hLine(y: mid, left: gutter, right: size.width, color: Color.white.opacity(110 / 255), width: 1.5)
+        ctx.stroke(lineF, with: .color(Palette.flood), lineWidth: 2.5)
+        ctx.vLine(x: mid, top: top, bottom: bottom, color: Color.white.opacity(110 / 255), width: 1.5)
 
         // Now line and dot.
-        let nx = axis.x(now)
-        ctx.vLine(x: nx, top: top - 4, bottom: bottom, color: .white, width: 1.5)
-        ctx.fill(Path(ellipseIn: CGRect(x: nx - 4, y: y(v) - 4, width: 8, height: 8)), with: .color(.white))
+        let ny = y(now)
+        ctx.hLine(y: ny, left: gutter, right: size.width, color: .white, width: 1.5)
+        ctx.fill(Path(ellipseIn: CGRect(x: x(v) - 4, y: ny - 4, width: 8, height: 8)), with: .color(.white))
 
-        // Peak speeds outside the curve; slack times on the slack line.
-        for e in events where axis.contains(e.t) {
-            let x = min(max(axis.x(e.t), gutter + 18), size.width - 18)
+        // Peak speed + time outside the curve; slack times on the slack line.
+        for e in events where r.contains(e.t) {
+            let ey = y(e.t)
             if e.type == "slack" {
-                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: x, y: mid), color: .white, size: 10)
+                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: mid, y: ey), color: .white, size: 10)
             } else {
-                let color = e.v < 0 ? Palette.ebb : Palette.flood
-                let py = y(e.v)
-                let ly = e.v < 0 ? min(py + 9, bottom + 2) : max(py - 9, top - 4)
-                ctx.haloText(String(format: "%.1f", abs(e.v)), at: CGPoint(x: x, y: ly), color: color, size: 11, weight: .semibold)
+                let ebbSide = e.v < 0
+                let color = ebbSide ? Palette.ebb : Palette.flood
+                let px = x(e.v) + (ebbSide ? -5 : 5)
+                let anchor: UnitPoint = ebbSide ? .trailing : .leading
+                ctx.haloText(String(format: "%.1f kt", abs(e.v)), at: CGPoint(x: px, y: ey - 7), anchor: anchor, color: color, size: 11, weight: .semibold)
+                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: px, y: ey + 7), anchor: anchor, color: Palette.label, size: 10)
             }
         }
     }
