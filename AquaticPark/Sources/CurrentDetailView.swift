@@ -26,6 +26,10 @@ struct CurrentDetailView: View {
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
 
+    /// Bottom safe area with the tab bar showing, and the current one (smaller while it's hidden).
+    @State private var tabBarInset: CGFloat = 0
+    @State private var outerInset: CGFloat = 0
+
     /// Showing a time other than now.
     private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
 
@@ -56,7 +60,8 @@ struct CurrentDetailView: View {
         // until we're back at now.
         .toolbar(traveling ? .hidden : .visible, for: .tabBar)
         .animation(.easeInOut(duration: 0.25), value: traveling)
-        .overlay(alignment: .bottom) {
+        // Keep the layout height fixed: when the tab bar hides, "Back to now" fills exactly its space.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if traveling {
                 Button { jumpToNow() } label: {
                     Label("Back to now", systemImage: "arrow.uturn.backward")
@@ -65,10 +70,16 @@ struct CurrentDetailView: View {
                         .background(.ultraThinMaterial, in: Capsule())
                 }
                 .foregroundStyle(.white)
-                .padding(.bottom, 12)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .frame(maxWidth: .infinity)
+                .frame(height: max(0, tabBarInset - outerInset))
+                .transition(.opacity)
             }
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { outerInset = g.safeAreaInsets.bottom; if !traveling { tabBarInset = outerInset } }
+                .onChange(of: g.safeAreaInsets.bottom) { _, v in outerInset = v; if !traveling { tabBarInset = v } }
+        })
         // Follow the clock while parked at now.
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             if !traveling && !scrolling && !jumping { scroll(to: Date(), animated: false) }

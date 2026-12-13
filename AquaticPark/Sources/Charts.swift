@@ -240,19 +240,21 @@ struct WeatherCard: View {
     var windMph: [Point] = []
     let now: Date
 
-    private var currentHour: HourForecast? { hours.last(where: { $0.t <= now }) ?? hours.first }
+    /// The scrubbed time; nil while following now. Works like the current/tide charts: the chart
+    /// scrolls under a fixed marker, and the header shows that hour.
+    @State private var selected: Date?
+    @State private var scroll = ScrollPosition()
+    @State private var returnTo: Date?
+    /// Set while the app moves the scroll view itself, so it doesn't count as the user scrubbing.
+    @State private var programmatic = false
+
+    private var time: Date { selected ?? now }
+    private var traveling: Bool { abs(time.timeIntervalSince(now)) > 20 * 60 }
+    private var hourAtTime: HourForecast? { hours.last(where: { $0.t <= time }) ?? hours.first }
 
     var body: some View {
         Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                SectionLabel(currentHour == nil ? "Weather" : "Air")
-                if let h = currentHour {
-                    Text("\(h.temp)°").font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.big)
-                    Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.small).lineLimit(1)
-                    Spacer()
-                    Label(h.wind + " mph", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.small).lineLimit(1)
-                }
-            }
+            header
         } content: {
             HStack(spacing: 14) {
                 legend("Temp", Palette.temp)
@@ -260,26 +262,71 @@ struct WeatherCard: View {
                 legend("Rain chance", Palette.rainLabel)
             }
             .font(.system(size: 11)).foregroundStyle(Palette.label)
-            // The chart and the hourly forecast share one horizontal scroll view, one hour per
-            // column, so they always line up.
-            ScrollView(.horizontal) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Canvas { ctx, size in draw(ctx, size) }
-                        .frame(width: chartWidth, height: 150)
-                        .accessibilityLabel("Temperature, wind and chance of rain chart")
-                    // Every 3rd hour, each column centered under its hour on the chart.
-                    HStack(spacing: 0) {
-                        ForEach(stripHours, id: \.t) { h in
-                            HourCell(hour: h).frame(width: Self.hourWidth * Self.stripStep)
+            GeometryReader { geo in
+                let half = geo.size.width / 2
+                // The chart and the forecast share one horizontal scroll view, one column per
+                // 3 hours, so they always line up. Padding lets either end reach the marker.
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Canvas { ctx, size in draw(ctx, size) }
+                            .frame(width: chartWidth, height: 150)
+                            .accessibilityLabel("Temperature, wind and chance of rain chart. Scroll to change the time.")
+                        HStack(spacing: 0) {
+                            ForEach(stripHours, id: \.t) { h in
+                                HourCell(hour: h).frame(width: Self.hourWidth * Self.stripStep)
+                            }
                         }
+                        .padding(.leading, x(stripHours.first?.t ?? range.lowerBound) - Self.hourWidth * Self.stripStep / 2)
                     }
-                    .padding(.leading, x(stripHours.first?.t ?? range.lowerBound) - Self.hourWidth * Self.stripStep / 2)
+                    .padding(.horizontal, half)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { toggleNow() }
+                }
+                .scrollIndicators(.hidden)
+                .scrollPosition($scroll)
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
+                    guard !programmatic else { return }
+                    selected = date(x)
+                }
+                .onScrollPhaseChange { _, phase in if phase == .interacting { programmatic = false; returnTo = nil } }
+                // Fixed marker in the middle, over the chart.
+                .overlay(alignment: .top) {
+                    Rectangle().fill(traveling ? Palette.travel : .white).frame(width: 1.5, height: 150 - 16)
+                        .padding(.top, 12).allowsHitTesting(false)
                 }
             }
-            .scrollIndicators(.hidden)
-            .scrollPosition($scroll)
-            .onAppear { scrollToNow() }
-            .onChange(of: hours.first?.t) { scrollToNow() }
+            .frame(height: 250)
+            .onAppear { scroll(to: now, animated: false) }
+            .onChange(of: now) { if !traveling { scroll(to: now, animated: false) } }
+            .onChange(of: hours.first?.t) { scroll(to: time, animated: false) }
+        }
+        .toolbar(traveling ? .hidden : .visible, for: .tabBar)
+        .animation(.easeInOut(duration: 0.25), value: traveling)
+        .sensoryFeedback(.selection, trigger: Int(time.timeIntervalSince1970 / 3600))
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if traveling {
+                Text(Self.whenFormatter.string(from: time)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.travel)
+            } else {
+                SectionLabel(hourAtTime == nil ? "Weather" : "Air")
+            }
+            if let h = hourAtTime {
+                let temp = tempF.isEmpty ? Double(h.temp) : Parsers.interp(tempF, at: time)
+                Text("\(Int(temp.rounded()))°").font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.big)
+                Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.small).lineLimit(1)
+                Spacer()
+                if traveling {
+                    Button("Now") { jumpToNow() }
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .foregroundStyle(.white)
+                } else {
+                    Label(h.wind + " mph", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.small).lineLimit(1)
+                }
+            }
         }
     }
 
@@ -287,7 +334,6 @@ struct WeatherCard: View {
     static let hourWidth: CGFloat = 16
     /// Hours between forecast columns under the chart.
     static let stripStep: CGFloat = 3
-    @State private var scroll = ScrollPosition()
 
     /// 12 h of history, then the forecast (at least 36 h ahead).
     private var range: ClosedRange<Date> {
@@ -299,14 +345,40 @@ struct WeatherCard: View {
     }
     private var chartWidth: CGFloat { CGFloat(range.upperBound.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
     private func x(_ t: Date) -> CGFloat { CGFloat(t.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
+    private func date(_ offset: CGFloat) -> Date { range.lowerBound.addingTimeInterval(Double(offset / Self.hourWidth) * 3600) }
     private var stripHours: [HourForecast] {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = sfTimeZone
         return hours.filter { $0.t >= range.lowerBound && $0.t < range.upperBound && cal.component(.hour, from: $0.t) % Int(Self.stripStep) == 0 }
     }
 
-    /// Start with now a little in from the left edge, showing an hour or so of history.
-    private func scrollToNow() { scroll.scrollTo(x: max(0, x(now) - Self.hourWidth * 3)) }
+    private func scroll(to t: Date, animated: Bool) {
+        let target = min(max(x(t), 0), chartWidth)
+        programmatic = true
+        if animated {
+            withAnimation(.snappy(duration: 0.2)) { scroll.scrollTo(x: target) } completion: { programmatic = false; selected = t }
+        } else {
+            scroll.scrollTo(x: target)
+            selected = nil
+            DispatchQueue.main.async { programmatic = false }
+        }
+    }
+
+    /// Double tap: jump to now; double tap again (without scrolling in between) to go back.
+    private func toggleNow() {
+        if let back = returnTo { returnTo = nil; scroll(to: back, animated: true) } else { jumpToNow() }
+    }
+
+    private func jumpToNow() {
+        guard traveling else { return }
+        returnTo = time
+        selected = nil
+        scroll(to: now, animated: true)
+    }
+
+    private static let whenFormatter: DateFormatter = {
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE h a"; return f
+    }()
 
     private func legend(_ name: String, _ color: Color, dashed: Bool = false) -> some View {
         HStack(spacing: 4) {
@@ -376,7 +448,8 @@ struct WeatherCard: View {
                 labels.append(("\(Int(peak.v.rounded())) mph", CGPoint(x: x, y: max(wy(peak.v) - 10, top + 4)), Palette.wind))
             }
         }
-        ctx.vLine(x: axis.x(now), top: top - 4, bottom: bottom, color: .white, width: 1.5)
+        // The marker is drawn over the scroll view; while traveling, a dashed line marks now.
+        if traveling { ctx.nowLine(x: axis.x(now), top: top, bottom: bottom) }
         for (s, p, c) in labels { ctx.haloText(s, at: p, color: c) }
     }
 }
