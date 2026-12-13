@@ -1,0 +1,19 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+ruby file: ".ruby-version"
+
+gem "bootsnap", require: false
+gem "parklife"
+gem "parklife-rails"
+gem "puma"
+gem "rails", "~> 8.1.0"
+
+group :development, :test do
+  gem "rspec-rails"
+end
+
+group :test do
+  gem "webmock"
+end

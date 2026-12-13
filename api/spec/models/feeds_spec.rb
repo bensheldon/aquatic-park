@@ -1,0 +1,70 @@
+# frozen_string_literal: true
+
+RSpec.describe Feeds do
+  let(:fetched_at) { Time.zone.parse(fixture_manifest["fetchedAt"]) }
+
+  describe "helpers" do
+    it "parses ISO-8601 durations into whole hours" do
+      expect(described_class.duration_hours("PT3H")).to eq 3
+      expect(described_class.duration_hours("P1DT6H")).to eq 30
+      expect(described_class.duration_hours("PT0H")).to eq 1
+    end
+
+    it "expands gridpoint series hourly and converts units" do
+      values = [{ "validTime" => "2026-12-13T08:00:00+00:00/PT2H", "value" => 10 }, { "validTime" => "2026-12-13T10:00:00+00:00/PT1H", "value" => nil }]
+      expect(described_class.series(values) { |c| c * 9.0 / 5 + 32 })
+        .to eq [{ "t" => "2026-12-13T08:00:00Z", "v" => 50.0 }, { "t" => "2026-12-13T09:00:00Z", "v" => 50.0 }]
+    end
+
+    it "reads NOAA GMT times as UTC" do
+      expect(described_class.noaa_time("2026-12-13 15:31")).to eq "2026-12-13T15:31:00Z"
+    end
+
+    it "formats NOAA begin dates" do
+      expect(described_class.begin_date(Time.utc(2026, 12, 13, 14, 20), 12)).to eq "20261213%2002:00"
+    end
+
+    it "trims the NWS grid to the fields the app uses" do
+      grid = JSON.generate({ "properties" => { "temperature" => { "values" => [] }, "dewpoint" => {}, "updateTime" => "x" } })
+      expect(JSON.parse(described_class.trim_grid(grid))["properties"].keys).to contain_exactly("temperature", "updateTime")
+    end
+  end
+
+  describe ".normalize (captured responses in spec/fixtures)" do
+    subject(:sections) { described_class.normalize(fixture_raw, fetched_at) }
+
+    it "builds every section" do
+      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "weather", "webcam")
+      sections.each { |k, v| expect(v).not_to be_a(Exception), "#{k}: #{v.inspect}" }
+    end
+
+    it "has the shapes the app reads" do
+      expect(sections["current"]["curve"].size).to be > 100
+      expect(sections["current"]["events"].map { _1["type"] }.uniq).to all(be_in(%w[flood ebb slack]))
+      expect(sections["tide"]["hilo"].map { _1["type"] }.uniq).to all(be_in(%w[H L]))
+      expect(sections["tide"]["hilo"].first["t"]).to match(/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/)
+      expect(sections["weather"]["hourly"].size).to eq 72
+      expect(sections["weather"]["hourly"].first["windMph"]).to be_an(Integer)
+      expect(sections["webcam"]["youtubeId"]).to match(/\A[A-Za-z0-9_-]{11}\z/)
+    end
+
+    it "uses the first water temperature station with a recent reading" do
+      expect(sections["waterTemp"]["name"]).to eq "Alameda" # Golden Gate's sensor is offline in the fixture
+      expect(described_class.normalize(fixture_raw, fetched_at + 4.hours)["waterTemp"]).to be_a(RuntimeError)
+    end
+
+    it "fails only the section whose source is missing" do
+      s = described_class.normalize(fixture_raw.except("nws-grid"), fetched_at)
+      expect(s["weather"]).to be_a(KeyError)
+      expect(s["current"]).not_to be_a(Exception)
+    end
+
+    it "marks city samples over the enterococcus limit" do
+      raw = fixture_raw.merge("datasf-entero" => JSON.generate([{ "sample_date" => "2026-12-07T00:00:00.000", "data" => "130" },
+                                                                { "sample_date" => "2026-11-30T00:00:00.000", "data" => "<10" }]))
+      q = described_class.normalize(raw, fetched_at)["quality"]
+      expect(q["citySample"]).to eq("date" => "2026-12-07", "value" => "130", "over" => true)
+      expect(q["citySamples"].last["over"]).to be false
+    end
+  end
+end

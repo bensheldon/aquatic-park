@@ -64,9 +64,9 @@ The app has two interchangeable data sources that fill the same model:
 - **Direct**: fetches every third-party feed itself. Debug builds use this, so a new feed can be prototyped in the app without touching the API.
 - **API**: one request to the published `v1/latest.json` (see `../api`). Release (TestFlight) builds use this once `APIBaseURL` is set in `project.yml`; while it's empty they fall back to Direct.
 
-Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`. To try API mode against a local build:
+Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`. To try API mode against the local Rails app:
 
 ```sh
-ruby api/fetch.rb .context/data && ruby api/build.rb .context/data .context/site && ruby -run -e httpd .context/site -p 8000
-# then launch with: -dataSource api -apiBaseURL http://localhost:8000
+cd api && bin/data && bin/rails server
+# then launch with: -dataSource api -apiBaseURL http://localhost:3000
 ```

@@ -1,0 +1,80 @@
+name: Fetch and Publish
+
+# Hourly at :55: fetch the feeds into the `data` branch, then build the API with Parklife
+# and publish it to `gh-pages`. A push to main (api/) only rebuilds and publishes.
+# GitHub starts scheduled runs on a best-effort basis; they can be several minutes late.
+on:
+  schedule:
+    - cron: "55 * * * *"
+  push:
+    branches: [main]
+    paths: ["api/**", ".github/workflows/fetch_and_publish.yml"]
+  workflow_dispatch:
+    inputs:
+      fetch:
+        description: "Fetch new data before building"
+        type: boolean
+        default: true
+
+concurrency:
+  group: fetch-and-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  fetch_and_publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          working-directory: api
+          bundler-cache: true
+
+      # Sparse, blobless worktree of the data branch: only latest/ is downloaded, never the
+      # hourly archive in raw/. New snapshots are still committed with normal history.
+      - name: Check out data branch into api/data
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin data; then
+            git fetch --depth=1 --filter=blob:none origin data
+            git worktree add --no-checkout --detach data FETCH_HEAD
+            git -C data sparse-checkout set --no-cone /latest/
+            git -C data checkout --detach FETCH_HEAD
+          else
+            git worktree add --orphan -b data data
+          fi
+
+      - name: Fetch data
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
+        run: bin/rails data:fetch
+
+      - name: Commit and push data branch
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
+        working-directory: api/data
+        run: |
+          git add --sparse --all
+          git diff --cached --quiet && { echo "No changes"; exit 0; }
+          git commit --quiet -m "Data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin HEAD:refs/heads/data
+
+      - name: Build website
+        run: bin/parklife build
+
+      - name: Publish
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./api/build
+          publish_branch: gh-pages
+          enable_jekyll: false
+          force_orphan: true

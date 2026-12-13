@@ -1,0 +1,24 @@
+ENV["RAILS_ENV"] = "production"
+ENV["RACK_ENV"] = "production"
+ENV["RAILS_LOG_LEVEL"] ||= "warn"
+
+require "parklife/rails"
+require_relative "config/environment"
+
+Parklife.application.config.on_404 = :error
+Parklife.application.config.nested_index = false
+Parklife.application.config.base = ENV.fetch("PARKLIFE_BASE", "https://bensheldon.github.io/aquatic-park")
+
+Parklife.application.routes do
+  root
+  get "/v1/latest.json"
+end
+
+require "parklife/application"
+Parklife::Application.prepend(Module.new do
+  def build
+    super
+    FileUtils.cp_r(Rails.root.join("public").children, Rails.root.join("build"))
+    FileUtils.touch(Rails.root.join("build/.nojekyll"))
+  end
+end)

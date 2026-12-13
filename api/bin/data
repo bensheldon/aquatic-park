@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+# Mounts the latest `data` branch at api/data as a detached git worktree, or updates it if
+# already mounted. Sparse: only latest/ is checked out, not the hourly archive in raw/.
+set -eu
+cd "$(dirname "$0")/.."
+
+if ! git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+  echo "No 'data' branch on origin yet; run 'bin/rails data:fetch' to populate ./data locally." >&2
+  mkdir -p data
+  exit 0
+fi
+
+git fetch --quiet --depth=1 --filter=blob:none origin data
+git worktree prune
+
+if [ -e data/.git ]; then
+  git -C data checkout --quiet --detach FETCH_HEAD
+else
+  rmdir data 2>/dev/null || true
+  git worktree add --quiet --no-checkout --detach data FETCH_HEAD
+  git -C data sparse-checkout set --no-cone /latest/
+  git -C data checkout --quiet --detach FETCH_HEAD
+fi
+
+echo "./data is at origin/data $(git -C data log -1 --format='%h (%cr)')"

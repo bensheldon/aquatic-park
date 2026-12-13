@@ -1,0 +1,6 @@
+<h1>Aquatic Park API</h1>
+<p>Swim conditions for Aquatic Park, San Francisco, updated hourly.</p>
+<ul>
+  <li><%= link_to "v1/latest.json", api_latest_path(format: :json) %>: data fetched <%= @manifest["fetchedAt"] || "never" %></li>
+  <li>Raw history: the <code>data</code> branch of <a href="https://github.com/bensheldon/aquatic-park/tree/data">bensheldon/aquatic-park</a></li>
+</ul>
