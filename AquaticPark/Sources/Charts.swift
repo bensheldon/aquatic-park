@@ -79,8 +79,8 @@ struct TideChart: View {
 
 // MARK: - Weather over a window (for the panel under the current)
 
-/// Weather over `range`: daylight shading (day, civil and nautical twilight, night) with
-/// sunrise/sunset and nautical dawn/dusk times, cloud cover hanging from the top, fog haze,
+/// Weather over `range`: daylight shading (day, civil and nautical twilight, night),
+/// cloud cover hanging from the top, fog haze,
 /// sky icons every 3 hours, rain bars, temperature and dashed wind, plus the scrub marker.
 struct WeatherChart: View {
     let tempF: [Point]
@@ -95,8 +95,8 @@ struct WeatherChart: View {
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        let iconY: CGFloat = 9, sunY: CGFloat = 26
-        let top: CGFloat = 36, bottom = size.height - 20
+        let iconY: CGFloat = 9
+        let top: CGFloat = 22, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
         let span = range.upperBound.timeIntervalSince(range.lowerBound)
         let pph = size.width / CGFloat(span / 3600)
@@ -166,19 +166,6 @@ struct WeatherChart: View {
             c.opacity = 0.9
             c.draw(c.resolve(img), in: CGRect(x: axis.x(h.t) - 8, y: iconY - 8, width: 16, height: 16))
         }
-        // Sunrise/sunset (amber) and nautical dawn/dusk (dim), with a tick down into the chart.
-        for c in Sun.crossings(from: range.lowerBound, to: range.upperBound) {
-            let x = axis.x(c.t)
-            let isSun = c.kind == .sunrise || c.kind == .sunset
-            let color = isSun ? Palette.travel : Palette.label
-            var tick = Path(); tick.move(to: CGPoint(x: x, y: top)); tick.addLine(to: CGPoint(x: x, y: bottom))
-            ctx.stroke(tick, with: .color(color.opacity(isSun ? 0.35 : 0.2)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            // Labels sit on the side away from their partner: dawn left of sunrise, dusk right of sunset.
-            let label = Text(Parsers.clock(c.t)).font(.system(size: 9, weight: isSun ? .semibold : .regular)).foregroundStyle(color)
-            let leftSide = c.kind == .nauticalDawn || c.kind == .sunset
-            ctx.draw(label, at: CGPoint(x: x + (leftSide ? -2 : 2), y: sunY), anchor: leftSide ? .trailing : .leading)
-        }
-
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
         ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
