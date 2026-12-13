@@ -28,6 +28,9 @@ struct DashboardView: View {
     /// Ticks every minute so the tab previews stay current. A plain timer, not a TimelineView
     /// around the TabView: that combination spun the main thread when switching tabs.
     @State private var now = Date()
+    /// Shared scrub time: the Current, Water and Weather tabs are the same screen with a
+    /// different panel under the current, so the tab bar picks the panel.
+    @State private var scrub = Scrub()
 
     var body: some View {
         tabs(now: now)
@@ -49,17 +52,14 @@ struct DashboardView: View {
     private func tabs(now: Date) -> some View {
         let preview = TabPreview(store: store, now: now)
         return TabView(selection: $tab) {
-            NavigationStack { CurrentDetailView(store: store) }
+            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
                 .tabItem { Label { Text(preview.current) } icon: { Image(uiImage: preview.currentIcon) } }
                 .tag(Tab.current)
-            page("Water", tab: .water) { now in
-                WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
-                          city: store.citySample, surfrider: store.surfrider)
-            }
+            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .water) }
+            .tag(Tab.water)
             .tabItem { Label { Text(preview.water) } icon: { Image(uiImage: preview.quality.tabIcon) } }
-            page("Weather", tab: .weather) { now in
-                WeatherCard(hours: store.hours, tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, now: now)
-            }
+            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
+            .tag(Tab.weather)
             .tabItem { Label(preview.weather, systemImage: preview.weatherSymbol) }
             page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)

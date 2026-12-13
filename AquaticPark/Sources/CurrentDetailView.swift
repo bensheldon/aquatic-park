@@ -3,11 +3,25 @@ import SwiftUI
 /// Full-screen current + tide at a chosen time. The charts sit under real (invisible) ScrollViews:
 /// scrolling the current up/down or the tide left/right uses native iOS scroll physics, and the
 /// scroll offset is the time. Both charts, the readouts and the other scroll view follow along.
+/// The scrubbed time, shared by the Current, Weather and Water tabs so switching tabs keeps it.
+@MainActor @Observable
+final class Scrub {
+    var time = Date()
+    /// Where a double tap jumped from, so the next double tap can go back.
+    var returnTo: Date?
+}
+
 struct CurrentDetailView: View {
     let store: DashboardStore
+    let scrub: Scrub
+    /// Which panel sits under the current; chosen by the tab bar.
+    let panel: Panel
 
     /// The time shown. Derived from whichever scroll view is moving.
-    @State private var time = Date()
+    private var time: Date {
+        get { scrub.time }
+        nonmutating set { scrub.time = newValue }
+    }
     @State private var currentScroll = ScrollPosition()
     @State private var tideScroll = ScrollPosition()
     /// Points per hour in each scroll view (chart size / 24 h).
@@ -20,8 +34,11 @@ struct CurrentDetailView: View {
     @State private var scrolling = false
     /// A double tap / Back to now animation is running; haptics stay quiet.
     @State private var jumping = false
-    /// Where a double tap jumped from, so the next double tap can go back. Cleared by scrolling.
-    @State private var returnTo: Date?
+    /// Where a double tap jumped from. Cleared by scrolling.
+    private var returnTo: Date? {
+        get { scrub.returnTo }
+        nonmutating set { scrub.returnTo = newValue }
+    }
 
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
@@ -41,16 +58,12 @@ struct CurrentDetailView: View {
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
             // The current always shows; the panel below switches between tide, weather and water.
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Picker("Panel", selection: $panel) {
-                        Text("Tide").tag(Panel.tide)
-                        Text("Weather").tag(Panel.weather)
-                        Text("Water").tag(Panel.water)
+                if panel != .water {
+                    HStack {
+                        SectionLabel(panel == .tide ? "Tide · Pier 41" : "Weather")
+                        Spacer()
+                        panelReadout
                     }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 240)
-                    Spacer()
-                    panelReadout
                 }
                 Group {
                     if panel == .water {
@@ -65,7 +78,7 @@ struct CurrentDetailView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Current")
+        .navigationTitle(panel == .tide ? "Current & Tide" : panel == .weather ? "Current & Weather" : "Current & Water")
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
@@ -117,7 +130,8 @@ struct CurrentDetailView: View {
                 .scrollIndicators(.hidden)
                 .scrollPosition($currentScroll)
                 .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
-                    guard driver == .current, pph > 0 else { return }
+                    // Only the user scrolling (or a jump) moves time; ignore offsets set while the tab appears.
+                    guard driver == .current, pph > 0, scrolling || jumping else { return }
                     time = date(offset: y, pph: pph)
                     tideScroll.scrollTo(x: offset(time, pph: tidePPH))
                 }
@@ -129,7 +143,6 @@ struct CurrentDetailView: View {
     }
 
     enum Panel: String { case tide, weather, water }
-    @AppStorage("panel") private var panel = Panel.tide
 
     @ViewBuilder private var panelReadout: some View {
         switch panel {
@@ -169,7 +182,7 @@ struct CurrentDetailView: View {
                 .scrollIndicators(.hidden)
                 .scrollPosition($tideScroll)
                 .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
-                    guard driver == .tide, pph > 0 else { return }
+                    guard driver == .tide, pph > 0, scrolling || jumping else { return }
                     time = date(offset: x, pph: pph)
                     currentScroll.scrollTo(y: offset(time, pph: currentPPH))
                 }
@@ -177,7 +190,6 @@ struct CurrentDetailView: View {
             }
             .onAppear { tidePPH = pph; scroll(to: time, animated: false) }
             .onChange(of: pph) { tidePPH = pph; scroll(to: time, animated: false) }
-            .onChange(of: panel) { scroll(to: time, animated: false) }
         }
     }
 
