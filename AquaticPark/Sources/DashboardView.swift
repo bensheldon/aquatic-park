@@ -184,10 +184,20 @@ struct DashboardView: View {
         WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
     }
 
-    /// "54° · Good"
+    /// "54° · 6d": the icon's color already says the quality, so the label spends its room on
+    /// how old the city's (weekly) sample is.
     var water: String {
-        let parts = [store.waterTempF.map { "\(Int($0.rounded()))°" }, quality.word.isEmpty ? nil : quality.word].compactMap { $0 }
+        let age = sampleAge.map { $0 == 0 ? "today" : "\($0)d" }
+        let parts = [store.waterTempF.map { "\(Int($0.rounded()))°" }, age].compactMap { $0 }
         return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
+    }
+
+    /// Days since the city's latest sample (falling back to Surfrider's).
+    private var sampleAge: Int? {
+        guard let ymd = store.citySample?.date ?? store.surfrider?.date,
+              let text = Parsers.sampledAgo(ymd, now: now) else { return nil }
+        if text == "Sampled today" { return 0 }
+        return Int(text.filter(\.isNumber))
     }
 
     /// "58° · 12 mph"
