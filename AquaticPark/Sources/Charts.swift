@@ -104,7 +104,7 @@ struct WeatherChart: View {
         // Daylight: one horizontal gradient, brighter the higher the sun, from night (clear)
         // through nautical and civil twilight to day.
         var stops: [Gradient.Stop] = []
-        let step: TimeInterval = 600
+        let step: TimeInterval = 300
         var t = range.lowerBound
         while t <= range.upperBound {
             stops.append(.init(color: Self.daylight(Sun.altitude(at: t)), location: t.timeIntervalSince(range.lowerBound) / span))
@@ -188,8 +188,8 @@ struct WeatherChart: View {
     /// twilight a sunset coral; day a warm sand.
     static func daylight(_ alt: Double) -> Color {
         if alt >= 0 { return Palette.rgb(0xE8, 0xC8, 0x8E, 0.22 + 0.10 * min(1, alt / 30)) }
-        if alt >= -6 { return Palette.rgb(0xE0, 0x86, 0x6A, 0.16 + 0.10 * (alt + 6) / 6) }
-        if alt >= -12 { return Palette.rgb(0x4A, 0x55, 0xA0, 0.03 + 0.09 * (alt + 12) / 6) }
+        if alt >= -6 { return Palette.rgb(0xF0, 0x8A, 0x60, 0.30 + 0.08 * (alt + 6) / 6) }
+        if alt >= -12 { return Palette.rgb(0x6A, 0x6E, 0xD0, 0.12 + 0.16 * (alt + 12) / 6) }
         return Palette.rgb(0x4A, 0x55, 0xA0, 0)
     }
 }
