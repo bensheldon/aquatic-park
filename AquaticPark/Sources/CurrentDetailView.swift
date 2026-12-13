@@ -108,7 +108,9 @@ struct CurrentDetailView: View {
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: max(0, reservedBottom - 20))
+            // Centered where the floating tab bar sits (above the home indicator), not at the
+            // bottom edge of the reserved space.
+            .padding(.bottom, max(0, reservedBottom - 50))
             .opacity(traveling ? 1 : 0)
             .allowsHitTesting(traveling)
             .ignoresSafeArea(.container, edges: .bottom)
