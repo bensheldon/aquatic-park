@@ -42,9 +42,6 @@ struct BayMapView: View {
                     }
                     .annotationTitles(.hidden)
                 }
-                // Aquatic Park
-                Marker("Aquatic Park", systemImage: "figure.open.water.swim", coordinate: CLLocationCoordinate2D(latitude: 37.8065, longitude: -122.4233))
-                    .tint(Palette.travel)
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .overlay(alignment: .top) { legend.padding(.top, 8) }
