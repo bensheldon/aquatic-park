@@ -46,7 +46,7 @@ struct TideChart: View {
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 18, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 3 == 0 }
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         guard curve.count >= 2 else { return }
         let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
         let span = max(hi - lo, 0.5)
@@ -258,12 +258,13 @@ struct WeatherCard: View {
                     Canvas { ctx, size in draw(ctx, size) }
                         .frame(width: chartWidth, height: 150)
                         .accessibilityLabel("Temperature, wind and chance of rain chart")
+                    // Every 3rd hour, each column centered under its hour on the chart.
                     HStack(spacing: 0) {
                         ForEach(stripHours, id: \.t) { h in
-                            HourCell(hour: h).frame(width: Self.hourWidth)
+                            HourCell(hour: h).frame(width: Self.hourWidth * Self.stripStep)
                         }
                     }
-                    .padding(.leading, x(stripHours.first?.t ?? range.lowerBound))
+                    .padding(.leading, x(stripHours.first?.t ?? range.lowerBound) - Self.hourWidth * Self.stripStep / 2)
                 }
             }
             .scrollIndicators(.hidden)
@@ -273,8 +274,10 @@ struct WeatherCard: View {
         }
     }
 
-    /// Points per hour; also the width of each hourly forecast column.
-    static let hourWidth: CGFloat = 48
+    /// Points per hour in the chart: dense enough to show about a day at once.
+    static let hourWidth: CGFloat = 16
+    /// Hours between forecast columns under the chart.
+    static let stripStep: CGFloat = 3
     @State private var scroll = ScrollPosition()
 
     /// 12 h of history, then the forecast (at least 36 h ahead).
@@ -287,10 +290,14 @@ struct WeatherCard: View {
     }
     private var chartWidth: CGFloat { CGFloat(range.upperBound.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
     private func x(_ t: Date) -> CGFloat { CGFloat(t.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
-    private var stripHours: [HourForecast] { hours.filter { $0.t >= range.lowerBound && $0.t < range.upperBound } }
+    private var stripHours: [HourForecast] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = sfTimeZone
+        return hours.filter { $0.t >= range.lowerBound && $0.t < range.upperBound && cal.component(.hour, from: $0.t) % Int(Self.stripStep) == 0 }
+    }
 
     /// Start with now a little in from the left edge, showing an hour or so of history.
-    private func scrollToNow() { scroll.scrollTo(x: max(0, x(now) - Self.hourWidth * 1.5)) }
+    private func scrollToNow() { scroll.scrollTo(x: max(0, x(now) - Self.hourWidth * 3)) }
 
     private func legend(_ name: String, _ color: Color, dashed: Bool = false) -> some View {
         HStack(spacing: 4) {
@@ -303,10 +310,10 @@ struct WeatherCard: View {
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 16, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 3 == 0 }
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
 
         // Rain bars, 0..100% of chart height, one per hour column.
-        let barW = Self.hourWidth - 2
+        let barW = Self.hourWidth - 1
         for p in rainPct where p.t >= axis.t0 && p.t < axis.t1 && p.v > 0 {
             let h = (bottom - top) * CGFloat(p.v / 100)
             ctx.fill(Path(CGRect(x: axis.x(p.t) + 1, y: bottom - h, width: barW, height: h)), with: .color(Palette.rain))
