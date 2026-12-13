@@ -95,9 +95,39 @@ enum WaterQuality {
         }
     }
 
-    /// Tab bar icon in the quality color. `.alwaysOriginal` keeps the tab bar from tinting it.
-    var tabIcon: UIImage {
-        let img = UIImage(systemName: self == .unknown ? "drop" : "drop.fill") ?? UIImage()
-        return img.withTintColor(uiColor, renderingMode: .alwaysOriginal)
+    /// Tab bar icon: a circle whose top ~20% is cut by a wavy water line, in the quality color.
+    /// Drawn as `.alwaysOriginal` so the tab bar doesn't tint it. Unknown is an outline.
+    var tabIcon: UIImage { Self.waterIcon(color: uiColor, filled: self != .unknown) }
+
+    static func waterIcon(color: UIColor, filled: Bool, size: CGFloat = 25) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
+            let inset: CGFloat = 1.5
+            let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
+            let circle = UIBezierPath(ovalIn: rect)
+            // Wavy surface ~20% down: two full waves across the circle.
+            let waveY = rect.minY + rect.height * 0.2, amp = rect.height * 0.07
+            let water = UIBezierPath()
+            water.move(to: CGPoint(x: 0, y: size))
+            water.addLine(to: CGPoint(x: 0, y: waveY))
+            var x: CGFloat = 0
+            while x <= size {
+                water.addLine(to: CGPoint(x: x, y: waveY + amp * sin(x / size * 4 * .pi)))
+                x += 0.5
+            }
+            water.addLine(to: CGPoint(x: size, y: size))
+            water.close()
+            color.setFill(); color.setStroke()
+            ctx.cgContext.addPath(circle.cgPath)
+            ctx.cgContext.clip()
+            if filled {
+                water.fill()
+            } else {
+                circle.lineWidth = 3; circle.stroke()
+                let line = UIBezierPath(cgPath: water.cgPath); line.lineWidth = 1.5; line.stroke()
+            }
+        }
+        return img.withRenderingMode(.alwaysOriginal)
     }
 }
