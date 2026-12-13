@@ -1,0 +1,52 @@
+name: Fetch data
+
+# Hourly at :55: fetch every third-party feed and commit the raw responses to the `data`
+# branch. Publishing the website is a separate workflow (publish-api.yml) that runs after this.
+# GitHub starts scheduled runs on a best-effort basis; they can be several minutes late.
+on:
+  schedule:
+    - cron: "55 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Sparse, blobless checkout of the data branch: only latest/ is downloaded, never the archive.
+      - name: Check out data branch
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin data; then
+            git clone --quiet --filter=blob:none --no-checkout --depth 1 --branch data "$url" data
+            git -C data sparse-checkout set --no-cone /latest/
+            git -C data checkout --quiet data
+          else
+            mkdir data && git -C data init --quiet -b data && git -C data remote add origin "$url"
+          fi
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Fetch
+        run: ruby api/fetch.rb data
+
+      - name: Commit
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse -A
+          git diff --cached --quiet && { echo "No changes"; exit 0; }
+          git commit --quiet -m "Data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --quiet origin data
