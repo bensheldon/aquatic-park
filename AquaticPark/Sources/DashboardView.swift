@@ -51,7 +51,13 @@ struct DashboardView: View {
 
     private func tabs(now: Date) -> some View {
         let preview = TabPreview(store: store, now: now)
-        return TabView(selection: $tab) {
+        // Tapping the tab that's already selected: iOS scrolls its scroll view to the top, which
+        // would desync the charts. Treat it as "back to now" instead (like scroll-to-top for time).
+        let selection = Binding<Tab>(get: { tab }, set: { new in
+            if new == tab, new != .camera { scrub.reselect += 1 }
+            tab = new
+        })
+        return TabView(selection: selection) {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
                 .tabItem { Label { Text(preview.current) } icon: { Image(uiImage: preview.currentIcon) } }
                 .tag(Tab.current)

@@ -9,6 +9,8 @@ final class Scrub {
     var time = Date()
     /// Where a double tap jumped from, so the next double tap can go back.
     var returnTo: Date?
+    /// Bumped when the selected tab is tapped again.
+    var reselect = 0
 }
 
 struct CurrentDetailView: View {
@@ -114,6 +116,12 @@ struct CurrentDetailView: View {
         }
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
+        .onChange(of: scrub.reselect) {
+            // Let iOS's own scroll-to-top start, then put both charts where they belong: at now.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if traveling { jumpToNow() } else { scroll(to: Date(), animated: true) }
+            }
+        }
         .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
