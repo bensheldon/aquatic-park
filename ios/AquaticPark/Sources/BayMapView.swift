@@ -44,7 +44,9 @@ struct BayMapView: View {
                     ForEach(readings, id: \.0.id) { s, c in
                         Annotation(s.name, coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon), anchor: .center) {
                             CurrentArrow(current: c, live: s.live, selected: s.id == selectedID)
-                                .contentShape(Rectangle().inset(by: -8))
+                                // A 44 pt tap target (Apple's minimum), whatever the arrow's size.
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                                 .onTapGesture { selectedID = s.id == selectedID ? nil : s.id }
                         }
                         .annotationTitles(.hidden)
