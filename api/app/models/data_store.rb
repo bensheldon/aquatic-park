@@ -60,7 +60,8 @@ class DataStore
     names = Feeds.fetch_raw_names + ["noaa-bay-currents"]
     names.each_with_object({}) do |name, out|
       limit = STALE_AFTER[name] or next
-      at = health[name] && Time.zone.parse(health[name])
+      # Before sources.json recorded a source, its file's own fetchedAt (bay.json has one).
+      at = health[name] ? Time.zone.parse(health[name]) : age(name)&.then { now - _1 }
       out[name] = at if at.nil? || now - at > limit
     end
   end

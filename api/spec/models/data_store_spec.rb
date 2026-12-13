@@ -32,4 +32,11 @@ RSpec.describe DataStore do
     described_class.write(Feeds.fetch_raw_names.to_h { [_1, "{}"] }.merge("nws-grid" => RuntimeError.new("503")), now)
     expect(described_class.stale_sources(now).keys).to eq ["nws-grid"]
   end
+
+  it "uses a source's own fetchedAt when sources.json hasn't recorded it yet" do
+    FileUtils.mkdir_p(dir.join("latest"))
+    dir.join("latest/noaa-bay-currents.json").write({ fetchedAt: (now - 5.hours).iso8601 }.to_json)
+    dir.join("latest/sources.json").write(Feeds.fetch_raw_names.to_h { [_1, now.iso8601] }.to_json)
+    expect(described_class.stale_sources(now)).to be_empty
+  end
 end
