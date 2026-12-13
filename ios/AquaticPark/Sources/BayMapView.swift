@@ -33,25 +33,26 @@ struct BayMapView: View {
 
     var body: some View {
         NavigationStack {
-            Map(position: $camera) {
-                ForEach(readings, id: \.0.id) { s, c in
-                    Annotation(s.name, coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon), anchor: .center) {
-                        CurrentArrow(current: c, live: s.live, selected: s.id == selectedID)
-                            .contentShape(Rectangle().inset(by: -8))
-                            .onTapGesture { selectedID = s.id == selectedID ? nil : s.id }
+            // A plain stack, not safeAreaInset: the map's own safe area never changes when the tab
+            // bar hides or the station card appears, so MapKit doesn't shift the view.
+            VStack(spacing: 0) {
+                Map(position: $camera) {
+                    ForEach(readings, id: \.0.id) { s, c in
+                        Annotation(s.name, coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon), anchor: .center) {
+                            CurrentArrow(current: c, live: s.live, selected: s.id == selectedID)
+                                .contentShape(Rectangle().inset(by: -8))
+                                .onTapGesture { selectedID = s.id == selectedID ? nil : s.id }
+                        }
+                        .annotationTitles(.hidden)
                     }
-                    .annotationTitles(.hidden)
                 }
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+                .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) { legend.padding(.top, 8) }
+                .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
+                if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
+                timeStrip
             }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-            .overlay(alignment: .top) { legend.padding(.top, 8) }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
-                    timeStrip
-                }
-            }
-            .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
             .backToNowBar(traveling: traveling) { scrollStrip(to: Date()) }
             .navigationTitle("Bay Currents")
             .navigationBarTitleDisplayMode(.inline)

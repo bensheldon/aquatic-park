@@ -174,7 +174,10 @@ struct BackToNowBar: ViewModifier {
     /// Tab bar + home indicator, measured while the tab bar shows. Shared across tabs, so a tab
     /// first opened mid–time travel (tab bar already hidden) still reserves the right space.
     @State private var reservedBottom: CGFloat = BackToNowBar.measured
-    @MainActor static var measured: CGFloat = 90
+    @MainActor static var measured: CGFloat {
+        get { let v = UserDefaults.standard.double(forKey: "tabBarInset"); return v > 0 ? v : 90 }
+        set { UserDefaults.standard.set(Double(newValue), forKey: "tabBarInset") }
+    }
 
     func body(content: Content) -> some View {
         content
