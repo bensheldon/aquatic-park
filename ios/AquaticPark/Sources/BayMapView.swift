@@ -24,11 +24,7 @@ struct BayMapView: View {
             : MKCoordinateSpan(latitudeDelta: 0.42, longitudeDelta: 0.42)))
 
     private var readings: [(BayStation, BayCurrent)] {
-        // Live meters only know "now"; while time traveling, show predictions only.
-        store.stations.compactMap { s in
-            if s.live && traveling { return nil }
-            return store.current(for: s, at: now).map { (s, $0) }
-        }
+        store.stations.compactMap { s in store.current(for: s, at: now).map { (s, $0) } }
     }
 
     var body: some View {
@@ -58,7 +54,9 @@ struct BayMapView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }
-        .task { await store.load() }
+        // Not .task: a view-scoped task gets cancelled when the tab bar rebuilds the view, which
+        // left the map with stations but no predictions. This load runs to completion.
+        .onAppear { Task { await store.load() } }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in
             if !traveling && !scrolling { scrollStrip(to: t) }
         }
@@ -174,7 +172,6 @@ struct BayMapView: View {
         HStack(spacing: 14) {
             Label("Flood", systemImage: "arrow.up").foregroundStyle(Palette.flood)
             Label("Ebb", systemImage: "arrow.up").foregroundStyle(Palette.ebb)
-            HStack(spacing: 4) { Circle().stroke(.white, lineWidth: 2).frame(width: 12, height: 12); Text("Live meter") }
             Text("\(readings.count) stations").foregroundStyle(Palette.label)
         }
         .font(.system(size: 12, weight: .medium))

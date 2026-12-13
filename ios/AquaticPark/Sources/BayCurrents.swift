@@ -95,14 +95,12 @@ final class BayCurrentsStore {
     }
 
     func load() async {
-        if isLoading || !stations.isEmpty { return }
+        if isLoading || !predictions.isEmpty { return }
         isLoading = true
         defer { isLoading = false }
-        async let pred = fetch(Self.meta + "currentpredictions")
-        async let live = fetch(Self.meta + "currents")
-        let predStations = (try? BayParsers.stations(await pred ?? Data(), live: false)) ?? []
-        let liveStations = (try? BayParsers.stations(await live ?? Data(), live: true)) ?? []
-        stations = predStations + liveStations
+        // Predictions only: live meters wouldn't stay live once this data comes from the hourly API.
+        let pred = await fetch(Self.meta + "currentpredictions")
+        stations = (try? BayParsers.stations(pred ?? Data(), live: false)) ?? []
 
         let begin = Parsers.noaaBeginDate(hoursBack: 12, now: Date()).replacingOccurrences(of: " ", with: "%20")
         await withTaskGroup(of: (String, BayPrediction?, (Date, BayCurrent)?).self) { group in
@@ -117,8 +115,10 @@ final class BayCurrentsStore {
                     }
                     let bin = s.bin.map { "&bin=\($0)" } ?? ""
                     let url = "\(Self.data)?station=\(s.id)\(bin)&product=currents_predictions&interval=max_slack&begin_date=\(begin)&range=48&units=english&time_zone=gmt&format=json&application=aquatic_park"
-                    let d = await self.fetch(url)
-                    return (s.id, d.flatMap { try? BayParsers.prediction($0) }, nil)
+                    // One retry: NOAA sometimes drops a few of these parallel requests.
+                    var p = await self.fetch(url).flatMap { try? BayParsers.prediction($0) }
+                    if p == nil { p = await self.fetch(url).flatMap { try? BayParsers.prediction($0) } }
+                    return (s.id, p, nil)
                 }
             }
             for _ in 0..<12 { enqueue() }
