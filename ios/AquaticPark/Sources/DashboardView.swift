@@ -79,7 +79,7 @@ struct DashboardView: View {
                 }
             }
             // Prototype: currents at every NOAA station in the bay.
-            BayMapView()
+            BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label("Bay", systemImage: "map") }
                 .tag(Tab.bay)
         }

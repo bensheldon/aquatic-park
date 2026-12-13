@@ -6,7 +6,8 @@ import SwiftUI
 /// The scrubbed time, shared by the Current, Weather and Water tabs so switching tabs keeps it.
 @MainActor @Observable
 final class Scrub {
-    var time = Date()
+    /// `-scrubHours N` on launch starts N hours from now (for screenshots).
+    var time = Date().addingTimeInterval(UserDefaults.standard.double(forKey: "scrubHours") * 3600)
     /// Where a double tap jumped from, so the next double tap can go back.
     var returnTo: Date?
     /// Bumped when the selected tab is tapped again.
