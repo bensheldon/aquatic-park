@@ -70,7 +70,13 @@ struct DashboardView: View {
             page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
-            .tabItem { Label("Camera", systemImage: "video") }
+            .tabItem {
+                // A smaller camera than the default tab icon size, to sit with the custom icons.
+                Label { Text("Camera") } icon: {
+                    Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .regular))!
+                        .withRenderingMode(.alwaysTemplate))
+                }
+            }
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         .tint(preview.currentColor)
