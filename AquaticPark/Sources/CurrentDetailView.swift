@@ -7,6 +7,8 @@ struct CurrentDetailView: View {
     @State private var selected = Date()
     /// `selected` when the active drag began.
     @State private var dragStart: Date?
+    /// Until the user scrubs, the selected time follows the clock.
+    @State private var followsNow = true
 
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
@@ -44,9 +46,11 @@ struct CurrentDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if abs(selected.timeIntervalSinceNow) > 300 {
-                Button("Now") { withAnimation(.easeOut(duration: 0.25)) { selected = Date() } }
+                Button("Now") { withAnimation(.easeOut(duration: 0.25)) { selected = Date(); followsNow = true } }
             }
         }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in if followsNow { selected = t } }
+        .onAppear { if followsNow { selected = Date() } }
         .sensoryFeedback(.selection, trigger: Int(selected.timeIntervalSince1970 / 3600))
     }
 
@@ -94,7 +98,7 @@ struct CurrentDetailView: View {
         DragGesture(minimumDistance: 2)
             .onChanged { g in
                 let start = dragStart ?? selected
-                if dragStart == nil { dragStart = start }
+                if dragStart == nil { dragStart = start; followsNow = false }
                 let seconds = -Double(g.translation[keyPath: axis] / max(points, 1)) * Self.spanHours * 3600
                 selected = min(max(start.addingTimeInterval(seconds), bounds.lowerBound), bounds.upperBound)
             }
