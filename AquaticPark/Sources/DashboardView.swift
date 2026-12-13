@@ -53,7 +53,7 @@ struct DashboardView: View {
             page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
-            .tabItem { Label("Camera", systemImage: "web.camera") }
+            .tabItem { Label("Camera", systemImage: "video") }
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         .tint(preview.currentColor)
