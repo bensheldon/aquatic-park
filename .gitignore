@@ -10,3 +10,6 @@ xcuserdata/
 *.mobileprovision
 AuthKey_*
 .context/
+
+# API build output when run locally
+api/site/
