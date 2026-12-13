@@ -67,7 +67,7 @@ struct TideChart: View {
 
         let nx = axis.x(marker)
         if markerColor != .white { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
-        ctx.vLine(x: nx, top: top - 4, bottom: bottom, color: markerColor, width: 1.5)
+        ctx.marker(from: CGPoint(x: nx, y: top - 4), to: CGPoint(x: nx, y: bottom), traveling: markerColor != .white)
         for e in hilo where axis.contains(e.t) {
             let x = min(max(axis.x(e.t), 26), size.width - 26)
             let isHigh = e.type == "H"
@@ -206,11 +206,9 @@ struct CurrentChart: View {
         let ny = y(now)
         if markerColor != .white {
             // While time traveling, a dashed line marks the real now.
-            var p = Path(); let nowY = y(Date())
-            p.move(to: CGPoint(x: gutter, y: nowY)); p.addLine(to: CGPoint(x: size.width, y: nowY))
-            ctx.stroke(p, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            ctx.hLine(y: y(Date()), left: gutter, right: size.width, color: .white.opacity(0.45))
         }
-        ctx.hLine(y: ny, left: gutter, right: size.width, color: markerColor, width: 1.5)
+        ctx.marker(from: CGPoint(x: gutter, y: ny), to: CGPoint(x: size.width, y: ny), traveling: markerColor != .white)
         ctx.fill(Path(ellipseIn: CGRect(x: x(v) - 4, y: ny - 4, width: 8, height: 8)), with: .color(markerColor))
 
         // Peak speed + time outside the curve; slack times on the slack line.
@@ -291,8 +289,11 @@ struct WeatherCard: View {
                 .onScrollPhaseChange { _, phase in if phase == .interacting { programmatic = false; returnTo = nil } }
                 // Fixed marker in the middle, over the chart.
                 .overlay(alignment: .top) {
-                    Rectangle().fill(traveling ? Palette.travel : .white).frame(width: 1.5, height: 150 - 16)
-                        .padding(.top, 12).allowsHitTesting(false)
+                    Canvas { ctx, size in
+                        ctx.marker(from: CGPoint(x: size.width / 2, y: 0), to: CGPoint(x: size.width / 2, y: size.height), traveling: traveling)
+                    }
+                    .frame(width: 4, height: 150 - 16)
+                    .padding(.top, 12).allowsHitTesting(false)
                 }
             }
             .frame(height: 250)

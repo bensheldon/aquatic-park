@@ -88,7 +88,14 @@ extension GraphicsContext {
     func nowLine(x: CGFloat, top: CGFloat, bottom: CGFloat) {
         var p = Path()
         p.move(to: CGPoint(x: x, y: top)); p.addLine(to: CGPoint(x: x, y: bottom))
-        stroke(p, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        stroke(p, with: .color(.white.opacity(0.45)), lineWidth: 1)
+    }
+
+    /// The scrub marker: solid white at now, dashed amber while time traveling.
+    func marker(from a: CGPoint, to b: CGPoint, traveling: Bool) {
+        var p = Path(); p.move(to: a); p.addLine(to: b)
+        stroke(p, with: .color(traveling ? Palette.travel : .white),
+               style: StrokeStyle(lineWidth: traveling ? 2 : 1.5, lineCap: .round, dash: traveling ? [6, 4] : []))
     }
 
     func vLine(x: CGFloat, top: CGFloat, bottom: CGFloat, color: Color, width: CGFloat = 1) {
