@@ -79,3 +79,8 @@ jobs:
           publish_branch: gh-pages
           enable_jekyll: false
           force_orphan: true
+
+      # Last, so a stale source fails the run (and GitHub emails) without blocking the publish.
+      - name: Check every source succeeded recently
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
+        run: bin/rails data:check

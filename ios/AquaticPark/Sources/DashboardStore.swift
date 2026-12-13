@@ -30,6 +30,10 @@ final class DashboardStore {
     var waterTempWhere: String?
     var streamID: String = Parsers.fallbackStreamID
     var fetchedAt: Date?
+    /// When the data itself was fetched from the sources (the API's fetchedAt); nil in direct mode.
+    var dataFetchedAt: Date?
+    /// The data is over 2 hours old (the API hasn't updated, or can't be reached).
+    var isStale: Bool { dataFetchedAt.map { Date().timeIntervalSince($0) > 2 * 3600 } ?? false }
     var failed: [String] = []
     var isLoading = false
 
@@ -99,15 +103,26 @@ final class DashboardStore {
             set(\.waterTempHistory, parsed.waterTempHistory)
         }
         if self.failed != parsed.failed { self.failed = parsed.failed }
+        if dataFetchedAt != parsed.sourceFetchedAt { dataFetchedAt = parsed.sourceFetchedAt }
         fetchedAt = Date()
     }
 
     /// The published API: one request, already normalized.
+    /// The API, with a last-good copy on disk: a response only counts if it's a 200 that parses.
+    /// If GitHub Pages is down (or serves an error page), the app keeps showing the last good data,
+    /// which `dataFetchedAt` marks as old.
     private func fetchAPI(_ url: URL) async -> ParsedFeeds {
-        guard let d = try? await get(url.absoluteString) else {
-            var f = ParsedFeeds(); f.failed = ["api"]; return f
+        let key = url.absoluteString
+        func parse(_ d: Data) async -> ParsedFeeds? { await Task.detached(priority: .utility) { try? ParsedFeeds(api: d) }.value }
+        if let d = try? await load(key), let f = await parse(d) {
+            ResponseCache.store(key, d)
+            return f
         }
-        return await Task.detached(priority: .utility) { (try? ParsedFeeds(api: d)) ?? { var f = ParsedFeeds(); f.failed = ["api"]; return f }() }.value
+        if let d = ResponseCache.lastGood(key), var f = await parse(d) {
+            f.failed.append("api")
+            return f
+        }
+        var f = ParsedFeeds(); f.failed = ["api"]; return f
     }
 
     /// Every third-party feed, fetched in parallel by the app itself. Handy while prototyping a
@@ -165,6 +180,7 @@ struct ParsedFeeds: Sendable {
     var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?
     var cityStatus: String?, citySample: CitySample?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
+    var sourceFetchedAt: Date?
     var failed: [String] = []
 
     init() {}

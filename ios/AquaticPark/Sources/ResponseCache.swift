@@ -23,6 +23,9 @@ enum ResponseCache {
         return try? Data(contentsOf: f)
     }
 
+    /// The last body stored for `url`, however old: the fallback when the API is unreachable.
+    static func lastGood(_ url: String) -> Data? { try? Data(contentsOf: file(url)) }
+
     static func store(_ url: String, _ data: Data) {
         try? data.write(to: file(url), options: .atomic)
     }

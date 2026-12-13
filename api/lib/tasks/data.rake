@@ -13,6 +13,16 @@ namespace :data do
     puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
   end
 
+  desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
+  task check: :environment do
+    stale = DataStore.stale_sources
+    if stale.any?
+      stale.each { |name, at| warn "#{name}: last succeeded #{at ? "#{((Time.current - at) / 3600).round(1)} h ago" : "never"}" }
+      abort "#{stale.size} source(s) are stale"
+    end
+    puts "All sources fresh"
+  end
+
   desc "Copy the captured test responses (spec/fixtures) into DATA_PATH/latest, for building offline"
   task fake: :environment do
     dir = DataStore.path.join("latest")

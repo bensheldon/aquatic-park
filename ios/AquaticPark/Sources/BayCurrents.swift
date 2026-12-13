@@ -129,23 +129,30 @@ final class BayCurrentsStore {
         return URL(string: s).flatMap { $0.scheme == nil ? nil : $0 }
     }
 
+    /// A response only counts if it parses with stations; otherwise the last good copy on disk.
     private func loadFromAPI(_ base: URL) async -> Bool {
-        guard let d = await fetch(base.appendingPathComponent("v1/bay.json").absoluteString),
-              let parsed = try? BayParsers.api(d), !parsed.stations.isEmpty else { return false }
+        let url = base.appendingPathComponent("v1/bay.json").absoluteString
+        var parsed: (stations: [BayStation], predictions: [String: BayPrediction])?
+        if let d = await fetch(url), let p = try? BayParsers.api(d), !p.stations.isEmpty {
+            ResponseCache.store(url, d)
+            parsed = p
+        } else if let d = ResponseCache.lastGood(url), let p = try? BayParsers.api(d), !p.stations.isEmpty {
+            parsed = p
+        }
+        guard let parsed else { return false }
         stations = parsed.stations
         predictions = parsed.predictions
         return true
     }
 
-    /// Cached 15 minutes on disk; only 200s are cached.
+    /// A fresh copy (under 15 minutes old) from disk, or the network; only 200s. The caller
+    /// stores it once it parses.
     private nonisolated func fetch(_ url: String) async -> Data? {
-        try? await ResponseCache.data(url, maxAge: 15 * 60) {
-            guard let u = URL(string: url) else { throw URLError(.badURL) }
-            var r = URLRequest(url: u)
-            r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
-            let (d, resp) = try await URLSession.shared.data(for: r)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            return d
-        }
+        if let d = ResponseCache.fresh(url, maxAge: 15 * 60) { return d }
+        guard let u = URL(string: url) else { return nil }
+        var r = URLRequest(url: u)
+        r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return d
     }
 }

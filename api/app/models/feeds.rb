@@ -46,6 +46,11 @@ module Feeds
 
   # --- Raw fetch ---
 
+  def fetch_raw_names
+    %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
+       bwtf-surfrider datasf-entero serc-embed] + WATER_TEMP_STATIONS.map { |id, _| "noaa-water-temp-#{id}" }
+  end
+
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
   # The big NWS responses are trimmed to the fields we use; everything else is stored as-is.
   def fetch_raw(now)

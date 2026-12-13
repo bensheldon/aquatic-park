@@ -174,8 +174,10 @@ struct CurrentDetailView: View {
             let h = store.waterTempHistory
             if let last = h.last {
                 let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
-                Text(String(format: "%.1f° water", v) + (store.waterTempWhere.map { " · \($0)" } ?? ""))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.waterTemp)
+                // A reading over 3 hours old is shown grey, with its age.
+                let old = Date().timeIntervalSince(last.t) > 3 * 3600
+                Text(String(format: "%.1f° water", v) + (old ? " · \(Int(Date().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.label : Palette.waterTemp)
             }
         }
     }
@@ -298,6 +300,10 @@ struct CurrentDetailView: View {
         let slack = abs(v) < 0.2
         let color = slack ? Color.white : v >= 0 ? Palette.flood : Palette.ebb
         return VStack(alignment: .leading, spacing: 4) {
+            if store.isStale, let at = store.dataFetchedAt {
+                Label("Data from \(at.formatted(.relative(presentation: .named)))", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.amber)
+            }
             HStack {
                 Text(Self.dayFormatter.string(from: selected))
                 Spacer()

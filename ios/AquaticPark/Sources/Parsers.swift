@@ -388,6 +388,7 @@ extension ParsedFeeds {
             waterTempHistory = points(wt["history"])
         }
         streamID = (o["webcam"] as? [String: Any])?["youtubeId"] as? String
+        sourceFetchedAt = (o["fetchedAt"] as? String).flatMap(Parsers.isoTime)
         failed = (o["failed"] as? [[String: Any]])?.compactMap { $0["feed"] as? String } ?? []
     }
 }
