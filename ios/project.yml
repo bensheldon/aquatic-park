@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "8"
+    CURRENT_PROJECT_VERSION: "9"
     CODE_SIGN_STYLE: Automatic
 targets:
   AquaticPark:
@@ -21,7 +21,7 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         # Base URL of the published API (GitHub Pages). Empty = Release builds fetch feeds directly.
-        APIBaseURL: ""
+        APIBaseURL: "https://bensheldon.github.io/aquatic-park"
         # Lets Debug builds read a locally served API over http://localhost.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
