@@ -12,6 +12,8 @@ final class Scrub {
     var returnTo: Date?
     /// Bumped when the selected tab is tapped again.
     var reselect = 0
+    /// Which tab was tapped again, so only that tab reacts.
+    var reselectedTab: Tab?
 }
 
 struct CurrentDetailView: View {
@@ -102,6 +104,7 @@ struct CurrentDetailView: View {
             if abs(localTime.timeIntervalSince(scrub.time)) > 1 { scroll(to: scrub.time, animated: false); localTime = scrub.time }
         }
         .onChange(of: scrub.reselect) {
+            guard scrub.reselectedTab == (panel == .tide ? .current : panel == .water ? .water : .weather) else { return }
             // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
             if traveling { jumpToNow() }
         }

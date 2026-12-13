@@ -55,7 +55,7 @@ struct DashboardView: View {
         // Tapping the tab that's already selected: iOS scrolls its scroll view to the top, which
         // would desync the charts. Treat it as "back to now" instead (like scroll-to-top for time).
         let selection = Binding<Tab>(get: { tab }, set: { new in
-            if new == tab, new != .camera { scrub.reselect += 1 }
+            if new == tab, new != .camera { scrub.reselectedTab = new; scrub.reselect += 1 }
             tab = new
         })
         return TabView(selection: selection) {

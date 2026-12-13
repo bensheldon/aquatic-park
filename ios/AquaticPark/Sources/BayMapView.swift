@@ -23,7 +23,9 @@ struct BayMapView: View {
     /// Arrows only change every 5 minutes of map time, so scrubbing doesn't rebuild ~130
     /// annotations on every frame.
     private var arrowTime: Date { Date(timeIntervalSince1970: (time.timeIntervalSince1970 / 300).rounded() * 300) }
-    @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
+    @State private var camera: MapCameraPosition = Self.home
+    /// The whole bay, north up. Tapping the Bay tab again flies back here.
+    static let home: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.80, longitude: -122.40),
         span: UserDefaults.standard.bool(forKey: "bayZoom")
             ? MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
@@ -63,6 +65,10 @@ struct BayMapView: View {
         // Not .task: a view-scoped task gets cancelled when the tab bar rebuilds the view, which
         // left the map with stations but no predictions. This load runs to completion.
         .onAppear { Task { await store.load() } }
+        .onChange(of: scrub.reselect) {
+            guard scrub.reselectedTab == .bay else { return }
+            withAnimation(.smooth(duration: 0.5)) { camera = Self.home }
+        }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in
             if !traveling && !scrolling { scrollStrip(to: t) }
         }
