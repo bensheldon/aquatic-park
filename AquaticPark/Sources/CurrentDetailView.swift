@@ -266,14 +266,15 @@ struct CurrentDetailView: View {
     private func scroll(to t: Date, animated: Bool) {
         guard currentPPH > 0 else { time = t; return }
         driver = .current
-        if animated {
-            jumping = true
-            withAnimation(.snappy(duration: 0.2)) { currentScroll.scrollTo(y: offset(t, pph: currentPPH)) } completion: { jumping = false }
-        } else {
-            time = min(max(t, bounds.lowerBound), bounds.upperBound)
-            currentScroll.scrollTo(y: offset(t, pph: currentPPH))
-            tideScroll.scrollTo(x: offset(t, pph: tidePPH))
-        }
+        // Snap: set the time first (so the charts and readouts update even if a scroll view is
+        // mid-fling), then move both scroll views there without animation. The animated version
+        // could be interrupted by momentum and stop partway.
+        _ = animated
+        scrolling = false
+        jumping = false
+        time = min(max(t, bounds.lowerBound), bounds.upperBound)
+        currentScroll.scrollTo(y: offset(t, pph: currentPPH))
+        tideScroll.scrollTo(x: offset(t, pph: tidePPH))
     }
 
     /// Double tap: jump to now; double tap again (without scrolling in between) to go back.
