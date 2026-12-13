@@ -301,17 +301,6 @@ struct CurrentChart: View {
         let maxKt = self.maxKt ?? max(1, Int(ceil(peak)))
         func x(_ v: Double) -> CGFloat { mid + half * CGFloat(max(-Double(maxKt), min(Double(maxKt), v)) / Double(maxKt)) }
 
-        // Daylight behind everything, top to bottom like time: same colors as the weather chart.
-        let span = r.upperBound.timeIntervalSince(r.lowerBound)
-        var stops: [Gradient.Stop] = []
-        var st = r.lowerBound
-        while st <= r.upperBound {
-            stops.append(.init(color: WeatherChart.daylight(Sun.altitude(at: st)), location: st.timeIntervalSince(r.lowerBound) / span))
-            st += 300
-        }
-        ctx.fill(Path(CGRect(x: gutter, y: top, width: size.width - gutter, height: bottom - top)),
-                 with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
-
         // Knot grid and direction labels.
         for k in 1...maxKt {
             let dx = half * CGFloat(k) / CGFloat(maxKt)
