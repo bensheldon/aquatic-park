@@ -123,7 +123,7 @@ struct CurrentDetailView: View {
                     .contentShape(Rectangle())
                     // Dragging up moves forward in time, like scrolling a list.
                     .gesture(scrub(points: geo.size.height, axis: \.height))
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { toggleNow() })
+                    .onTapGesture(count: 2) { toggleNow() }
             }
             .accessibilityLabel("Current chart. Drag up or down to change the time.")
             VStack(alignment: .leading, spacing: 4) {
@@ -136,7 +136,7 @@ struct CurrentDetailView: View {
                     TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window)
                         .contentShape(Rectangle())
                         .gesture(scrub(points: geo.size.width, axis: \.width))
-                        .simultaneousGesture(TapGesture(count: 2).onEnded { toggleNow() })
+                        .onTapGesture(count: 2) { toggleNow() }
                 }
                 .frame(height: 160)
                 .accessibilityLabel("Tide chart. Drag left or right to change the time.")
@@ -181,7 +181,9 @@ struct CurrentDetailView: View {
 
     private func scrub(points: CGFloat, axis: KeyPath<CGSize, CGFloat>) -> some Gesture {
         let secondsPerPoint = Self.spanHours * 3600 / Double(max(points, 1))
-        return DragGesture(minimumDistance: 0)
+        // A small minimum distance so taps (double tap to now) aren't swallowed as drags,
+        // which also cleared the "go back" spot on the first tap.
+        return DragGesture(minimumDistance: 4)
             .onChanged { g in
                 if dragStart == nil {
                     // Catch a gliding chart where it is, like touching a scrolling list.
