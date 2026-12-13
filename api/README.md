@@ -22,5 +22,5 @@ NOAA CO-OPS (9414305, SFB1205, 9414290/9414750), National Weather Service (gridp
 ```sh
 ruby api/fetch.rb /tmp/data            # Ruby stdlib only
 ruby api/build.rb /tmp/data /tmp/site
-ruby api/test/feeds_test.rb
+for f in api/test/*_test.rb; do ruby "$f"; done   # also runs in CI (test.yml)
 ```
