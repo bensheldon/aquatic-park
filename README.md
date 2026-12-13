@@ -40,7 +40,7 @@ xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
 
 ## TestFlight
 
-The bundle ID is `home.portal.aquaticpark` (change it in `project.yml` if you register a different one). Signing is automatic; pass your team on the command line so it stays out of git:
+The bundle ID is `com.bensheldon.aquaticpark` (change it in `project.yml` if you register a different one). Signing is automatic; pass your team on the command line so it stays out of git:
 
 ```sh
 xcodebuild archive -project AquaticPark.xcodeproj -scheme AquaticPark \
