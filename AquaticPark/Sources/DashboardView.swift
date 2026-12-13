@@ -125,7 +125,7 @@ struct DashboardView: View {
         return Self.wavyArrow(direction: dir, color: UIColor(currentColor))
     }
 
-    /// A thin sine-wave shaft with an open arrowhead. `direction`: 1 right, -1 left, 0 no head.
+    /// A thin sine-wave shaft with a filled triangle head. `direction`: 1 right, -1 left, 0 no head.
     /// Drawn `.alwaysOriginal` so the tab bar keeps its color.
     static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
@@ -139,17 +139,22 @@ struct DashboardView: View {
                 shaft.addLine(to: CGPoint(x: x, y: midY + IconWave.offset(x: x, size: size)))
                 x += 0.5
             }
-            if direction != 0 {
-                let tip = CGPoint(x: direction > 0 ? right : left, y: midY), back = CGFloat(-direction) * size * 0.24
-                shaft.move(to: CGPoint(x: tip.x + back, y: tip.y - size * 0.2))
-                shaft.addLine(to: tip)
-                shaft.addLine(to: CGPoint(x: tip.x + back, y: tip.y + size * 0.2))
-            }
             shaft.lineWidth = 1.75
             shaft.lineCapStyle = .round
             shaft.lineJoinStyle = .round
             color.setStroke()
             shaft.stroke()
+            if direction != 0 {
+                // Filled triangle head.
+                let tip = CGPoint(x: direction > 0 ? right : left, y: midY), back = CGFloat(-direction) * size * 0.28
+                let head = UIBezierPath()
+                head.move(to: tip)
+                head.addLine(to: CGPoint(x: tip.x + back, y: tip.y - size * 0.18))
+                head.addLine(to: CGPoint(x: tip.x + back, y: tip.y + size * 0.18))
+                head.close()
+                color.setFill()
+                head.fill()
+            }
         }
         return img.withRenderingMode(.alwaysOriginal)
     }
