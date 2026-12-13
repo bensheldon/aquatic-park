@@ -12,7 +12,6 @@ struct AquaticParkApp: App {
 
 struct DashboardView: View {
     let store: DashboardStore
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -51,21 +50,11 @@ struct DashboardView: View {
         let water = WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
                               city: store.citySample, surfrider: store.surfrider)
         VStack(spacing: 14) {
-            if sizeClass == .regular {
-                // Like the photo frame: the vertical current chart runs down a sidebar.
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(spacing: 14) { WebcamView(streamID: store.streamID); tide; weather }
-                        .frame(maxWidth: .infinity)
-                    VStack(spacing: 14) { water; current.chartHeight(620) }
-                        .frame(width: 340)
-                }
-            } else {
                 WebcamView(streamID: store.streamID)
                 water
                 current
                 tide
                 weather
-            }
             footer(now: now)
         }
     }
