@@ -164,3 +164,58 @@ struct DisableScrollToTop: UIViewRepresentable {
         }
     }
 }
+
+/// Time travel takes over the screen: the tab bar (whose readouts are for now) hides, and a
+/// "Back to now" button fades in exactly where it was. The bottom space is always reserved, so
+/// showing or hiding the tab bar never resizes the view.
+struct BackToNowBar: ViewModifier {
+    let traveling: Bool
+    let action: () -> Void
+    /// Tab bar + home indicator, measured while the tab bar shows. Shared across tabs, so a tab
+    /// first opened mid–time travel (tab bar already hidden) still reserves the right space.
+    @State private var reservedBottom: CGFloat = BackToNowBar.measured
+    @MainActor static var measured: CGFloat = 90
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.bottom, reservedBottom)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { measure(g.safeAreaInsets.bottom) }
+                    .onChange(of: g.safeAreaInsets.bottom) { _, v in measure(v) }
+            })
+            .overlay(alignment: .bottom) {
+                Button(action: action) {
+                    Label("Back to now", systemImage: "arrow.uturn.backward")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                // Centered where the floating tab bar sits, above the home indicator.
+                .padding(.bottom, max(0, reservedBottom - 50))
+                .opacity(traveling ? 1 : 0)
+                .allowsHitTesting(traveling)
+                .ignoresSafeArea(.container, edges: .bottom)
+            }
+            .toolbar(traveling ? .hidden : .visible, for: .tabBar)
+            .animation(.easeInOut(duration: 0.25), value: traveling)
+    }
+}
+
+extension BackToNowBar {
+    private func measure(_ inset: CGFloat) {
+        // Only trust the inset while the tab bar is showing (it's much smaller when hidden).
+        guard !traveling, inset > 40 else { return }
+        reservedBottom = inset
+        Self.measured = inset
+    }
+}
+
+extension View {
+    func backToNowBar(traveling: Bool, action: @escaping () -> Void) -> some View {
+        modifier(BackToNowBar(traveling: traveling, action: action))
+    }
+}

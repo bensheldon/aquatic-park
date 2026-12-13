@@ -46,8 +46,6 @@ struct CurrentDetailView: View {
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
 
-    /// Bottom space taken by the tab bar and home indicator, measured while the tab bar shows.
-    @State private var reservedBottom: CGFloat = 0
 
     /// Showing a time other than now.
     private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
@@ -89,33 +87,8 @@ struct CurrentDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
-        .toolbar(traveling ? .hidden : .visible, for: .tabBar)
         .animation(.easeInOut(duration: 0.25), value: traveling)
-        // Fixed layout: the bottom (tab bar + home indicator) is always reserved, so showing or
-        // hiding the tab bar never resizes anything. "Back to now" fades in over that space.
-        .padding(.bottom, reservedBottom)
-        .ignoresSafeArea(.container, edges: .bottom)
-        .background(GeometryReader { g in
-            Color.clear
-                .onAppear { if !traveling { reservedBottom = max(reservedBottom, g.safeAreaInsets.bottom) } }
-                .onChange(of: g.safeAreaInsets.bottom) { _, v in if !traveling { reservedBottom = max(reservedBottom, v) } }
-        })
-        .overlay(alignment: .bottom) {
-            Button { jumpToNow() } label: {
-                Label("Back to now", systemImage: "arrow.uturn.backward")
-                    .font(.system(size: 15, weight: .semibold))
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            // Centered where the floating tab bar sits (above the home indicator), not at the
-            // bottom edge of the reserved space.
-            .padding(.bottom, max(0, reservedBottom - 50))
-            .opacity(traveling ? 1 : 0)
-            .allowsHitTesting(traveling)
-            .ignoresSafeArea(.container, edges: .bottom)
-        }
+        .backToNowBar(traveling: traveling) { jumpToNow() }
         // Follow the clock while parked at now.
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             if !traveling && !scrolling && !jumping { scroll(to: Date(), animated: false) }

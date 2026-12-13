@@ -55,6 +55,7 @@ struct BayMapView: View {
                 }
             }
             .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
+            .backToNowBar(traveling: traveling) { scrollStrip(to: Date()) }
             .navigationTitle("Bay Currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
@@ -127,13 +128,6 @@ struct BayMapView: View {
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(traveling ? Palette.travel : Palette.big)
                 Spacer()
-                if traveling {
-                    Button("Now") { scrollStrip(to: Date()) }
-                        .font(.system(size: 14, weight: .semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .foregroundStyle(.white)
-                }
             }
             GeometryReader { geo in
                 let pph = geo.size.width / Self.hoursOnScreen
