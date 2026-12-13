@@ -39,7 +39,7 @@ struct DashboardView: View {
         let preview = TabPreview(store: store, now: now)
         return TabView(selection: $tab) {
             NavigationStack { CurrentDetailView(store: store) }
-                .tabItem { Label(preview.current, systemImage: "water.waves") }
+                .tabItem { Label { Text(preview.current) } icon: { Image(uiImage: preview.currentIcon) } }
                 .tag(Tab.current)
             page("Water", tab: .water) { now in
                 WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
@@ -55,7 +55,8 @@ struct DashboardView: View {
             }
             .tabItem { Label("Camera", systemImage: "web.camera") }
         }
-        .tint(Palette.flood)
+        // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
+        .tint(preview.currentColor)
     }
 
     /// A scrolling tab with pull-to-refresh, redrawn every minute so "now" stays current.
@@ -107,6 +108,19 @@ struct DashboardView: View {
         let v = Parsers.interp(store.current, at: now)
         if abs(v) < 0.2 { return "Slack" }
         return String(format: "%.1f kt %@", abs(v), v >= 0 ? "flood" : "ebb")
+    }
+
+    private var velocity: Double? { store.current.isEmpty ? nil : Parsers.interp(store.current, at: now) }
+
+    /// Ebb green, flood blue, slack/unknown white.
+    var currentColor: Color {
+        guard let v = velocity, abs(v) >= 0.2 else { return .white }
+        return v >= 0 ? Palette.flood : Palette.ebb
+    }
+
+    /// Current tab icon in the ebb/flood color; `.alwaysOriginal` stops the tab bar from tinting it.
+    var currentIcon: UIImage {
+        (UIImage(systemName: "water.waves") ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
     }
 
     var quality: WaterQuality {
