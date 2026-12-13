@@ -19,6 +19,7 @@ final class DashboardStore {
     var hours: [HourForecast] = []
     var tempF: [Point] = []
     var rainPct: [Point] = []
+    var windMph: [Point] = []
     var cityStatus: String?
     var citySample: CitySample?
     var surfrider: SurfriderSample?
@@ -105,6 +106,7 @@ final class DashboardStore {
             }
             tempF = temps
             rainPct = g.rain
+            windMph = g.windMph
         } else { mark("weather") }
         if let d = await replayD, let s = try? Parsers.replayStatus(d) { cityStatus = s } else { mark("water") }
         if let d = await sfD, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }

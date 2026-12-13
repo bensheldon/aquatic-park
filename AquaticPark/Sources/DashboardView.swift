@@ -16,7 +16,15 @@ enum Tab: Hashable { case current, water, weather, camera }
 struct DashboardView: View {
     let store: DashboardStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab = Tab.current
+    /// `-tab water|weather|camera` on launch picks a tab (for screenshots).
+    @State private var tab: Tab = {
+        switch UserDefaults.standard.string(forKey: "tab") {
+        case "water": .water
+        case "weather": .weather
+        case "camera": .camera
+        default: .current
+        }
+    }()
     /// Ticks every minute so the tab previews stay current. A plain timer, not a TimelineView
     /// around the TabView: that combination spun the main thread when switching tabs.
     @State private var now = Date()
@@ -50,7 +58,7 @@ struct DashboardView: View {
             }
             .tabItem { Label { Text(preview.water) } icon: { Image(uiImage: preview.quality.tabIcon) } }
             page("Weather", tab: .weather) { now in
-                WeatherCard(hours: store.hours, tempF: store.tempF, rainPct: store.rainPct, now: now)
+                WeatherCard(hours: store.hours, tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, now: now)
             }
             .tabItem { Label(preview.weather, systemImage: preview.weatherSymbol) }
             page("SERC Webcam", tab: .camera) { _ in

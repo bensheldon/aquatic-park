@@ -228,6 +228,7 @@ struct WeatherCard: View {
     let hours: [HourForecast]
     let tempF: [Point]
     let rainPct: [Point]
+    var windMph: [Point] = []
     let now: Date
 
     private var currentHour: HourForecast? { hours.last(where: { $0.t <= now }) ?? hours.first }
@@ -247,7 +248,21 @@ struct WeatherCard: View {
             Canvas { ctx, size in draw(ctx, size) }
                 .frame(height: 150)
                 .accessibilityLabel("Temperature and chance of rain chart")
+            HStack(spacing: 14) {
+                legend("Temp", Palette.temp)
+                legend("Wind mph", Palette.wind, dashed: true)
+                legend("Rain chance", Palette.rainLabel)
+            }
+            .font(.system(size: 11)).foregroundStyle(Palette.label)
             HourlyStrip(hours: hours.filter { $0.t >= now.addingTimeInterval(-3600) }.prefix(24).map { $0 })
+        }
+    }
+
+    private func legend(_ name: String, _ color: Color, dashed: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(color).frame(width: dashed ? 6 : 12, height: 3)
+            if dashed { Capsule().fill(color).frame(width: 6, height: 3) }
+            Text(name)
         }
     }
 
@@ -290,6 +305,22 @@ struct WeatherCard: View {
         if let peak = rainPct.filter({ $0.t >= now && $0.t < axis.t1 }).max(by: { $0.v < $1.v }), peak.v >= 20 {
             let x = min(max(axis.x(peak.t), 16), size.width - 16)
             labels.append(("\(Int(peak.v.rounded()))%", CGPoint(x: x, y: max(top + 6, bottom - (bottom - top) * CGFloat(peak.v / 100) - 8)), Palette.rainLabel))
+        }
+        // Wind speed (mph), dashed, on its own 0..max scale in the lower part of the chart.
+        let wind = windMph.filter { axis.contains($0.t) }
+        if wind.count >= 2 {
+            let maxMph = max(15, (wind.map(\.v).max() ?? 0) * 1.15)
+            func wy(_ v: Double) -> CGFloat { bottom - (bottom - top) * 0.85 * CGFloat(v / maxMph) }
+            var path = Path()
+            for (i, p) in wind.enumerated() {
+                let pt = CGPoint(x: axis.x(p.t), y: wy(p.v))
+                if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+            ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
+            if let peak = wind.filter({ $0.t >= now }).max(by: { $0.v < $1.v }) {
+                let x = min(max(axis.x(peak.t), 22), size.width - 22)
+                labels.append(("\(Int(peak.v.rounded())) mph", CGPoint(x: x, y: max(wy(peak.v) - 10, top + 4)), Palette.wind))
+            }
         }
         ctx.vLine(x: axis.x(now), top: top - 4, bottom: bottom, color: .white, width: 1.5)
         for (s, p, c) in labels { ctx.haloText(s, at: p, color: c) }

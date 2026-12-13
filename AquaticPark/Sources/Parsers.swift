@@ -184,11 +184,14 @@ enum Parsers {
     }
 
     /// Returns (temperature °F, chance of rain %) from the raw gridpoint response.
-    static func grid(_ data: Data) throws -> (temps: [Point], rain: [Point]) {
+    static func grid(_ data: Data) throws -> (temps: [Point], rain: [Point], windMph: [Point]) {
         let o = try object(data)
         let temps = try array(o, path: "properties.temperature.values")
         let rain = try array(o, path: "properties.probabilityOfPrecipitation.values")
-        return (gridSeries(temps, celsius: true), gridSeries(rain, celsius: false))
+        // Wind is optional; NWS sends km/h.
+        let wind = (try? array(o, path: "properties.windSpeed.values")) ?? []
+        let mph = gridSeries(wind, celsius: false).map { Point(t: $0.t, v: $0.v * 0.621371) }
+        return (gridSeries(temps, celsius: true), gridSeries(rain, celsius: false), mph)
     }
 
     /// ISO-8601 duration like P1DT6H or PT3H, in whole hours (min 1).

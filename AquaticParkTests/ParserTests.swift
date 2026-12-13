@@ -48,12 +48,14 @@ final class ParserTests: XCTestCase {
     }
 
     func testGridExpandsDurationsAndConvertsCelsius() throws {
-        let json = #"{"properties":{"temperature":{"values":[{"validTime":"2026-12-12T08:00:00+00:00/PT3H","value":10},{"validTime":"2026-12-12T11:00:00+00:00/PT1H","value":null}]},"probabilityOfPrecipitation":{"values":[{"validTime":"2026-12-12T08:00:00+00:00/P1DT2H","value":40}]}}}"#
+        let json = #"{"properties":{"temperature":{"values":[{"validTime":"2026-12-12T08:00:00+00:00/PT3H","value":10},{"validTime":"2026-12-12T11:00:00+00:00/PT1H","value":null}]},"probabilityOfPrecipitation":{"values":[{"validTime":"2026-12-12T08:00:00+00:00/P1DT2H","value":40}]},"windSpeed":{"values":[{"validTime":"2026-12-12T08:00:00+00:00/PT2H","value":20}]}}}"#
         let g = try Parsers.grid(data(json))
         XCTAssertEqual(g.temps.count, 3)
         XCTAssertEqual(g.temps[0].v, 50, accuracy: 0.001)
         XCTAssertEqual(g.temps[2].t.timeIntervalSince(g.temps[0].t), 7200)
         XCTAssertEqual(g.rain.count, 26)
+        XCTAssertEqual(g.windMph.count, 2)
+        XCTAssertEqual(g.windMph[0].v, 12.43, accuracy: 0.01) // 20 km/h
         XCTAssertEqual(Parsers.durationHours("PT0H"), 1)
     }
 
