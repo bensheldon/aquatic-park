@@ -77,6 +77,56 @@ struct TideChart: View {
     }
 }
 
+// MARK: - Weather over a window (for the panel under the current)
+
+/// Temperature line, dashed wind and rain bars over `range`, with the scrub marker.
+struct WeatherChart: View {
+    let tempF: [Point]
+    let rainPct: [Point]
+    let windMph: [Point]
+    let marker: Date
+    let range: ClosedRange<Date>
+    var markerColor: Color = .white
+
+    var body: some View { Canvas { ctx, size in draw(ctx, size) } }
+
+    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        let top: CGFloat = 18, bottom = size.height - 20
+        let axis = TimeAxis(range: range, left: 0, right: size.width)
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
+        let pph = size.width / CGFloat(range.upperBound.timeIntervalSince(range.lowerBound) / 3600)
+        for p in rainPct where axis.contains(p.t) && p.v > 0 {
+            let h = (bottom - top) * CGFloat(p.v / 100)
+            ctx.fill(Path(CGRect(x: axis.x(p.t), y: bottom - h, width: max(1, pph - 1), height: h)), with: .color(Palette.rain))
+        }
+        // Fixed scales over all loaded data so the lines don't rescale while scrubbing.
+        if tempF.count >= 2 {
+            var lo = tempF.map(\.v).min()!, hi = tempF.map(\.v).max()!
+            let pad = max(2, (hi - lo) * 0.15); lo -= pad; hi += pad
+            func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
+            var path = Path()
+            for p in tempF where axis.contains(p.t) {
+                let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+                if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+            ctx.stroke(path, with: .color(Palette.temp), lineWidth: 2.5)
+        }
+        if windMph.count >= 2 {
+            let maxMph = max(15, (windMph.map(\.v).max() ?? 0) * 1.15)
+            func wy(_ v: Double) -> CGFloat { bottom - (bottom - top) * 0.85 * CGFloat(v / maxMph) }
+            var path = Path()
+            for p in windMph where axis.contains(p.t) {
+                let pt = CGPoint(x: axis.x(p.t), y: wy(p.v))
+                if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+            ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
+        }
+        let traveling = markerColor != .white
+        if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
+    }
+}
+
 // MARK: - Currents
 
 /// Pier 35 current, drawn like the photo frame's sidebar: time runs top to bottom over the

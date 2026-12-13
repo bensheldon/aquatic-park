@@ -39,21 +39,33 @@ struct CurrentDetailView: View {
                 .onTapGesture(count: 2) { toggleNow() }
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
-            VStack(alignment: .leading, spacing: 4) {
+            // The current always shows; the panel below switches between tide, weather and water.
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    SectionLabel("Tide · Pier 41")
+                    Picker("Panel", selection: $panel) {
+                        Text("Tide").tag(Panel.tide)
+                        Text("Weather").tag(Panel.weather)
+                        Text("Water").tag(Panel.water)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 240)
                     Spacer()
-                    if let ft = tideFeet(time) { Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel) }
+                    panelReadout
                 }
-                tideChart
-                    .frame(height: 160)
-                    .accessibilityLabel("Tide chart. Scroll left or right to change the time.")
+                Group {
+                    if panel == .water {
+                        WaterPanel(store: store)
+                    } else {
+                        timePanel.accessibilityLabel("\(panel == .tide ? "Tide" : "Weather") chart. Scroll left or right to change the time.")
+                    }
+                }
+                .frame(height: 160)
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle("Current & Tide")
+        .navigationTitle("Current")
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
@@ -116,12 +128,41 @@ struct CurrentDetailView: View {
         }
     }
 
-    private var tideChart: some View {
+    enum Panel: String { case tide, weather, water }
+    @AppStorage("panel") private var panel = Panel.tide
+
+    @ViewBuilder private var panelReadout: some View {
+        switch panel {
+        case .tide:
+            if let ft = tideFeet(time) {
+                Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel)
+            }
+        case .weather:
+            if !store.tempF.isEmpty {
+                let temp = Int(Parsers.interp(store.tempF, at: time).rounded())
+                let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
+                Text("\(temp)°" + (wind.map { " · \($0) mph" } ?? ""))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
+            }
+        case .water:
+            EmptyView()
+        }
+    }
+
+    /// Tide or weather, scrolled sideways in sync with the current.
+    private var timePanel: some View {
         GeometryReader { geo in
             let pph = geo.size.width / Self.spanHours
+            let color = traveling ? Palette.travel : Color.white
             ZStack {
-                TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time), markerColor: traveling ? Palette.travel : .white)
-                    .allowsHitTesting(false)
+                Group {
+                    if panel == .tide {
+                        TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time), markerColor: color)
+                    } else {
+                        WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, marker: time, range: window(time), markerColor: color)
+                    }
+                }
+                .allowsHitTesting(false)
                 ScrollView(.horizontal) {
                     scrollSurface.frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
                 }
@@ -136,6 +177,7 @@ struct CurrentDetailView: View {
             }
             .onAppear { tidePPH = pph; scroll(to: time, animated: false) }
             .onChange(of: pph) { tidePPH = pph; scroll(to: time, animated: false) }
+            .onChange(of: panel) { scroll(to: time, animated: false) }
         }
     }
 
@@ -249,4 +291,13 @@ struct CurrentDetailView: View {
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
     }()
+}
+
+/// Water temperature and quality, compact, for the panel under the current.
+struct WaterPanel: View {
+    let store: DashboardStore
+    var body: some View {
+        WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
+                  city: store.citySample, surfrider: store.surfrider)
+    }
 }
