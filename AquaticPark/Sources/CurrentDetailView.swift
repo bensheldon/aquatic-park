@@ -120,10 +120,8 @@ struct CurrentDetailView: View {
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
         .onChange(of: scrub.reselect) {
-            // Let iOS's own scroll-to-top start, then put both charts where they belong: at now.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                if traveling { jumpToNow() } else { scroll(to: Date(), animated: true) }
-            }
+            // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
+            if traveling { jumpToNow() }
         }
         .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
@@ -220,6 +218,7 @@ struct CurrentDetailView: View {
     /// Invisible, hit-testable content for the scroll views; double tap toggles now.
     private var scrollSurface: some View {
         Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { toggleNow() }
+            .background(DisableScrollToTop())
     }
 
     private func phaseChanged(_ phase: ScrollPhase, driver d: Driver) {

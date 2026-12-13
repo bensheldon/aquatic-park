@@ -145,3 +145,22 @@ struct SectionLabel: View {
         Text(text.uppercased()).font(.system(size: 13, weight: .medium)).tracking(1.2).foregroundStyle(color)
     }
 }
+
+/// Turns off UIKit's scroll-to-top for the enclosing UIScrollView. Re-tapping the selected tab
+/// (or tapping the status bar) would otherwise jump our invisible time-scrolling views to the
+/// start of the data. Place it inside the ScrollView's content.
+struct DisableScrollToTop: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Finder() }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+
+    final class Finder: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var v = superview
+            while let view = v {
+                if let scroll = view as? UIScrollView { scroll.scrollsToTop = false; return }
+                v = view.superview
+            }
+        }
+    }
+}
