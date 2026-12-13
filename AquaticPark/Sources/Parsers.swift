@@ -261,12 +261,17 @@ enum Parsers {
 
     /// "4:31a"
     static func clock(_ t: Date) -> String {
+        clockFormatter.string(from: t).lowercased().replacingOccurrences(of: "m", with: "")
+    }
+
+    /// Cached: creating a DateFormatter per label made chart redraws slow.
+    private static let clockFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = sfTimeZone
         f.dateFormat = "h:mma"
-        return f.string(from: t).lowercased().replacingOccurrences(of: "m", with: "")
-    }
+        return f
+    }()
 
     /// "Sampled today" / "Sampled 3d ago" for a yyyy-MM-dd date.
     static func sampledAgo(_ ymd: String?, now: Date = Date()) -> String? {

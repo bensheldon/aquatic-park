@@ -55,14 +55,16 @@ struct TimeAxis {
     }
 }
 
+private let weekdayFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = sfTimeZone
+    f.dateFormat = "EEE"
+    return f
+}()
+
 func hourTickLabel(_ t: Date, _ hr: Int) -> String {
-    if hr == 0 {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = sfTimeZone
-        f.dateFormat = "EEE"
-        return f.string(from: t)
-    }
+    if hr == 0 { return weekdayFormatter.string(from: t) }
     if hr == 12 { return "12p" }
     return hr < 12 ? "\(hr)a" : "\(hr - 12)p"
 }
@@ -70,12 +72,13 @@ func hourTickLabel(_ t: Date, _ hr: Int) -> String {
 extension GraphicsContext {
     /// Text with a soft dark halo so it reads over lines and fills.
     func haloText(_ s: String, at p: CGPoint, anchor: UnitPoint = .center, color: Color, size: CGFloat = 12, weight: Font.Weight = .regular) {
-        let text = Text(s).font(.system(size: size, weight: weight)).foregroundStyle(color)
-        drawLayer { ctx in
-            ctx.addFilter(.shadow(color: .black, radius: 3))
-            ctx.addFilter(.shadow(color: .black.opacity(0.8), radius: 1.5))
-            ctx.draw(text, at: p, anchor: anchor)
+        // A ring of dark copies instead of blurred shadows: much cheaper to redraw every frame.
+        let font = Font.system(size: size, weight: weight)
+        let dark = resolve(Text(s).font(font).foregroundStyle(Color.black.opacity(0.75)))
+        for (dx, dy) in [(-1.5, 0.0), (1.5, 0), (0, -1.5), (0, 1.5), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+            draw(dark, at: CGPoint(x: p.x + dx, y: p.y + dy), anchor: anchor)
         }
+        draw(resolve(Text(s).font(font).foregroundStyle(color)), at: p, anchor: anchor)
     }
 
     func vLine(x: CGFloat, top: CGFloat, bottom: CGFloat, color: Color, width: CGFloat = 1) {
