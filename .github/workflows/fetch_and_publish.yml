@@ -47,9 +47,10 @@ jobs:
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin data; then
             git fetch --depth=1 --filter=blob:none origin data
-            git worktree add --no-checkout --detach data FETCH_HEAD
+            sha=$(git rev-parse FETCH_HEAD)
+            git worktree add --no-checkout --detach data "$sha"
             git -C data sparse-checkout set --no-cone /latest/
-            git -C data checkout --detach FETCH_HEAD
+            git -C data checkout --detach "$sha"
           else
             git worktree add --orphan -b data data
           fi
