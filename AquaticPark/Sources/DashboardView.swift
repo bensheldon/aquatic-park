@@ -122,9 +122,11 @@ struct DashboardView: View {
     /// color; `.alwaysOriginal` stops the tab bar from tinting it.
     var currentIcon: UIImage {
         let name: String
-        if let v = velocity, abs(v) >= 0.2 { name = v >= 0 ? "arrow.right.circle.fill" : "arrow.left.circle.fill" }
-        else { name = velocity == nil ? "water.waves" : "minus.circle.fill" }
-        return (UIImage(systemName: name) ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
+        if let v = velocity, abs(v) >= 0.2 { name = v >= 0 ? "arrow.right" : "arrow.left" }
+        else { name = velocity == nil ? "water.waves" : "minus" }
+        // Thin arrow: the filled circle read as too heavy.
+        let config = UIImage.SymbolConfiguration(weight: .light)
+        return (UIImage(systemName: name, withConfiguration: config) ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
     }
 
     var quality: WaterQuality {
