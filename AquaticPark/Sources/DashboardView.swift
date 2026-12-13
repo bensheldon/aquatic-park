@@ -118,15 +118,40 @@ struct DashboardView: View {
         return v >= 0 ? Palette.flood : Palette.ebb
     }
 
-    /// Arrow matching the chart: ebb points left, flood right, slack is a bar. In the ebb/flood
-    /// color; `.alwaysOriginal` stops the tab bar from tinting it.
+    /// Wavy arrow matching the chart: ebb points left, flood right, slack is a wave with no head.
     var currentIcon: UIImage {
-        let name: String
-        if let v = velocity, abs(v) >= 0.2 { name = v >= 0 ? "arrow.right" : "arrow.left" }
-        else { name = velocity == nil ? "water.waves" : "minus" }
-        // Thin arrow: the filled circle read as too heavy.
-        let config = UIImage.SymbolConfiguration(weight: .light)
-        return (UIImage(systemName: name, withConfiguration: config) ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
+        let v = velocity ?? 0
+        let dir: Int = velocity == nil || abs(v) < 0.2 ? 0 : (v >= 0 ? 1 : -1)
+        return Self.wavyArrow(direction: dir, color: UIColor(currentColor))
+    }
+
+    /// A thin sine-wave shaft with an open arrowhead. `direction`: 1 right, -1 left, 0 no head.
+    /// Drawn `.alwaysOriginal` so the tab bar keeps its color.
+    static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
+            let midY = size / 2, amp = size * 0.1, left: CGFloat = 2, right = size - 2
+            let shaft = UIBezierPath()
+            var x = left
+            shaft.move(to: CGPoint(x: x, y: midY))
+            while x <= right {
+                shaft.addLine(to: CGPoint(x: x, y: midY - amp * sin((x - left) / (right - left) * 2 * .pi)))
+                x += 0.5
+            }
+            if direction != 0 {
+                let tip = CGPoint(x: direction > 0 ? right : left, y: midY), back = CGFloat(-direction) * size * 0.24
+                shaft.move(to: CGPoint(x: tip.x + back, y: tip.y - size * 0.2))
+                shaft.addLine(to: tip)
+                shaft.addLine(to: CGPoint(x: tip.x + back, y: tip.y + size * 0.2))
+            }
+            shaft.lineWidth = 1.75
+            shaft.lineCapStyle = .round
+            shaft.lineJoinStyle = .round
+            color.setStroke()
+            shaft.stroke()
+        }
+        return img.withRenderingMode(.alwaysOriginal)
     }
 
     var quality: WaterQuality {
