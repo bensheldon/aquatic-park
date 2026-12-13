@@ -1,6 +1,6 @@
 # Aquatic Park
 
-A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 17+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
+A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 18+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
 - **Webcam**: the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.

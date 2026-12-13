@@ -1,49 +1,51 @@
 import SwiftUI
 
-/// Full-screen current + tide at a chosen time. Drag the current chart up/down or the tide chart
-/// left/right to scrub; the time, both charts and the readouts move together.
+/// Full-screen current + tide at a chosen time. The charts sit under real (invisible) ScrollViews:
+/// scrolling the current up/down or the tide left/right uses native iOS scroll physics, and the
+/// scroll offset is the time. Both charts, the readouts and the other scroll view follow along.
 struct CurrentDetailView: View {
     let store: DashboardStore
-    @State private var selected = Date()
-    /// `selected` when the active drag began.
-    @State private var dragStart: Date?
-    /// Until the user scrubs, the selected time follows the clock.
-    @State private var followsNow = true
+
+    /// The time shown. Derived from whichever scroll view is moving.
+    @State private var time = Date()
+    @State private var currentScroll = ScrollPosition()
+    @State private var tideScroll = ScrollPosition()
+    /// Points per hour in each scroll view (chart size / 24 h).
+    @State private var currentPPH: CGFloat = 0
+    @State private var tidePPH: CGFloat = 0
+    /// Which scroll view's offset drives `time`; the other is kept in sync.
+    @State private var driver = Driver.current
+    enum Driver { case current, tide }
+    /// The user's finger is on a chart, or it's still decelerating.
+    @State private var scrolling = false
+    /// A double tap / Back to now animation is running; haptics stay quiet.
+    @State private var jumping = false
+    /// Where a double tap jumped from, so the next double tap can go back. Cleared by scrolling.
+    @State private var returnTo: Date?
 
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
 
-    /// Momentum after a flick, like a UIScrollView: the time keeps moving and decays exponentially.
-    struct Glide: Equatable {
-        var start: Date
-        var from: Date
-        /// Chart seconds per real second at release.
-        var velocity: Double
-        /// iOS's normal deceleration rate (0.998 per ms) as an exponential decay constant;
-        /// jumps (double tap) use a faster one.
-        var decay = 2.0
-
-        func time(at now: Date) -> Date {
-            let dt = max(0, now.timeIntervalSince(start))
-            return from.addingTimeInterval(velocity * (1 - exp(-decay * dt)) / decay)
-        }
-        /// When the glide has slowed to under a minute of chart time per second.
-        var duration: Double { max(0, log(abs(velocity) / 60) / decay) }
-    }
-    @State private var glide: Glide?
-
-    /// Showing a time other than now (the user has dragged, flicked or double-tapped away).
-    private var traveling: Bool { !followsNow }
-    /// Where a double tap jumped from, so the next double tap can go back. Cleared by dragging.
-    @State private var returnTo: Date?
+    /// Showing a time other than now.
+    private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
 
     var body: some View {
-        // Redraws every display frame only while gliding.
-        TimelineView(.animation(paused: glide == nil)) { tl in
-            let time = displayed(at: tl.date)
-            content(time: time)
-                // Tick each hour crossed while dragging or gliding; quiet during double-tap jumps.
-                .sensoryFeedback(.selection, trigger: glide?.decay == 2 || glide == nil ? Int(time.timeIntervalSince1970 / 3600) : -1)
+        VStack(alignment: .leading, spacing: 12) {
+            header(time)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { toggleNow() }
+            currentChart
+                .accessibilityLabel("Current chart. Scroll up or down to change the time.")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    SectionLabel("Tide · Pier 41")
+                    Spacer()
+                    if let ft = tideFeet(time) { Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel) }
+                }
+                tideChart
+                    .frame(height: 160)
+                    .accessibilityLabel("Tide chart. Scroll left or right to change the time.")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -67,81 +69,135 @@ struct CurrentDetailView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in if followsNow && glide == nil { selected = t } }
-        .onAppear { if followsNow { selected = Date() } }
+        // Follow the clock while parked at now.
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            if !traveling && !scrolling && !jumping { scroll(to: Date(), animated: false) }
+        }
+        // New data moves the scrollable range; keep showing the same time.
+        .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
+        .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
-    private func displayed(at now: Date) -> Date {
-        guard let glide else { return selected }
-        return clamp(glide.time(at: now))
+    // MARK: - Charts over scroll views
+
+    private var currentChart: some View {
+        GeometryReader { geo in
+            let pph = geo.size.height / Self.spanHours
+            ZStack {
+                CurrentChart(curve: store.current, events: store.currentEvents, marker: time, range: window(time), maxKt: maxKt)
+                    .allowsHitTesting(false)
+                ScrollView(.vertical) {
+                    scrollSurface.frame(width: geo.size.width, height: contentLength(pph: pph, viewport: geo.size.height))
+                }
+                .scrollIndicators(.hidden)
+                .scrollPosition($currentScroll)
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
+                    guard driver == .current, pph > 0 else { return }
+                    time = date(offset: y, pph: pph)
+                    tideScroll.scrollTo(x: offset(time, pph: tidePPH))
+                }
+                .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .current) }
+            }
+            .onAppear { currentPPH = pph; scroll(to: time, animated: false) }
+            .onChange(of: pph) { currentPPH = pph; scroll(to: time, animated: false) }
+        }
     }
 
-    /// Double tap: jump to now; double tap again (without dragging in between) to go back.
+    private var tideChart: some View {
+        GeometryReader { geo in
+            let pph = geo.size.width / Self.spanHours
+            ZStack {
+                TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time))
+                    .allowsHitTesting(false)
+                ScrollView(.horizontal) {
+                    scrollSurface.frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
+                }
+                .scrollIndicators(.hidden)
+                .scrollPosition($tideScroll)
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
+                    guard driver == .tide, pph > 0 else { return }
+                    time = date(offset: x, pph: pph)
+                    currentScroll.scrollTo(y: offset(time, pph: currentPPH))
+                }
+                .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .tide) }
+            }
+            .onAppear { tidePPH = pph; scroll(to: time, animated: false) }
+            .onChange(of: pph) { tidePPH = pph; scroll(to: time, animated: false) }
+        }
+    }
+
+    /// Invisible, hit-testable content for the scroll views; double tap toggles now.
+    private var scrollSurface: some View {
+        Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { toggleNow() }
+    }
+
+    private func phaseChanged(_ phase: ScrollPhase, driver d: Driver) {
+        if phase == .interacting {
+            // The user grabbed this chart: it drives, and any jump in progress is abandoned.
+            driver = d
+            returnTo = nil
+            jumping = false
+        }
+        if d == driver { scrolling = phase != .idle }
+    }
+
+    // MARK: - Time <-> offset
+
+    /// Scrollable data range: the loaded current predictions.
+    private var bounds: ClosedRange<Date> {
+        guard let a = store.current.first?.t, let b = store.current.last?.t, a < b else { return Date()...Date() }
+        return a...b
+    }
+
+    /// Content long enough that the center marker can reach both ends of the data.
+    private func contentLength(pph: CGFloat, viewport: CGFloat) -> CGFloat {
+        let hours = bounds.upperBound.timeIntervalSince(bounds.lowerBound) / 3600
+        return CGFloat(hours) * pph + viewport
+    }
+
+    private func date(offset: CGFloat, pph: CGFloat) -> Date {
+        bounds.lowerBound.addingTimeInterval(Double(offset / pph) * 3600)
+    }
+
+    private func offset(_ t: Date, pph: CGFloat) -> CGFloat {
+        let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
+        return CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * pph
+    }
+
+    private func window(_ t: Date) -> ClosedRange<Date> {
+        let half = Self.spanHours / 2 * 3600
+        return t.addingTimeInterval(-half)...t.addingTimeInterval(half)
+    }
+
+    /// Moves both scroll views to `t`. Animated moves are driven by the current chart's scroll
+    /// view (its offset updates `time` every frame, and the tide follows).
+    private func scroll(to t: Date, animated: Bool) {
+        guard currentPPH > 0 else { time = t; return }
+        driver = .current
+        if animated {
+            jumping = true
+            withAnimation(.smooth(duration: 0.6)) { currentScroll.scrollTo(y: offset(t, pph: currentPPH)) } completion: { jumping = false }
+        } else {
+            time = min(max(t, bounds.lowerBound), bounds.upperBound)
+            currentScroll.scrollTo(y: offset(t, pph: currentPPH))
+            tideScroll.scrollTo(x: offset(t, pph: tidePPH))
+        }
+    }
+
+    /// Double tap: jump to now; double tap again (without scrolling in between) to go back.
     private func toggleNow() {
         if let back = returnTo {
             returnTo = nil
-            followsNow = false
-            animate(to: back)
+            scroll(to: back, animated: true)
         } else {
             jumpToNow()
         }
     }
 
     private func jumpToNow() {
-        let here = displayed(at: Date())
-        guard abs(here.timeIntervalSinceNow) > 60 else { return }
-        returnTo = here
-        followsNow = true
-        animate(to: Date())
-    }
-
-    /// Glides to `target` with a quick ease-out, using the same frame-driven glide as a flick.
-    private func animate(to target: Date) {
-        let from = displayed(at: Date())
-        let k = 6.0
-        // A decaying glide covers velocity / k in total.
-        let new = Glide(start: Date(), from: from, velocity: target.timeIntervalSince(from) * k, decay: k)
-        glide = new
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(min(new.duration, 1.2)))
-            if glide == new { selected = clamp(target); glide = nil }
-        }
-    }
-
-    private func clamp(_ t: Date) -> Date { min(max(t, bounds.lowerBound), bounds.upperBound) }
-
-    private func content(time: Date) -> some View {
-        let half = Self.spanHours / 2 * 3600
-        let window = time.addingTimeInterval(-half)...time.addingTimeInterval(half)
-        return VStack(alignment: .leading, spacing: 12) {
-            header(time)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { toggleNow() }
-            GeometryReader { geo in
-                CurrentChart(curve: store.current, events: store.currentEvents, marker: time,
-                             range: window, maxKt: maxKt)
-                    .contentShape(Rectangle())
-                    // Dragging up moves forward in time, like scrolling a list.
-                    .gesture(scrub(points: geo.size.height, axis: \.height))
-                    .onTapGesture(count: 2) { toggleNow() }
-            }
-            .accessibilityLabel("Current chart. Drag up or down to change the time.")
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    SectionLabel("Tide · Pier 41")
-                    Spacer()
-                    if let ft = tideFeet(time) { Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel) }
-                }
-                GeometryReader { geo in
-                    TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window)
-                        .contentShape(Rectangle())
-                        .gesture(scrub(points: geo.size.width, axis: \.width))
-                        .onTapGesture(count: 2) { toggleNow() }
-                }
-                .frame(height: 160)
-                .accessibilityLabel("Tide chart. Drag left or right to change the time.")
-            }
-        }
+        guard traveling else { return }
+        returnTo = time
+        scroll(to: Date(), animated: true)
     }
 
     private func header(_ selected: Date) -> some View {
@@ -171,43 +227,6 @@ struct CurrentDetailView: View {
     private func tideFeet(_ selected: Date) -> Double? {
         guard let first = store.tide.first, let last = store.tide.last, selected >= first.t, selected <= last.t else { return nil }
         return Parsers.interp(store.tide, at: selected)
-    }
-
-    /// Where scrubbing may go: the loaded current data.
-    private var bounds: ClosedRange<Date> {
-        guard let a = store.current.first?.t, let b = store.current.last?.t, a < b else { return Date()...Date() }
-        return a...b
-    }
-
-    private func scrub(points: CGFloat, axis: KeyPath<CGSize, CGFloat>) -> some Gesture {
-        let secondsPerPoint = Self.spanHours * 3600 / Double(max(points, 1))
-        // A small minimum distance so taps (double tap to now) aren't swallowed as drags,
-        // which also cleared the "go back" spot on the first tap.
-        return DragGesture(minimumDistance: 4)
-            .onChanged { g in
-                if dragStart == nil {
-                    // Catch a gliding chart where it is, like touching a scrolling list.
-                    let now = displayed(at: Date())
-                    glide = nil
-                    returnTo = nil
-                    dragStart = now
-                    selected = now
-                    followsNow = false
-                }
-                let seconds = -Double(g.translation[keyPath: axis]) * secondsPerPoint
-                selected = clamp(dragStart!.addingTimeInterval(seconds))
-            }
-            .onEnded { g in
-                dragStart = nil
-                let velocity = -Double(g.velocity[keyPath: axis]) * secondsPerPoint
-                guard abs(velocity) > 600 else { return } // a slow release just stops
-                let new = Glide(start: Date(), from: selected, velocity: velocity)
-                glide = new
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(new.duration))
-                    if glide == new { selected = clamp(new.time(at: Date())); glide = nil }
-                }
-            }
     }
 
     private static let dayFormatter: DateFormatter = {
