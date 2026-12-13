@@ -73,4 +73,11 @@ final class ChartLogicTests: XCTestCase {
         let json = #"{"data":[{"t":"2026-12-12 09:00","v":"54.3"},{"t":"2026-12-12 09:06","v":""},{"t":"2026-12-12 09:12","v":"54.4"}]}"#
         XCTAssertEqual(try Parsers.waterTempSeries(Data(json.utf8)).map(\.v), [54.3, 54.4])
     }
+
+    func testCompassDegrees() {
+        XCTAssertEqual(Parsers.compassDegrees("N"), 0)
+        XCTAssertEqual(Parsers.compassDegrees("E"), 90)
+        XCTAssertEqual(Parsers.compassDegrees("WNW"), 292.5)
+        XCTAssertNil(Parsers.compassDegrees(""))
+    }
 }

@@ -271,6 +271,13 @@ enum Parsers {
         return String(html[r])
     }
 
+    /// Degrees clockwise from north for a 16-point compass name ("NNE" -> 22.5).
+    static func compassDegrees(_ name: String) -> Double? {
+        let points = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+        guard let i = points.firstIndex(of: name.uppercased()) else { return nil }
+        return Double(i) * 22.5
+    }
+
     // MARK: - Formatting
 
     /// "4:31a"

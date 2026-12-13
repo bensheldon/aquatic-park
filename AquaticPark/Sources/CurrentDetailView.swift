@@ -172,8 +172,18 @@ struct CurrentDetailView: View {
                 let dir = store.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init) ?? ""
                 Text("\(temp)°").font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
                 if let wind {
-                    Text("\(dir) \(wind) mph".trimmingCharacters(in: .whitespaces))
-                        .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.wind)
+                    HStack(spacing: 4) {
+                        // Arrow points where the wind is going (north is up), the opposite of
+                        // the "from" direction in the label.
+                        if let from = Parsers.compassDegrees(dir) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 13, weight: .bold))
+                                .rotationEffect(.degrees(from + 180))
+                        }
+                        Text("\(dir) \(wind) mph".trimmingCharacters(in: .whitespaces))
+                    }
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.wind)
+                    .accessibilityLabel("Wind from \(dir) at \(wind) miles per hour")
                 }
             }
         case .water:
