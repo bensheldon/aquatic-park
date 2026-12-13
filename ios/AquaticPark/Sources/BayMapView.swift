@@ -12,6 +12,8 @@ struct BayMapView: View {
     @State private var stripScroll = ScrollPosition()
     @State private var stripPPH: CGFloat = 0
     @State private var scrolling = false
+    /// The station whose details show above the dial (`-baySelect <id>` on launch, for screenshots).
+    @State private var selectedID: String? = UserDefaults.standard.string(forKey: "baySelect")
 
     private var now: Date { scrub.time }
     private var traveling: Bool { abs(scrub.time.timeIntervalSinceNow) > 120 }
@@ -34,7 +36,9 @@ struct BayMapView: View {
             Map(position: $camera) {
                 ForEach(readings, id: \.0.id) { s, c in
                     Annotation(s.name, coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon), anchor: .center) {
-                        CurrentArrow(current: c, live: s.live)
+                        CurrentArrow(current: c, live: s.live, selected: s.id == selectedID)
+                            .contentShape(Rectangle().inset(by: -8))
+                            .onTapGesture { selectedID = s.id == selectedID ? nil : s.id }
                     }
                     .annotationTitles(.hidden)
                 }
@@ -44,7 +48,12 @@ struct BayMapView: View {
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .overlay(alignment: .top) { legend.padding(.top, 8) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { timeStrip }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
+                    timeStrip
+                }
+            }
             .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
             .navigationTitle("Bay Currents")
             .navigationBarTitleDisplayMode(.inline)
@@ -56,12 +65,60 @@ struct BayMapView: View {
         }
     }
 
+    // MARK: - Selected station: follows the dial as you scrub.
+
+    private func stationCard(_ s: BayStation) -> some View {
+        let c = store.current(for: s, at: now)
+        let p = store.predictions[s.id]
+        let color = c.map { s.live ? Color.white : ($0.flood ? Palette.flood : Palette.ebb) } ?? Palette.label
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(s.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.big).lineLimit(1)
+                Spacer()
+                Button { selectedID = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.label) }
+                    .accessibilityLabel("Close")
+            }
+            if let c {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(String(format: "%.1f kt", c.knots)).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(color)
+                    Text(c.knots < 0.15 ? "Slack" : s.live ? "Measured" : (c.flood ? "Flood" : "Ebb")).foregroundStyle(color)
+                    Image(systemName: "arrow.up").fontWeight(.bold).foregroundStyle(color).rotationEffect(.degrees(c.toward))
+                    Text("toward \(Self.compass(c.toward))").foregroundStyle(Palette.small)
+                    Spacer()
+                }
+                .font(.system(size: 15))
+            } else {
+                Text(s.live ? "Live readings only show at now" : "No prediction at this time").font(.system(size: 14)).foregroundStyle(Palette.label)
+            }
+            if let p {
+                // The next two turns after the scrubbed time.
+                HStack(spacing: 14) {
+                    ForEach(p.events.filter { $0.t > now }.prefix(2), id: \.t) { e in
+                        Text("\(e.type == "slack" ? "Slack" : "Max \(e.type) \(String(format: "%.1f", abs(e.v)))") \(Parsers.clock(e.t))")
+                    }
+                }
+                .font(.system(size: 13)).foregroundStyle(Palette.small)
+            }
+            Text(s.live ? "NOAA PORTS current meter \(s.id)" : "NOAA prediction station \(s.id)\(s.bin.map { ", bin \($0)" } ?? "")")
+                .font(.system(size: 11)).foregroundStyle(Palette.faint)
+        }
+        .padding(12)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 12).padding(.top, 8)
+        .background(Color.black)
+    }
+
+    private static func compass(_ deg: Double) -> String {
+        let pts = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+        return pts[Int((deg.truncatingRemainder(dividingBy: 360) + 360 + 11.25) / 22.5) % 16]
+    }
+
     // MARK: - Time strip: Pier 35's current over a day; slide it to move the whole map in time.
 
-    private var bounds: ClosedRange<Date> {
-        guard let a = dash.current.first?.t, let b = dash.current.last?.t, a < b else { return Date()...Date() }
-        return a...b
-    }
+    /// The dial covers 12 h back to 36 h ahead of when the map opened (the predictions' span).
+    @State private var opened = Date()
+    private var bounds: ClosedRange<Date> { opened.addingTimeInterval(-12 * 3600)...opened.addingTimeInterval(36 * 3600) }
+    private static let hoursOnScreen = 8.0
 
     private var timeStrip: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -76,16 +133,14 @@ struct BayMapView: View {
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule())
                         .foregroundStyle(.white)
-                } else {
-                    SectionLabel("Current · Pier 35")
                 }
             }
             GeometryReader { geo in
-                let pph = geo.size.width / 24
+                let pph = geo.size.width / Self.hoursOnScreen
+                let half = Self.hoursOnScreen / 2 * 3600
                 ZStack {
-                    CurrentStripChart(curve: dash.current, marker: now,
-                                      range: now.addingTimeInterval(-12 * 3600)...now.addingTimeInterval(12 * 3600),
-                                      markerColor: traveling ? Palette.travel : .white)
+                    TimeDial(marker: now, range: now.addingTimeInterval(-half)...now.addingTimeInterval(half),
+                             markerColor: traveling ? Palette.travel : .white)
                         .allowsHitTesting(false)
                     ScrollView(.horizontal) {
                         Color.clear.contentShape(Rectangle())
@@ -103,9 +158,8 @@ struct BayMapView: View {
                 }
                 .onAppear { stripPPH = pph; scrollStrip(to: now) }
                 .onChange(of: pph) { stripPPH = pph; scrollStrip(to: now) }
-                .onChange(of: dash.current.first?.t) { scrollStrip(to: now) }
             }
-            .frame(height: 64)
+            .frame(height: 52)
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
         .background(Color.black)
@@ -114,8 +168,7 @@ struct BayMapView: View {
 
     private func scrollStrip(to t: Date) {
         scrolling = false
-        // Before the current data loads there's nothing to clamp to; keep the time as is.
-        guard !dash.current.isEmpty, stripPPH > 0 else { return }
+        guard stripPPH > 0 else { return }
         let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
         scrub.time = clamped
         stripScroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * stripPPH)
@@ -143,6 +196,7 @@ struct BayMapView: View {
 struct CurrentArrow: View {
     let current: BayCurrent
     let live: Bool
+    var selected = false
 
     var body: some View {
         let color = live ? Color.white : (current.flood ? Palette.flood : Palette.ebb)
@@ -150,6 +204,7 @@ struct CurrentArrow: View {
         VStack(spacing: 1) {
             ZStack {
                 if live { Circle().stroke(Color.white, lineWidth: 2).frame(width: 34, height: 34) }
+                if selected { Circle().fill(Palette.travel.opacity(0.25)).stroke(Palette.travel, lineWidth: 2).frame(width: 44, height: 44) }
                 Image(systemName: "arrow.up")
                     .resizable().scaledToFit()
                     .frame(width: length * 0.55, height: length)
@@ -170,9 +225,9 @@ struct CurrentArrow: View {
     }
 }
 
-/// Pier 35's current as a horizontal strip: flood above the slack line (blue), ebb below (green).
-struct CurrentStripChart: View {
-    let curve: [Point]
+/// A plain time dial: tick marks every 15 minutes, taller each hour, labels every 2 hours and
+/// the day at midnight. It scrolls under a fixed marker.
+struct TimeDial: View {
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
@@ -180,29 +235,24 @@ struct CurrentStripChart: View {
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        let top: CGFloat = 2, bottom = size.height - 16, mid = (top + bottom) / 2
         let axis = TimeAxis(range: range, left: 0, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 2) { $0 % 6 == 0 }
-        let peak = max(1, curve.map { abs($0.v) }.max() ?? 1)
-        func y(_ v: Double) -> CGFloat { mid - (bottom - top) / 2 * CGFloat(v / peak) }
-        let pts = curve.filter { axis.contains($0.t) }
-        guard let first = pts.first, let last = pts.last else { return }
-        for (sign, color) in [(1.0, Palette.flood), (-1.0, Palette.ebb)] {
-            var area = Path(); area.move(to: CGPoint(x: axis.x(first.t), y: mid))
-            var line = Path(), started = false
-            for p in pts {
-                let v = sign > 0 ? max(p.v, 0) : min(p.v, 0)
-                let pt = CGPoint(x: axis.x(p.t), y: y(v))
-                area.addLine(to: pt)
-                if v != 0 { if started { line.addLine(to: pt) } else { line.move(to: pt); started = true } } else { started = false }
+        let base: CGFloat = size.height - 18
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        var t = cal.dateInterval(of: .hour, for: range.lowerBound)!.start
+        while t <= range.upperBound {
+            let x = axis.x(t)
+            let minute = cal.component(.minute, from: t), hour = cal.component(.hour, from: t)
+            let h: CGFloat = minute == 0 ? (hour % 2 == 0 ? 22 : 16) : (minute == 30 ? 10 : 6)
+            ctx.vLine(x: x, top: base - h, bottom: base, color: .white.opacity(minute == 0 ? 0.7 : 0.35), width: minute == 0 ? 1.5 : 1)
+            if minute == 0 && hour % 2 == 0 {
+                ctx.draw(Text(hourTickLabel(t, hour)).font(.system(size: 11, weight: hour == 0 ? .bold : .regular))
+                            .foregroundStyle(hour == 0 ? Palette.big : Palette.label),
+                         at: CGPoint(x: x, y: base + 3), anchor: .top)
             }
-            area.addLine(to: CGPoint(x: axis.x(last.t), y: mid)); area.closeSubpath()
-            ctx.fill(area, with: .color(color.opacity(0.25)))
-            ctx.stroke(line, with: .color(color), lineWidth: 2)
+            t += 15 * 60
         }
-        ctx.hLine(y: mid, left: 0, right: size.width, color: .white.opacity(0.35))
         let traveling = markerColor != .white
-        if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
-        ctx.marker(from: CGPoint(x: axis.x(marker), y: top), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
+        if traveling { ctx.nowLine(x: axis.x(Date()), top: 0, bottom: base) }
+        ctx.marker(from: CGPoint(x: axis.x(marker), y: 0), to: CGPoint(x: axis.x(marker), y: base + 2), traveling: traveling)
     }
 }
