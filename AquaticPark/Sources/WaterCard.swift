@@ -126,15 +126,15 @@ enum WaterQuality {
             let inset: CGFloat = 1.5
             let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
             let r = rect.width / 2, c = CGPoint(x: rect.midX, y: rect.midY)
-            // Water surface a third of the way down: 2.5 waves across the circle's chord there,
-            // crest in the middle, meeting the circle halfway between crest and trough.
-            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.045, periods: CGFloat = 2.5
+            // Water surface a third of the way down: 3.5 shallow waves across the circle's chord
+            // there, a dip in the middle, meeting the circle halfway between crest and trough.
+            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.03, periods: CGFloat = 3.5
             let half = sqrt(max(0, r * r - (base - c.y) * (base - c.y)))
             let water = UIBezierPath()
             let steps = 60
             for k in 0...steps {
                 let f = CGFloat(k) / CGFloat(steps)
-                let p = CGPoint(x: c.x - half + 2 * half * f, y: base - amp * cos((f - 0.5) * periods * 2 * .pi))
+                let p = CGPoint(x: c.x - half + 2 * half * f, y: base + amp * cos((f - 0.5) * periods * 2 * .pi))
                 if k == 0 { water.move(to: p) } else { water.addLine(to: p) }
             }
             let a0 = atan2(base - c.y, half)
