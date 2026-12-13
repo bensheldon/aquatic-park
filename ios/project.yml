@@ -20,6 +20,11 @@ targets:
         CFBundleDisplayName: Aquatic Park
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
+        # Base URL of the published API (GitHub Pages). Empty = Release builds fetch feeds directly.
+        APIBaseURL: ""
+        # Lets Debug builds read a locally served API over http://localhost.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:

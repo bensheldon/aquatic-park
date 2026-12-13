@@ -72,7 +72,41 @@ final class DashboardStore {
         if isLoading { return }
         isLoading = true
         defer { isLoading = false }
-        let now = Date()
+
+        var parsed: ParsedFeeds
+        switch DataSource.current {
+        case .direct: parsed = await fetchDirect(now: Date())
+        case .api(let url): parsed = await fetchAPI(url)
+        }
+
+        func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
+            if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
+        }
+        set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
+        set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
+        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover)
+        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.surfrider, parsed.surfrider)
+        set(\.streamID, parsed.streamID)
+        if let temp = parsed.waterTempF {
+            if waterTempF != temp { waterTempF = temp }
+            if waterTempWhere != parsed.waterTempWhere { waterTempWhere = parsed.waterTempWhere }
+            set(\.waterTempHistory, parsed.waterTempHistory)
+        }
+        if self.failed != parsed.failed { self.failed = parsed.failed }
+        fetchedAt = Date()
+    }
+
+    /// The published API: one request, already normalized.
+    private func fetchAPI(_ url: URL) async -> ParsedFeeds {
+        guard let d = try? await get(url.absoluteString) else {
+            var f = ParsedFeeds(); f.failed = ["api"]; return f
+        }
+        return await Task.detached(priority: .utility) { (try? ParsedFeeds(api: d)) ?? { var f = ParsedFeeds(); f.failed = ["api"]; return f }() }.value
+    }
+
+    /// Every third-party feed, fetched in parallel by the app itself. Handy while prototyping a
+    /// new feed before it's added to the API (api/build.rb).
+    private func fetchDirect(now: Date) async -> ParsedFeeds {
         // Highs/lows with 12h of margin each side so the cosine curve covers the whole window.
         let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 36, now: now))&range=120"
         // Currents load a wider span (24 h back, 60 h ahead) so the detail view can scrub past the chart window.
@@ -91,28 +125,13 @@ final class DashboardStore {
         async let streamD = try? get(Self.streamLookup)
         async let wt = waterTemperature(now: now)
 
-        // Wait for the downloads, then parse everything off the main thread so a refresh never
-        // stalls scrolling. Results are applied in one go, and only where they changed.
+        // Parse off the main thread so a refresh never stalls scrolling.
         let raw = RawFeeds(hilo: await hiloD, cur: await curD, ce: await ceD, hourly: await hourlyD, grid: await gridD,
                            obs: await obsD, replay: await replayD, sr: await srD, sf: await sfD, stream: await streamD)
-        let parsed = await Task.detached(priority: .utility) { ParsedFeeds(raw) }.value
-
-        func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
-            if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
-        }
-        set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
-        set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
-        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover)
-        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.surfrider, parsed.surfrider)
-        set(\.streamID, parsed.streamID)
-        let failed = parsed.failed
+        var parsed = await Task.detached(priority: .utility) { ParsedFeeds(raw) }.value
         let (temp, where_, history) = await wt
-        if waterTempF != temp { waterTempF = temp }
-        if waterTempWhere != where_ { waterTempWhere = where_ }
-        if waterTempHistory != history { waterTempHistory = history }
-
-        if self.failed != failed { self.failed = failed }
-        fetchedAt = Date()
+        parsed.waterTempF = temp; parsed.waterTempWhere = where_; parsed.waterTempHistory = history
+        return parsed
     }
 
     /// First station with a reading in the last 3 h, plus its last 48 h of readings.
@@ -139,7 +158,10 @@ struct ParsedFeeds: Sendable {
     var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
     var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?
     var cityStatus: String?, citySample: CitySample?, surfrider: SurfriderSample?, streamID: String?
+    var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
     var failed: [String] = []
+
+    init() {}
 
     init(_ r: RawFeeds) {
         func mark(_ s: String) { if !failed.contains(s) { failed.append(s) } }
@@ -162,5 +184,29 @@ struct ParsedFeeds: Sendable {
         if let d = r.sf, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }
         if let d = r.sr, let s = try? Parsers.surfrider(d) { surfrider = s } else { mark("water") }
         if let d = r.stream, let html = String(data: d, encoding: .utf8) { streamID = Parsers.streamID(fromHTML: html) }
+    }
+}
+
+/// Where the app gets its data. Debug builds hit the feeds directly (so new data can be
+/// prototyped without deploying the API); Release builds use the API once `APIBaseURL` is set
+/// in Info.plist. Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`.
+enum DataSource {
+    case direct
+    case api(URL)
+
+    static var current: DataSource {
+        let d = UserDefaults.standard
+        let base = d.string(forKey: "apiBaseURL") ?? (Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String) ?? ""
+        let api = URL(string: base).map { $0.appendingPathComponent("v1/latest.json") }
+        switch d.string(forKey: "dataSource") {
+        case "direct": return .direct
+        case "api": return api.map { .api($0) } ?? .direct
+        default:
+            #if DEBUG
+            return .direct
+            #else
+            return api.map { .api($0) } ?? .direct
+            #endif
+        }
     }
 }

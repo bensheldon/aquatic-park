@@ -97,3 +97,26 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(Parsers.sampledAgo("2026-12-07", now: now), "Sampled 5d ago")
     }
 }
+
+final class APIParserTests: XCTestCase {
+    func testParsesTheAPIFixture() throws {
+        let url = Bundle(for: Self.self).url(forResource: "latest", withExtension: "json")!
+        let f = try ParsedFeeds(api: Data(contentsOf: url))
+        XCTAssertFalse(f.current?.isEmpty ?? true)
+        XCTAssertFalse(f.currentEvents?.isEmpty ?? true)
+        XCTAssertFalse(f.tide?.isEmpty ?? true)
+        XCTAssertFalse(f.hours?.isEmpty ?? true)
+        XCTAssertFalse(f.tempF?.isEmpty ?? true)
+        XCTAssertNotNil(f.waterTempF)
+        XCTAssertNotNil(f.citySample)
+        XCTAssertNotNil(f.streamID)
+        XCTAssertEqual(f.failed, [])
+    }
+
+    func testMissingSectionsAreNil() throws {
+        let f = try ParsedFeeds(api: Data(#"{"version":1,"generatedAt":"2026-12-13T19:00:00Z","futureThing":{}}"#.utf8))
+        XCTAssertNil(f.current)
+        XCTAssertNil(f.tide)
+        XCTAssertNil(f.waterTempF)
+    }
+}

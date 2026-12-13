@@ -56,3 +56,17 @@ xcodebuild -exportArchive -archivePath build/AquaticPark.xcarchive \
 ```
 
 `ExportOptions.plist` uses `method = app-store-connect` and `destination = upload`, so the export step uploads the build. Keep `.p8` keys out of the repo (`.gitignore` blocks `*.p8` and `AuthKey_*`).
+
+## Data sources
+
+The app has two interchangeable data sources that fill the same model:
+
+- **Direct**: fetches every third-party feed itself. Debug builds use this, so a new feed can be prototyped in the app without touching the API.
+- **API**: one request to the published `v1/latest.json` (see `../api`). Release (TestFlight) builds use this once `APIBaseURL` is set in `project.yml`; while it's empty they fall back to Direct.
+
+Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`. To try API mode against a local build:
+
+```sh
+ruby api/build.rb .context/site && ruby -run -e httpd .context/site -p 8000
+# then launch with: -dataSource api -apiBaseURL http://localhost:8000
+```
