@@ -122,30 +122,30 @@ enum WaterQuality {
     static func waterIcon(color: UIColor, filled: Bool, size: CGFloat = 25) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
-        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
             let inset: CGFloat = 1.5
             let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
-            let circle = UIBezierPath(ovalIn: rect)
-            // Wavy surface ~30% down: two full waves across the circle.
-            let waveY = rect.minY + rect.height * 0.3
+            let r = rect.width / 2, c = CGPoint(x: rect.midX, y: rect.midY)
+            // Water surface a third of the way down: 2.5 waves across the circle's chord there,
+            // crest in the middle, meeting the circle halfway between crest and trough.
+            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.045, periods: CGFloat = 2.5
+            let half = sqrt(max(0, r * r - (base - c.y) * (base - c.y)))
             let water = UIBezierPath()
-            water.move(to: CGPoint(x: 0, y: size))
-            water.addLine(to: CGPoint(x: 0, y: waveY))
-            var x: CGFloat = 0
-            while x <= size {
-                water.addLine(to: CGPoint(x: x, y: waveY + IconWave.offset(x: x, size: size, symmetric: true)))
-                x += 0.5
+            let steps = 60
+            for k in 0...steps {
+                let f = CGFloat(k) / CGFloat(steps)
+                let p = CGPoint(x: c.x - half + 2 * half * f, y: base - amp * cos((f - 0.5) * periods * 2 * .pi))
+                if k == 0 { water.move(to: p) } else { water.addLine(to: p) }
             }
-            water.addLine(to: CGPoint(x: size, y: size))
+            let a0 = atan2(base - c.y, half)
+            water.addArc(withCenter: c, radius: r, startAngle: a0, endAngle: .pi - a0, clockwise: true)
             water.close()
             color.setFill(); color.setStroke()
-            ctx.cgContext.addPath(circle.cgPath)
-            ctx.cgContext.clip()
             if filled {
                 water.fill()
             } else {
-                circle.lineWidth = 3; circle.stroke()
-                let line = UIBezierPath(cgPath: water.cgPath); line.lineWidth = 1.5; line.stroke()
+                let circle = UIBezierPath(ovalIn: rect); circle.lineWidth = 1.5; circle.stroke()
+                water.lineWidth = 1.5; water.stroke()
             }
         }
         return img.withRenderingMode(.alwaysOriginal)
