@@ -69,7 +69,10 @@ struct CurrentDetailView: View {
                 .frame(height: 22)
                 Group {
                     if panel == .water {
-                        WaterPanel(store: store)
+                        VStack(spacing: 6) {
+                            timePanel.accessibilityLabel("Water temperature chart. Scroll left or right to change the time.")
+                            WaterQualityRow(store: store)
+                        }
                     } else {
                         timePanel.accessibilityLabel("\(panel == .tide ? "Tide" : "Weather") chart. Scroll left or right to change the time.")
                     }
@@ -161,14 +164,20 @@ struct CurrentDetailView: View {
             }
         case .weather:
             if !store.tempF.isEmpty {
+                let sky = store.hours.last(where: { $0.t <= time })?.sky
+                if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.small).lineLimit(1) }
                 let temp = Int(Parsers.interp(store.tempF, at: time).rounded())
                 let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
                 Text("\(temp)°" + (wind.map { " · \($0) mph" } ?? ""))
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
             }
         case .water:
-            if let t = store.waterTempF {
-                Text("\(Int(t.rounded()))° water").font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.big)
+            // The reading at the scrubbed time (history stops at now; later times show the latest).
+            let h = store.waterTempHistory
+            if let last = h.last {
+                let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
+                Text(String(format: "%.1f° water", v) + (store.waterTempWhere.map { " · \($0)" } ?? ""))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.waterTemp)
             }
         }
     }
@@ -180,10 +189,14 @@ struct CurrentDetailView: View {
             let color = traveling ? Palette.travel : Color.white
             ZStack {
                 Group {
-                    if panel == .tide {
+                    switch panel {
+                    case .tide:
                         TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time), markerColor: color)
-                    } else {
-                        WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, marker: time, range: window(time), markerColor: color)
+                    case .weather:
+                        WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
+                                     hours: store.hours, marker: time, range: window(time), markerColor: color)
+                    case .water:
+                        WaterTempChart(history: store.waterTempHistory, marker: time, range: window(time), markerColor: color)
                     }
                 }
                 .allowsHitTesting(false)
@@ -316,12 +329,36 @@ struct CurrentDetailView: View {
     }()
 }
 
-/// Water temperature and quality, compact, for the panel under the current.
-struct WaterPanel: View {
+/// One line of water quality under the water temperature chart: a colored dot per source.
+struct WaterQualityRow: View {
     let store: DashboardStore
     var body: some View {
-        WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
-                  city: store.citySample, surfrider: store.surfrider, compact: true)
-            .padding(.top, 8)
+        let q = WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
+        HStack(spacing: 14) {
+            item(color: Color(q == .unknown ? .systemGray : cityColor), text: "SFPUC " + (store.citySample?.value ?? "—"),
+                 ago: store.citySample?.date)
+            item(color: surfriderColor, text: "Surfrider " + (store.surfrider?.value.map { "\(Int($0.rounded()))" } ?? "—"),
+                 ago: store.surfrider?.date)
+            Spacer()
+        }
+        .font(.system(size: 13))
+    }
+
+    private var cityColor: UIColor {
+        WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: nil).uiColor
+    }
+    private var surfriderColor: Color {
+        guard let s = store.surfrider, s.value != nil, !s.stale else { return .gray }
+        return s.over ? Palette.red : s.caution ? Palette.amber : Palette.green
+    }
+
+    private func item(color: Color, text: String, ago: String?) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(text).foregroundStyle(Palette.small)
+            if let ago = Parsers.sampledAgo(ago)?.replacingOccurrences(of: "Sampled ", with: "") {
+                Text(ago).foregroundStyle(Palette.faint)
+            }
+        }
     }
 }

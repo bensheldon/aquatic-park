@@ -79,11 +79,15 @@ struct TideChart: View {
 
 // MARK: - Weather over a window (for the panel under the current)
 
-/// Temperature line, dashed wind and rain bars over `range`, with the scrub marker.
+/// Weather over `range`: daylight shading (day, civil and nautical twilight, night) with
+/// sunrise/sunset and nautical dawn/dusk times, cloud cover hanging from the top, fog haze,
+/// sky icons every 3 hours, rain bars, temperature and dashed wind, plus the scrub marker.
 struct WeatherChart: View {
     let tempF: [Point]
     let rainPct: [Point]
     let windMph: [Point]
+    var skyCover: [Point] = []
+    var hours: [HourForecast] = []
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
@@ -91,10 +95,42 @@ struct WeatherChart: View {
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        let top: CGFloat = 18, bottom = size.height - 20
+        let iconY: CGFloat = 9, sunY: CGFloat = 26
+        let top: CGFloat = 36, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
+        let span = range.upperBound.timeIntervalSince(range.lowerBound)
+        let pph = size.width / CGFloat(span / 3600)
+
+        // Daylight: one horizontal gradient, brighter the higher the sun, from night (clear)
+        // through nautical and civil twilight to day.
+        var stops: [Gradient.Stop] = []
+        let step: TimeInterval = 600
+        var t = range.lowerBound
+        while t <= range.upperBound {
+            stops.append(.init(color: Self.daylight(Sun.altitude(at: t)), location: t.timeIntervalSince(range.lowerBound) / span))
+            t += step
+        }
+        ctx.fill(Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)),
+                 with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: 0)))
+
+        // Cloud cover hangs down from the top of the chart (100% = 40% of its height).
+        let clouds = skyCover.filter { $0.t >= range.lowerBound.addingTimeInterval(-3600) && $0.t <= range.upperBound }
+        if clouds.count >= 2 {
+            var path = Path()
+            path.move(to: CGPoint(x: axis.x(clouds[0].t), y: top))
+            for p in clouds { path.addLine(to: CGPoint(x: axis.x(p.t), y: top + (bottom - top) * 0.4 * CGFloat(p.v / 100))) }
+            path.addLine(to: CGPoint(x: axis.x(clouds.last!.t), y: top))
+            path.closeSubpath()
+            ctx.fill(path, with: .linearGradient(Gradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.08)]),
+                                                 startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: top + (bottom - top) * 0.4)))
+        }
+        // Fog: a haze over the lower chart for foggy hours.
+        for h in hours where axis.contains(h.t) && h.sky.lowercased().contains("fog") {
+            ctx.fill(Path(CGRect(x: axis.x(h.t), y: top + (bottom - top) * 0.45, width: pph, height: (bottom - top) * 0.55)),
+                     with: .color(Color.white.opacity(0.10)))
+        }
+
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
-        let pph = size.width / CGFloat(range.upperBound.timeIntervalSince(range.lowerBound) / 3600)
         for p in rainPct where axis.contains(p.t) && p.v > 0 {
             let h = (bottom - top) * CGFloat(p.v / 100)
             ctx.fill(Path(CGRect(x: axis.x(p.t), y: bottom - h, width: max(1, pph - 1), height: h)), with: .color(Palette.rain))
@@ -120,6 +156,77 @@ struct WeatherChart: View {
                 if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
             }
             ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
+        }
+
+        // Sky icons every 3 hours along the top.
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        for h in hours where axis.contains(h.t) && cal.component(.hour, from: h.t) % 3 == 0 {
+            let img = Image(systemName: symbol(for: h.sky, at: h.t)).renderingMode(.original)
+            var c = ctx
+            c.opacity = 0.9
+            c.draw(c.resolve(img), in: CGRect(x: axis.x(h.t) - 8, y: iconY - 8, width: 16, height: 16))
+        }
+        // Sunrise/sunset (amber) and nautical dawn/dusk (dim), with a tick down into the chart.
+        for c in Sun.crossings(from: range.lowerBound, to: range.upperBound) {
+            let x = axis.x(c.t)
+            let isSun = c.kind == .sunrise || c.kind == .sunset
+            let color = isSun ? Palette.travel : Palette.label
+            var tick = Path(); tick.move(to: CGPoint(x: x, y: top)); tick.addLine(to: CGPoint(x: x, y: bottom))
+            ctx.stroke(tick, with: .color(color.opacity(isSun ? 0.35 : 0.2)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            // Labels sit on the side away from their partner: dawn left of sunrise, dusk right of sunset.
+            let label = Text(Parsers.clock(c.t)).font(.system(size: 9, weight: isSun ? .semibold : .regular)).foregroundStyle(color)
+            let leftSide = c.kind == .nauticalDawn || c.kind == .sunset
+            ctx.draw(label, at: CGPoint(x: x + (leftSide ? -2 : 2), y: sunY), anchor: leftSide ? .trailing : .leading)
+        }
+
+        let traveling = markerColor != .white
+        if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
+    }
+
+    /// Background for a sun altitude: night is clear; nautical twilight a deep indigo; civil
+    /// twilight warmer; day a soft blue-gray.
+    static func daylight(_ alt: Double) -> Color {
+        if alt >= 0 { return Palette.rgb(0x7A, 0x9C, 0xC8, 0.22 + 0.10 * min(1, alt / 30)) }
+        if alt >= -6 { return Palette.rgb(0xB0, 0x7C, 0x9C, 0.12 + 0.08 * (alt + 6) / 6) }
+        if alt >= -12 { return Palette.rgb(0x4A, 0x55, 0xA0, 0.03 + 0.09 * (alt + 12) / 6) }
+        return Palette.rgb(0x4A, 0x55, 0xA0, 0)
+    }
+}
+
+/// Water temperature history over `range` with the scrub marker. Readings stop at now.
+struct WaterTempChart: View {
+    let history: [Point]
+    let marker: Date
+    let range: ClosedRange<Date>
+    var markerColor: Color = .white
+
+    var body: some View { Canvas { ctx, size in draw(ctx, size) } }
+
+    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        let top: CGFloat = 12, bottom = size.height - 20
+        let axis = TimeAxis(range: range, left: 0, right: size.width)
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
+        if history.count >= 2 {
+            var lo = history.map(\.v).min()!, hi = history.map(\.v).max()!
+            let pad = max(0.5, (hi - lo) * 0.2); lo -= pad; hi += pad
+            func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
+            var line = Path(), area = Path()
+            for p in history where axis.contains(p.t) {
+                let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+                if line.isEmpty { line.move(to: pt); area.move(to: CGPoint(x: pt.x, y: bottom)) } else { line.addLine(to: pt) }
+                area.addLine(to: pt)
+            }
+            if let last = history.last(where: { axis.contains($0.t) }) {
+                area.addLine(to: CGPoint(x: axis.x(last.t), y: bottom)); area.closeSubpath()
+                ctx.fill(area, with: .linearGradient(Gradient(colors: [Palette.waterTemp.opacity(0.35), Palette.waterTemp.opacity(0.03)]),
+                                                     startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
+                ctx.stroke(line, with: .color(Palette.waterTemp), lineWidth: 2)
+                ctx.fill(Path(ellipseIn: CGRect(x: axis.x(last.t) - 3, y: y(last.v) - 3, width: 6, height: 6)), with: .color(Palette.waterTemp))
+            }
+            // Scale hints at the left.
+            ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.label, size: 10)
+            ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.label, size: 10)
         }
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }

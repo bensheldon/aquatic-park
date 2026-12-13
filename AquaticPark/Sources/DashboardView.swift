@@ -16,9 +16,9 @@ enum Tab: Hashable { case current, water, weather, camera }
 struct DashboardView: View {
     let store: DashboardStore
     @Environment(\.scenePhase) private var scenePhase
-    /// `-tab water|weather|camera` on launch picks a tab (for screenshots).
+    /// `-startTab water|weather|camera` on launch picks a tab (for screenshots).
     @State private var tab: Tab = {
-        switch UserDefaults.standard.string(forKey: "tab") {
+        switch UserDefaults.standard.string(forKey: "startTab") {
         case "water": .water
         case "weather": .weather
         case "camera": .camera

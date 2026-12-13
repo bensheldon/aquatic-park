@@ -20,6 +20,9 @@ final class DashboardStore {
     var tempF: [Point] = []
     var rainPct: [Point] = []
     var windMph: [Point] = []
+    var skyCover: [Point] = []
+    /// Water temperature history (°F) at `waterTempWhere`.
+    var waterTempHistory: [Point] = []
     var cityStatus: String?
     var citySample: CitySample?
     var surfrider: SurfriderSample?
@@ -99,27 +102,30 @@ final class DashboardStore {
         }
         set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
-        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph)
+        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover)
         set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.surfrider, parsed.surfrider)
         set(\.streamID, parsed.streamID)
         let failed = parsed.failed
-        let (temp, where_) = await wt
-        waterTempF = temp
-        waterTempWhere = where_
+        let (temp, where_, history) = await wt
+        if waterTempF != temp { waterTempF = temp }
+        if waterTempWhere != where_ { waterTempWhere = where_ }
+        if waterTempHistory != history { waterTempHistory = history }
 
         if self.failed != failed { self.failed = failed }
         fetchedAt = Date()
     }
 
-    /// First station with a reading in the last 3 h.
-    private func waterTemperature(now: Date) async -> (Double?, String?) {
+    /// First station with a reading in the last 3 h, plus its last 48 h of readings.
+    private func waterTemperature(now: Date) async -> (Double?, String?, [Point]) {
         for (id, name) in Self.waterTempStations {
-            if let d = try? await noaaGet("station=\(id)&product=water_temperature&date=latest"),
-               let v = (try? Parsers.waterTemp(d, now: now)) ?? nil {
-                return (v, name)
+            let q = "station=\(id)&product=water_temperature&begin_date=\(Parsers.noaaBeginDate(hoursBack: 48, now: now))&range=50"
+            guard let d = try? await noaaGet(q) else { continue }
+            let series = await Task.detached(priority: .utility) { (try? Parsers.waterTempSeries(d)) ?? [] }.value
+            if let last = series.last, now.timeIntervalSince(last.t) < 3 * 3600 {
+                return (last.v, name, series)
             }
         }
-        return (nil, nil)
+        return (nil, nil, [])
     }
 }
 
@@ -131,7 +137,7 @@ struct RawFeeds: Sendable {
 /// Every feed parsed; nil where a feed failed (its old data is kept).
 struct ParsedFeeds: Sendable {
     var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
-    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?
+    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?
     var cityStatus: String?, citySample: CitySample?, surfrider: SurfriderSample?, streamID: String?
     var failed: [String] = []
 
@@ -150,6 +156,7 @@ struct ParsedFeeds: Sendable {
                 temps = Parsers.mergeTemps(observed: obs, forecast: temps)
             }
             tempF = temps; rainPct = g.rain; windMph = g.windMph
+            skyCover = Parsers.skyCover(d)
         } else { mark("weather") }
         if let d = r.replay, let s = try? Parsers.replayStatus(d) { cityStatus = s } else { mark("water") }
         if let d = r.sf, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }

@@ -184,6 +184,17 @@ enum Parsers {
     }
 
     /// Returns (temperature °F, chance of rain %) from the raw gridpoint response.
+    /// Cloud cover (%) from the raw gridpoint response; empty if missing.
+    static func skyCover(_ data: Data) -> [Point] {
+        guard let o = try? object(data), let v = try? array(o, path: "properties.skyCover.values") else { return [] }
+        return gridSeries(v, celsius: false)
+    }
+
+    /// Water temperature readings (°F) over a range, oldest first. Blank readings are skipped.
+    static func waterTempSeries(_ data: Data) throws -> [Point] {
+        try noaaPoints(data, path: "data", timeKey: "t", valueKey: "v")
+    }
+
     static func grid(_ data: Data) throws -> (temps: [Point], rain: [Point], windMph: [Point]) {
         let o = try object(data)
         let temps = try array(o, path: "properties.temperature.values")

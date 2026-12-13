@@ -56,4 +56,21 @@ final class ChartLogicTests: XCTestCase {
         var stale = fresh; stale.over = true; stale.stale = true
         XCTAssertEqual(WaterQuality(cityStatus: nil, city: nil, surfrider: stale), .unknown)
     }
+
+    func testSunTimesForAquaticPark() {
+        // Dec 13, 2026 in SF: sunrise ~7:17 AM, sunset ~4:52 PM, nautical dawn ~6:12 AM (PST).
+        let day = Parsers.noaaTime("2026-12-13 00:00")!
+        let c = Sun.crossings(from: day, to: day.addingTimeInterval(86400))
+        func at(_ k: Sun.Kind) -> Date? { c.first { $0.kind == k }?.t }
+        XCTAssertEqual(at(.sunrise)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 07:17")!), 0, accuracy: 300)
+        XCTAssertEqual(at(.sunset)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 16:52")!), 0, accuracy: 300)
+        XCTAssertEqual(at(.nauticalDawn)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 06:12")!), 0, accuracy: 300)
+        XCTAssertGreaterThan(Sun.altitude(at: Parsers.noaaTime("2026-12-13 12:00")!), 25)
+        XCTAssertLessThan(Sun.altitude(at: Parsers.noaaTime("2026-12-13 00:00")!), -50)
+    }
+
+    func testWaterTempSeriesSkipsBlanks() throws {
+        let json = #"{"data":[{"t":"2026-12-12 09:00","v":"54.3"},{"t":"2026-12-12 09:06","v":""},{"t":"2026-12-12 09:12","v":"54.4"}]}"#
+        XCTAssertEqual(try Parsers.waterTempSeries(Data(json.utf8)).map(\.v), [54.3, 54.4])
+    }
 }
