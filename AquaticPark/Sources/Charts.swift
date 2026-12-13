@@ -310,6 +310,10 @@ struct WeatherCard: View {
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 16, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
+        // Faint line every hour; stronger lines and labels every 6 hours.
+        for (t, hr) in axis.hours(where: { $0 % 6 != 0 }) where hr >= 0 {
+            ctx.vLine(x: axis.x(t), top: top, bottom: bottom, color: Color.white.opacity(0.07))
+        }
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
 
         // Rain bars, 0..100% of chart height, one per hour column.
