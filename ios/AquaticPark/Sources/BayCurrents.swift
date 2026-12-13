@@ -144,7 +144,9 @@ final class BayCurrentsStore {
         let pred = await fetch(Self.meta + "currentpredictions")
         stations = (try? BayParsers.stations(pred ?? Data(), live: false)) ?? []
 
-        let begin = Parsers.noaaBeginDate(hoursBack: 12, now: Date()).replacingOccurrences(of: " ", with: "%20")
+        // Start of the SF day, minus 12 h: the URL (and so the cache key) only changes daily.
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        let begin = Parsers.noaaBeginDate(hoursBack: 12, now: cal.startOfDay(for: Date())).replacingOccurrences(of: " ", with: "%20")
         await withTaskGroup(of: (String, BayPrediction?, (Date, BayCurrent)?).self) { group in
             var queue = stations[...]
             func enqueue() {
@@ -156,14 +158,14 @@ final class BayCurrentsStore {
                         return (s.id, nil, d.flatMap { try? BayParsers.observed($0) })
                     }
                     let bin = s.bin.map { "&bin=\($0)" } ?? ""
-                    let url = "\(Self.data)?station=\(s.id)\(bin)&product=currents_predictions&interval=max_slack&begin_date=\(begin)&range=48&units=english&time_zone=gmt&format=json&application=aquatic_park"
+                    let url = "\(Self.data)?station=\(s.id)\(bin)&product=currents_predictions&interval=max_slack&begin_date=\(begin)&range=72&units=english&time_zone=gmt&format=json&application=aquatic_park"
                     // One retry: NOAA sometimes drops a few of these parallel requests.
                     var p = await self.fetch(url).flatMap { try? BayParsers.prediction($0) }
                     if p == nil { p = await self.fetch(url).flatMap { try? BayParsers.prediction($0) } }
                     return (s.id, p, nil)
                 }
             }
-            for _ in 0..<12 { enqueue() }
+            for _ in 0..<4 { enqueue() }
             for await (id, p, o) in group {
                 if let p { predictions[id] = p }
                 if let o { observed[id] = o }
@@ -172,10 +174,17 @@ final class BayCurrentsStore {
         }
     }
 
+    /// The API copy is cached 15 minutes; direct NOAA responses 12 hours (predictions don't
+    /// change, and ~130 requests at a time gets a client blocked). Only 200s are cached.
     private nonisolated func fetch(_ url: String) async -> Data? {
-        guard let u = URL(string: url) else { return nil }
-        var r = URLRequest(url: u)
-        r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
-        return try? await URLSession.shared.data(for: r).0
+        let maxAge: TimeInterval = url.contains("tidesandcurrents.noaa.gov") ? 12 * 3600 : 15 * 60
+        return try? await ResponseCache.data(url, maxAge: maxAge) {
+            guard let u = URL(string: url) else { throw URLError(.badURL) }
+            var r = URLRequest(url: u)
+            r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
+            let (d, resp) = try await URLSession.shared.data(for: r)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            return d
+        }
     }
 }

@@ -52,7 +52,13 @@ final class DashboardStore {
         return URLSession(configuration: c)
     }()
 
+    /// Every request goes through a 15-minute on-disk cache: the app fetches hourly anyway, and
+    /// this keeps relaunches (and prototyping) from hammering the sources.
     private func get(_ url: String) async throws -> Data {
+        try await ResponseCache.data(url, maxAge: 15 * 60) { try await self.load(url) }
+    }
+
+    private func load(_ url: String) async throws -> Data {
         guard let u = URL(string: url) else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
         r.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
