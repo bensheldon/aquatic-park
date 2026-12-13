@@ -46,7 +46,7 @@ struct TideChart: View {
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 18, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 3 == 0 }
         guard curve.count >= 2 else { return }
         let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
         let span = max(hi - lo, 0.5)
@@ -245,18 +245,52 @@ struct WeatherCard: View {
                 }
             }
         } content: {
-            Canvas { ctx, size in draw(ctx, size) }
-                .frame(height: 150)
-                .accessibilityLabel("Temperature and chance of rain chart")
             HStack(spacing: 14) {
                 legend("Temp", Palette.temp)
                 legend("Wind mph", Palette.wind, dashed: true)
                 legend("Rain chance", Palette.rainLabel)
             }
             .font(.system(size: 11)).foregroundStyle(Palette.label)
-            HourlyStrip(hours: hours.filter { $0.t >= now.addingTimeInterval(-3600) }.prefix(24).map { $0 })
+            // The chart and the hourly forecast share one horizontal scroll view, one hour per
+            // column, so they always line up.
+            ScrollView(.horizontal) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Canvas { ctx, size in draw(ctx, size) }
+                        .frame(width: chartWidth, height: 150)
+                        .accessibilityLabel("Temperature, wind and chance of rain chart")
+                    HStack(spacing: 0) {
+                        ForEach(stripHours, id: \.t) { h in
+                            HourCell(hour: h).frame(width: Self.hourWidth)
+                        }
+                    }
+                    .padding(.leading, x(stripHours.first?.t ?? range.lowerBound))
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollPosition($scroll)
+            .onAppear { scrollToNow() }
+            .onChange(of: hours.first?.t) { scrollToNow() }
         }
     }
+
+    /// Points per hour; also the width of each hourly forecast column.
+    static let hourWidth: CGFloat = 48
+    @State private var scroll = ScrollPosition()
+
+    /// 12 h of history, then the forecast (at least 36 h ahead).
+    private var range: ClosedRange<Date> {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = sfTimeZone
+        let start = cal.dateInterval(of: .hour, for: now.addingTimeInterval(-Double(Window.pastHours) * 3600))!.start
+        let end = max(now.addingTimeInterval(Double(Window.futureHours) * 3600), (hours.last?.t ?? now).addingTimeInterval(3600))
+        return start...end
+    }
+    private var chartWidth: CGFloat { CGFloat(range.upperBound.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
+    private func x(_ t: Date) -> CGFloat { CGFloat(t.timeIntervalSince(range.lowerBound) / 3600) * Self.hourWidth }
+    private var stripHours: [HourForecast] { hours.filter { $0.t >= range.lowerBound && $0.t < range.upperBound } }
+
+    /// Start with now a little in from the left edge, showing an hour or so of history.
+    private func scrollToNow() { scroll.scrollTo(x: max(0, x(now) - Self.hourWidth * 1.5)) }
 
     private func legend(_ name: String, _ color: Color, dashed: Bool = false) -> some View {
         HStack(spacing: 4) {
@@ -268,14 +302,14 @@ struct WeatherCard: View {
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 16, bottom = size.height - 20
-        let axis = TimeAxis(now: now, left: 0, right: size.width)
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 == 0 || $0 == 12 }
+        let axis = TimeAxis(range: range, left: 0, right: size.width)
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 3 == 0 }
 
-        // Rain bars, 0..100% of chart height.
-        let barW = max(1, size.width / CGFloat(Window.pastHours + Window.futureHours) - 1)
+        // Rain bars, 0..100% of chart height, one per hour column.
+        let barW = Self.hourWidth - 2
         for p in rainPct where p.t >= axis.t0 && p.t < axis.t1 && p.v > 0 {
             let h = (bottom - top) * CGFloat(p.v / 100)
-            ctx.fill(Path(CGRect(x: axis.x(p.t), y: bottom - h, width: barW, height: h)), with: .color(Palette.rain))
+            ctx.fill(Path(CGRect(x: axis.x(p.t) + 1, y: bottom - h, width: barW, height: h)), with: .color(Palette.rain))
         }
 
         // Temperature line scaled to the window's range.
@@ -327,34 +361,31 @@ struct WeatherCard: View {
     }
 }
 
-struct HourlyStrip: View {
-    let hours: [HourForecast]
+/// One hour of the forecast strip under the weather chart.
+struct HourCell: View {
+    let hour: HourForecast
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(hours, id: \.t) { h in
-                    VStack(spacing: 4) {
-                        Text(hourLabel(h.t)).font(.system(size: 12)).foregroundStyle(Palette.label)
-                        Image(systemName: symbol(for: h.sky, at: h.t)).symbolRenderingMode(.multicolor).font(.system(size: 18)).frame(height: 22)
-                        Text("\(h.temp)°").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.big)
-                        Text(h.wind).font(.system(size: 11)).foregroundStyle(Palette.small).lineLimit(1)
-                    }
-                    .frame(minWidth: 44)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(hourLabel(h.t)), \(h.temp) degrees, \(h.sky), wind \(h.wind) mph")
-                }
-            }
+        VStack(spacing: 4) {
+            Text(Self.label(hour.t)).font(.system(size: 12)).foregroundStyle(Palette.label)
+            Image(systemName: symbol(for: hour.sky, at: hour.t)).symbolRenderingMode(.multicolor).font(.system(size: 18)).frame(height: 22)
+            Text("\(hour.temp)°").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.big)
+            Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.small).lineLimit(1).minimumScaleFactor(0.8)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(Self.label(hour.t)), \(hour.temp) degrees, \(hour.sky), wind \(hour.wind) mph")
     }
 
-    private func hourLabel(_ t: Date) -> String {
+    static func label(_ t: Date) -> String {
+        formatter.string(from: t).lowercased().replacingOccurrences(of: "m", with: "")
+    }
+    private static let formatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = sfTimeZone
         f.dateFormat = "ha"
-        return f.string(from: t).lowercased().replacingOccurrences(of: "m", with: "")
-    }
+        return f
+    }()
 }
 
 /// Rough SF Symbol for an NWS shortForecast.
