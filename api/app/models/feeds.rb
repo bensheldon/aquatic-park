@@ -88,6 +88,53 @@ module Feeds
     JSON.generate({ "features" => features })
   end
 
+  # --- SF Bay current stations (for the app's Bay map) ---
+
+  BAY_LAT = 37.45..38.15
+  BAY_LON = -122.65..-122.1
+  BAY_META = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=currentpredictions"
+
+  # Every current prediction station in the bay and its max/slack events for 3 days, as one JSON
+  # document: { "stations": [metadata...], "predictions": { "<id>" => <raw NOAA response> } }.
+  # About 130 requests, so it runs a few at a time and only when the stored copy is old
+  # (predictions don't change).
+  def fetch_bay(now)
+    stations = JSON.parse(get(BAY_META)).fetch("stations")
+                   .select { |s| BAY_LAT.cover?(s["lat"]) && BAY_LON.cover?(s["lng"]) }
+                   .uniq { |s| s["id"] }
+                   .map { |s| s.slice("id", "name", "lat", "lng", "currbin") }
+    queue = Queue.new
+    stations.each { |s| queue << s }
+    predictions = {}
+    mutex = Mutex.new
+    Array.new(6) do
+      Thread.new do
+        while (s = (queue.pop(true) rescue nil))
+          bin = s["currbin"] ? "&bin=#{s["currbin"]}" : ""
+          url = noaa_url("station=#{s["id"]}#{bin}&product=currents_predictions&interval=max_slack&begin_date=#{begin_date(now, 12)}&range=84")
+          body = (get(url) rescue nil) || (sleep(1) && get(url) rescue nil)
+          mutex.synchronize { predictions[s["id"]] = body } if body
+        end
+      end
+    end.each(&:join)
+    raise "no bay predictions" if predictions.empty?
+    JSON.generate({ "fetchedAt" => iso(now), "stations" => stations, "predictions" => predictions })
+  end
+
+  # v1/bay.json: per station, its location, mean flood/ebb directions and max/slack events.
+  def bay(raw)
+    d = JSON.parse(raw)
+    stations = d.fetch("stations").filter_map do |s|
+      body = d.dig("predictions", s["id"]) or next
+      cp = (JSON.parse(body).dig("current_predictions", "cp") rescue nil)
+      next if cp.blank?
+      { "id" => s["id"], "name" => s["name"], "lat" => s["lat"], "lon" => s["lng"], "bin" => s["currbin"],
+        "floodDir" => cp.first["meanFloodDir"], "ebbDir" => cp.first["meanEbbDir"],
+        "events" => cp.map { |p| { "t" => noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } } }
+    end
+    { "version" => 1, "fetchedAt" => d["fetchedAt"], "stations" => stations }
+  end
+
   # --- Normalize raw -> API sections ---
 
   def normalize(raw, now)

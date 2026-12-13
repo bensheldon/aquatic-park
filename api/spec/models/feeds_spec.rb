@@ -68,3 +68,13 @@ RSpec.describe Feeds do
     end
   end
 end
+
+RSpec.describe "Feeds.bay" do
+  it "turns the stored bay responses into stations with events, skipping stations without data" do
+    out = Feeds.bay(FIXTURES.join("noaa-bay-currents.json").read)
+    expect(out["stations"].size).to eq 1
+    s = out["stations"].first
+    expect(s).to include("id" => "PCT0291", "lat" => 37.82783, "lon" => -122.43033, "floodDir" => 70, "ebbDir" => 266)
+    expect(s["events"].first).to eq("t" => "2026-12-13T05:49:00Z", "type" => "slack", "v" => 0.0)
+  end
+end

@@ -37,5 +37,13 @@ class DataStore
     [raw, manifest]
   end
 
+  # How old a source's latest copy is, from the "fetchedAt" inside it (file times aren't kept
+  # by git checkouts), or nil.
+  def self.age(name)
+    file = path.join("latest", "#{name}.#{extension(name)}")
+    at = file.exist? && (JSON.parse(file.read)["fetchedAt"] rescue nil)
+    at ? Time.current - Time.zone.parse(at) : nil
+  end
+
   def self.extension(name) = name == "serc-embed" ? "html" : "json"
 end

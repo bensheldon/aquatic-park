@@ -69,6 +69,27 @@ enum BayParsers {
                              ebbDir: Parsers.double(first["meanEbbDir"]) ?? 180)
     }
 
+    /// The API's v1/bay.json.
+    static func api(_ data: Data) throws -> (stations: [BayStation], predictions: [String: BayPrediction]) {
+        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = o["stations"] as? [[String: Any]] else { throw ParseError.shape("no stations") }
+        var stations: [BayStation] = [], predictions: [String: BayPrediction] = [:]
+        for s in list {
+            guard let id = s["id"] as? String, let lat = Parsers.double(s["lat"]), let lon = Parsers.double(s["lon"]) else { continue }
+            let events: [Event] = (s["events"] as? [[String: Any]] ?? []).compactMap { e in
+                guard let ts = e["t"] as? String, let t = Parsers.isoTime(ts), let type = e["type"] as? String,
+                      let v = Parsers.double(e["v"]) else { return nil }
+                return Event(t: t, type: type, v: v)
+            }
+            guard !events.isEmpty else { continue }
+            stations.append(BayStation(id: id, name: s["name"] as? String ?? id, lat: lat, lon: lon,
+                                       bin: (s["bin"] as? Int).map(String.init), live: false))
+            predictions[id] = BayPrediction(events: events, floodDir: Parsers.double(s["floodDir"]) ?? 0,
+                                            ebbDir: Parsers.double(s["ebbDir"]) ?? 180)
+        }
+        return (stations, predictions)
+    }
+
     /// PORTS real-time reading: speed (knots) and direction (degrees true, toward).
     static func observed(_ data: Data) throws -> (Date, BayCurrent) {
         guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -98,6 +119,27 @@ final class BayCurrentsStore {
         if isLoading || !predictions.isEmpty { return }
         isLoading = true
         defer { isLoading = false }
+        // The API's v1/bay.json: one request instead of ~130 (NOAA rate-limits the direct way).
+        if let base = BayCurrentsStore.apiBase, await loadFromAPI(base) { return }
+        await loadDirect()
+    }
+
+    /// The published API's base URL (Info.plist APIBaseURL, or `-apiBaseURL`), used for the map in
+    /// every build: fetching ~130 NOAA stations from each phone gets it blocked.
+    nonisolated static var apiBase: URL? {
+        let s = UserDefaults.standard.string(forKey: "apiBaseURL") ?? (Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String) ?? ""
+        return URL(string: s).flatMap { $0.scheme == nil ? nil : $0 }
+    }
+
+    private func loadFromAPI(_ base: URL) async -> Bool {
+        guard let d = await fetch(base.appendingPathComponent("v1/bay.json").absoluteString),
+              let parsed = try? BayParsers.api(d), !parsed.stations.isEmpty else { return false }
+        stations = parsed.stations
+        predictions = parsed.predictions
+        return true
+    }
+
+    private func loadDirect() async {
         // Predictions only: live meters wouldn't stay live once this data comes from the hourly API.
         let pred = await fetch(Self.meta + "currentpredictions")
         stations = (try? BayParsers.stations(pred ?? Data(), live: false)) ?? []

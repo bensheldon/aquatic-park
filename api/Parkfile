@@ -12,6 +12,7 @@ Parklife.application.config.base = ENV.fetch("PARKLIFE_BASE", "https://bensheldo
 Parklife.application.routes do
   root
   get "/v1/latest.json"
+  get "/v1/bay.json"
 end
 
 require "parklife/application"
