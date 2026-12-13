@@ -31,6 +31,11 @@ struct CurrentDetailView: View {
         var duration: Double { max(0, log(abs(velocity) / 60) / decay) }
     }
     @State private var glide: Glide?
+
+    @State private var lockedHeight: CGFloat?
+
+    /// Showing a time other than now (the user has dragged, flicked or double-tapped away).
+    private var traveling: Bool { !followsNow }
     /// Where a double tap jumped from, so the next double tap can go back. Cleared by dragging.
     @State private var returnTo: Date?
 
@@ -47,9 +52,29 @@ struct CurrentDetailView: View {
         .background(Color.black.ignoresSafeArea())
         .navigationTitle("Current & Tide")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if abs(selected.timeIntervalSinceNow) > 300 || glide != nil {
-                Button("Now") { jumpToNow() }
+        // Keep the charts' size fixed while the tab bar slides away, so nothing jumps under the finger.
+        .frame(height: traveling ? lockedHeight : nil, alignment: .top)
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { lockedHeight = g.size.height }
+                .onChange(of: g.size.height) { _, h in if !traveling { lockedHeight = h } }
+        })
+        .frame(maxHeight: .infinity, alignment: .top)
+        // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
+        // until we're back at now.
+        .toolbar(traveling ? .hidden : .visible, for: .tabBar)
+        .animation(.easeInOut(duration: 0.25), value: traveling)
+        .overlay(alignment: .bottom) {
+            if traveling {
+                Button { jumpToNow() } label: {
+                    Label("Back to now", systemImage: "arrow.uturn.backward")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .foregroundStyle(.white)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in if followsNow && glide == nil { selected = t } }
