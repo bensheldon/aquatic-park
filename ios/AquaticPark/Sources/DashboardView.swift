@@ -11,7 +11,7 @@ struct AquaticParkApp: App {
 }
 
 /// The tabs at the bottom of the screen.
-enum Tab: Hashable { case current, water, weather, camera }
+enum Tab: Hashable { case current, water, weather, camera, bay }
 
 struct DashboardView: View {
     let store: DashboardStore
@@ -22,6 +22,7 @@ struct DashboardView: View {
         case "water": .water
         case "weather": .weather
         case "camera": .camera
+        case "bay": .bay
         default: .current
         }
     }()
@@ -77,6 +78,10 @@ struct DashboardView: View {
                         .withRenderingMode(.alwaysTemplate))
                 }
             }
+            // Prototype: currents at every NOAA station in the bay.
+            BayMapView()
+                .tabItem { Label("Bay", systemImage: "map") }
+                .tag(Tab.bay)
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         .tint(preview.currentColor)

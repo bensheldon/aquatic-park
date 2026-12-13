@@ -58,6 +58,17 @@ enum Parsers {
 
     static func noaaTime(_ s: String) -> Date? { noaaFormatter.date(from: s) }
 
+    /// NOAA times requested with time_zone=gmt.
+    static func gmtTime(_ s: String) -> Date? { gmtFormatter.date(from: s) }
+
+    private static let gmtFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }()
+
     static func isoTime(_ s: String) -> Date? {
         let f = ISO8601DateFormatter()
         if let d = f.date(from: s) { return d }
