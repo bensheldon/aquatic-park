@@ -32,6 +32,9 @@ struct TimeAxis {
         let r = Window.range(now: now)
         t0 = r.lowerBound; t1 = r.upperBound; self.left = left; self.right = right
     }
+    init(range r: ClosedRange<Date>, left: CGFloat, right: CGFloat) {
+        t0 = r.lowerBound; t1 = r.upperBound; self.left = left; self.right = right
+    }
     func x(_ t: Date) -> CGFloat {
         left + (right - left) * CGFloat(t.timeIntervalSince(t0) / t1.timeIntervalSince(t0))
     }

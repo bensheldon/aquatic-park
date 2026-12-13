@@ -52,7 +52,8 @@ struct DashboardView: View {
         VStack(spacing: 14) {
             WebcamView(streamID: store.streamID)
             water
-            current
+            NavigationLink { CurrentDetailView(store: store) } label: { current }
+                .buttonStyle(.plain)
             tide
             weather
             footer(now: now)

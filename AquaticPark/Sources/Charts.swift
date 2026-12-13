@@ -7,6 +7,8 @@ struct TideCard: View {
     let hilo: [Event]
     let curve: [Point]
     let now: Date
+    /// Chart window; defaults to 12 h back to 36 h ahead. `now` is drawn as the white marker line.
+    var range: ClosedRange<Date>?
 
     var body: some View {
         Card {
@@ -17,26 +19,38 @@ struct TideCard: View {
                 SectionLabel("Pier 41")
             }
         } content: {
-            Canvas { ctx, size in draw(ctx, size) }
+            TideChart(hilo: hilo, curve: curve, marker: now, range: range ?? Window.range(now: now))
                 .frame(height: 170)
                 .accessibilityLabel("Tide chart. \(nextTurns)")
         }
     }
 
-    private var nextTurns: String {
+    var nextTurns: String {
         hilo.filter { $0.t > now }.prefix(2)
             .map { ($0.type == "H" ? "High " : "Low ") + Parsers.clock($0.t) }
             .joined(separator: " · ")
     }
+}
+
+/// The tide curve alone, so the detail view can reuse it.
+struct TideChart: View {
+    let hilo: [Event]
+    let curve: [Point]
+    let marker: Date
+    let range: ClosedRange<Date>
+
+    var body: some View {
+        Canvas { ctx, size in draw(ctx, size) }
+    }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 18, bottom = size.height - 20
-        let axis = TimeAxis(now: now, left: 0, right: size.width)
+        let axis = TimeAxis(range: range, left: 0, right: size.width)
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         guard curve.count >= 2 else { return }
         let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
-        let range = max(hi - lo, 0.5)
-        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / range) }
+        let span = max(hi - lo, 0.5)
+        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
 
         var line = Path(), area = Path()
         var lastX: CGFloat = 0
@@ -50,7 +64,7 @@ struct TideCard: View {
                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
         ctx.stroke(line, with: .color(Palette.tide), lineWidth: 2.5)
 
-        let nx = axis.x(now)
+        let nx = axis.x(marker)
         ctx.vLine(x: nx, top: top - 4, bottom: bottom, color: .white, width: 1.5)
         for e in hilo where axis.contains(e.t) {
             let x = min(max(axis.x(e.t), 26), size.width - 26)
@@ -77,7 +91,11 @@ struct CurrentCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 6) {
-                SectionLabel("Current · Pier 35")
+                HStack {
+                    SectionLabel("Current · Pier 35")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.label)
+                }
                 if curve.isEmpty {
                     Text("—").foregroundStyle(.gray)
                 } else {
@@ -98,7 +116,7 @@ struct CurrentCard: View {
                 }
             }
         } content: {
-            Canvas { ctx, size in draw(ctx, size) }
+            CurrentChart(curve: curve, events: events, marker: now, range: Window.range(now: now))
                 .frame(height: chartHeight)
                 .accessibilityLabel("Current chart")
         }
@@ -107,17 +125,33 @@ struct CurrentCard: View {
     var chartHeight: CGFloat = 460
 
     func chartHeight(_ h: CGFloat) -> CurrentCard { var c = self; c.chartHeight = h; return c }
+}
+
+/// The vertical current chart alone. `marker` is the white line; `maxKt` fixes the scale
+/// (otherwise it fits the window's peak).
+struct CurrentChart: View {
+    let curve: [Point]
+    let events: [Event]
+    let marker: Date
+    let range: ClosedRange<Date>
+    var maxKt: Int?
+
+    var body: some View {
+        Canvas { ctx, size in draw(ctx, size) }
+    }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        let now = marker
+        let v = Parsers.interp(curve, at: now)
         let gutter: CGFloat = 34, room: CGFloat = 36
         let top: CGFloat = 40, bottom = size.height - 4
         let left = gutter + room, right = size.width - room
         let mid = (left + right) / 2, half = (right - left) / 2
-        let r = Window.range(now: now)
+        let r = range
         func y(_ t: Date) -> CGFloat { top + (bottom - top) * CGFloat(t.timeIntervalSince(r.lowerBound) / r.upperBound.timeIntervalSince(r.lowerBound)) }
         let pts = curve.filter { r.contains($0.t) }
         let peak = pts.map { abs($0.v) }.max() ?? 0
-        let maxKt = max(1, Int(ceil(peak)))
+        let maxKt = self.maxKt ?? max(1, Int(ceil(peak)))
         func x(_ v: Double) -> CGFloat { mid + half * CGFloat(max(-Double(maxKt), min(Double(maxKt), v)) / Double(maxKt)) }
 
         // Knot grid and direction labels.
@@ -132,7 +166,7 @@ struct CurrentCard: View {
         ctx.draw(Text("FLOOD →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: size.width, y: 0), anchor: .topTrailing)
 
         // Time labels every 6 h in the left gutter; day lines across.
-        let axis = TimeAxis(now: now, left: 0, right: 1)
+        let axis = TimeAxis(range: r, left: 0, right: 1)
         for (t, hr) in axis.hours(where: { $0 % 6 == 0 }) {
             if hr == 0 { ctx.hLine(y: y(t), left: gutter, right: size.width, color: Palette.divider) }
             ctx.draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.label), at: CGPoint(x: 0, y: y(t)), anchor: .leading)

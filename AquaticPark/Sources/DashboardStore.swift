@@ -70,11 +70,11 @@ final class DashboardStore {
         defer { isLoading = false }
         let now = Date()
         let p = Window.pastHours, f = Window.futureHours
-        // +2h so the sliding chart stays covered until the next hourly fetch.
-        let win = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: p, now: now))&range=\(p + f + 2)"
         // Highs/lows with 12h of margin each side so the cosine curve covers the whole window.
-        let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: p + 12, now: now))&range=\(p + f + 24)"
-        let cb = "station=SFB1205&bin=15&product=currents_predictions\(win)"
+        let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 36, now: now))&range=120"
+        // Currents load a wider span (24 h back, 60 h ahead) so the detail view can scrub past the chart window.
+        let curWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 24, now: now))&range=86"
+        let cb = "station=SFB1205&bin=15&product=currents_predictions\(curWin)"
 
         async let hiloD = try? noaaGet("station=9414305&product=predictions&datum=MLLW&interval=hilo\(tideWin)")
         async let curD = try? noaaGet(cb + "&interval=30")
