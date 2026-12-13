@@ -187,7 +187,7 @@ struct WeatherChart: View {
     /// Background for a sun altitude: night is clear; nautical twilight a deep indigo; civil
     /// twilight a sunset coral; day a warm sand.
     static func daylight(_ alt: Double) -> Color {
-        if alt >= 0 { return Palette.rgb(0xE8, 0xC8, 0x8E, 0.22 + 0.10 * min(1, alt / 30)) }
+        if alt >= 0 { return Palette.rgb(0xA8, 0xC4, 0xE0, 0.24 + 0.10 * min(1, alt / 30)) }
         if alt >= -6 { return Palette.rgb(0xF0, 0x8A, 0x60, 0.30 + 0.08 * (alt + 6) / 6) }
         if alt >= -12 { return Palette.rgb(0x6A, 0x6E, 0xD0, 0.12 + 0.16 * (alt + 12) / 6) }
         return Palette.rgb(0x4A, 0x55, 0xA0, 0)

@@ -229,7 +229,9 @@ struct CurrentDetailView: View {
             returnTo = nil
             jumping = false
         }
-        if d == driver { scrolling = phase != .idle }
+        // Only the user's own scrolling counts; .animating also fires for layout-time scrollTo calls,
+        // which made the app open away from now.
+        if d == driver { scrolling = phase == .interacting || phase == .decelerating }
     }
 
     // MARK: - Time <-> offset
