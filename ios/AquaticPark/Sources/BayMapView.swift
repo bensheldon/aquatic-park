@@ -178,8 +178,8 @@ struct BayMapView: View {
 
     private var legend: some View {
         HStack(spacing: 14) {
-            Label("Flood", systemImage: "arrow.up").foregroundStyle(Palette.flood)
-            Label("Ebb", systemImage: "arrow.up").foregroundStyle(Palette.ebb)
+            Label("Flood", systemImage: "arrow.right").foregroundStyle(Palette.flood)
+            Label("Ebb", systemImage: "arrow.left").foregroundStyle(Palette.ebb)
             Text("\(readings.count) stations").foregroundStyle(Palette.label)
         }
         .font(.system(size: 12, weight: .medium))
