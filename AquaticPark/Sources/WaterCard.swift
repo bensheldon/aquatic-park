@@ -106,14 +106,14 @@ enum WaterQuality {
             let inset: CGFloat = 1.5
             let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
             let circle = UIBezierPath(ovalIn: rect)
-            // Wavy surface ~30% down: one full wave across the circle.
-            let waveY = rect.minY + rect.height * 0.3, amp = rect.height * 0.07
+            // Wavy surface ~30% down: two full waves across the circle.
+            let waveY = rect.minY + rect.height * 0.3, amp = rect.height * 0.06
             let water = UIBezierPath()
             water.move(to: CGPoint(x: 0, y: size))
             water.addLine(to: CGPoint(x: 0, y: waveY))
             var x: CGFloat = 0
             while x <= size {
-                water.addLine(to: CGPoint(x: x, y: waveY + amp * sin(x / size * 2 * .pi)))
+                water.addLine(to: CGPoint(x: x, y: waveY + amp * sin(x / size * 4 * .pi)))
                 x += 0.5
             }
             water.addLine(to: CGPoint(x: size, y: size))

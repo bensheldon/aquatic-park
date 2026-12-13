@@ -131,12 +131,12 @@ struct DashboardView: View {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
-            let midY = size / 2, amp = size * 0.1, left: CGFloat = 2, right = size - 2
+            let midY = size / 2, amp = size * 0.08, left: CGFloat = 2, right = size - 2
             let shaft = UIBezierPath()
             var x = left
             shaft.move(to: CGPoint(x: x, y: midY))
             while x <= right {
-                shaft.addLine(to: CGPoint(x: x, y: midY - amp * sin((x - left) / (right - left) * 2 * .pi)))
+                shaft.addLine(to: CGPoint(x: x, y: midY - amp * sin((x - left) / (right - left) * 4 * .pi)))
                 x += 0.5
             }
             if direction != 0 {
