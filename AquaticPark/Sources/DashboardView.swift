@@ -50,11 +50,11 @@ struct DashboardView: View {
         let water = WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
                               city: store.citySample, surfrider: store.surfrider)
         VStack(spacing: 14) {
-                WebcamView(streamID: store.streamID)
-                water
-                current
-                tide
-                weather
+            WebcamView(streamID: store.streamID)
+            water
+            current
+            tide
+            weather
             footer(now: now)
         }
     }
