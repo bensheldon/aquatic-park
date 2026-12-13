@@ -72,8 +72,8 @@ struct DashboardView: View {
             }
             .tabItem {
                 // A smaller camera than the default tab icon size, to sit with the custom icons.
-                Label { Text("Camera") } icon: {
-                    Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .regular))!
+                Label { Text("LiveCam") } icon: {
+                    Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
                         .withRenderingMode(.alwaysTemplate))
                 }
             }
