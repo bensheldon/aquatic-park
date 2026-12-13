@@ -97,7 +97,13 @@ enum WaterQuality {
 
     /// Tab bar icon: a circle whose top ~30% is cut by a wavy water line, in the quality color.
     /// Drawn as `.alwaysOriginal` so the tab bar doesn't tint it. Unknown is an outline.
-    var tabIcon: UIImage { Self.waterIcon(color: uiColor, filled: self != .unknown) }
+    @MainActor var tabIcon: UIImage {
+        if let cached = Self.iconCache[self] { return cached }
+        let img = Self.waterIcon(color: uiColor, filled: self != .unknown)
+        Self.iconCache[self] = img
+        return img
+    }
+    @MainActor private static var iconCache: [WaterQuality: UIImage] = [:]
 
     static func waterIcon(color: UIColor, filled: Bool, size: CGFloat = 25) -> UIImage {
         let format = UIGraphicsImageRendererFormat()

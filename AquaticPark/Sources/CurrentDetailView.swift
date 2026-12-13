@@ -32,8 +32,6 @@ struct CurrentDetailView: View {
     }
     @State private var glide: Glide?
 
-    @State private var lockedHeight: CGFloat?
-
     /// Showing a time other than now (the user has dragged, flicked or double-tapped away).
     private var traveling: Bool { !followsNow }
     /// Where a double tap jumped from, so the next double tap can go back. Cleared by dragging.
@@ -52,14 +50,6 @@ struct CurrentDetailView: View {
         .background(Color.black.ignoresSafeArea())
         .navigationTitle("Current & Tide")
         .navigationBarTitleDisplayMode(.inline)
-        // Keep the charts' size fixed while the tab bar slides away, so nothing jumps under the finger.
-        .frame(height: traveling ? lockedHeight : nil, alignment: .top)
-        .background(GeometryReader { g in
-            Color.clear
-                .onAppear { lockedHeight = g.size.height }
-                .onChange(of: g.size.height) { _, h in if !traveling { lockedHeight = h } }
-        })
-        .frame(maxHeight: .infinity, alignment: .top)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
         .toolbar(traveling ? .hidden : .visible, for: .tabBar)

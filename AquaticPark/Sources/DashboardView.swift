@@ -17,10 +17,13 @@ struct DashboardView: View {
     let store: DashboardStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.current
+    /// Ticks every minute so the tab previews stay current. A plain timer, not a TimelineView
+    /// around the TabView: that combination spun the main thread when switching tabs.
+    @State private var now = Date()
 
     var body: some View {
-        // Redrawn every minute so the tab previews stay current.
-        TimelineView(.periodic(from: .now, by: 60)) { tl in tabs(now: tl.date) }
+        tabs(now: now)
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
         // Hourly refresh while the app is on screen.
         .task {
             while !Task.isCancelled {
@@ -122,8 +125,12 @@ struct DashboardView: View {
     var currentIcon: UIImage {
         let v = velocity ?? 0
         let dir: Int = velocity == nil || abs(v) < 0.2 ? 0 : (v >= 0 ? 1 : -1)
-        return Self.wavyArrow(direction: dir, color: UIColor(currentColor))
+        if let cached = Self.arrowCache[dir] { return cached }
+        let img = Self.wavyArrow(direction: dir, color: UIColor(currentColor))
+        Self.arrowCache[dir] = img
+        return img
     }
+    private static var arrowCache: [Int: UIImage] = [:]
 
     /// A thin sine-wave shaft with a filled triangle head. `direction`: 1 right, -1 left, 0 no head.
     /// Drawn `.alwaysOriginal` so the tab bar keeps its color.
