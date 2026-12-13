@@ -70,7 +70,6 @@ final class DashboardStore {
         isLoading = true
         defer { isLoading = false }
         let now = Date()
-        let p = Window.pastHours, f = Window.futureHours
         // Highs/lows with 12h of margin each side so the cosine curve covers the whole window.
         let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 36, now: now))&range=120"
         // Currents load a wider span (24 h back, 60 h ahead) so the detail view can scrub past the chart window.
@@ -89,36 +88,26 @@ final class DashboardStore {
         async let streamD = try? get(Self.streamLookup)
         async let wt = waterTemperature(now: now)
 
-        var failed: [String] = []
-        func mark(_ s: String) { if !failed.contains(s) { failed.append(s) } }
+        // Wait for the downloads, then parse everything off the main thread so a refresh never
+        // stalls scrolling. Results are applied in one go, and only where they changed.
+        let raw = RawFeeds(hilo: await hiloD, cur: await curD, ce: await ceD, hourly: await hourlyD, grid: await gridD,
+                           obs: await obsD, replay: await replayD, sr: await srD, sf: await sfD, stream: await streamD)
+        let parsed = await Task.detached(priority: .utility) { ParsedFeeds(raw) }.value
 
-        if let d = await hiloD, let hl = try? Parsers.tideHiLo(d), !hl.isEmpty {
-            tideHiLo = hl
-            tide = Parsers.curveFromHiLo(hl)
-        } else { mark("tides") }
-        if let d = await curD, let c = try? Parsers.currentCurve(d) { current = c } else { mark("currents") }
-        if let d = await ceD, let e = try? Parsers.currentEvents(d) { currentEvents = e } else { mark("currents") }
-        if let d = await hourlyD, let h = try? Parsers.hourly(d) { hours = h } else { mark("weather") }
-        if let d = await gridD, let g = try? Parsers.grid(d) {
-            var temps = g.temps
-            if let od = await obsD, let obs = try? Parsers.observations(od) {
-                temps = Parsers.mergeTemps(observed: obs, forecast: temps)
-            }
-            tempF = temps
-            rainPct = g.rain
-            windMph = g.windMph
-        } else { mark("weather") }
-        if let d = await replayD, let s = try? Parsers.replayStatus(d) { cityStatus = s } else { mark("water") }
-        if let d = await sfD, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }
-        if let d = await srD, let s = try? Parsers.surfrider(d) { surfrider = s } else { mark("water") }
-        if let d = await streamD, let html = String(data: d, encoding: .utf8), let id = Parsers.streamID(fromHTML: html) {
-            streamID = id
+        func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
+            if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
         }
+        set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
+        set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
+        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph)
+        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.surfrider, parsed.surfrider)
+        set(\.streamID, parsed.streamID)
+        let failed = parsed.failed
         let (temp, where_) = await wt
         waterTempF = temp
         waterTempWhere = where_
 
-        self.failed = failed
+        if self.failed != failed { self.failed = failed }
         fetchedAt = Date()
     }
 
@@ -131,5 +120,40 @@ final class DashboardStore {
             }
         }
         return (nil, nil)
+    }
+}
+
+/// Downloaded feed bodies, handed to a background task for parsing.
+struct RawFeeds: Sendable {
+    var hilo, cur, ce, hourly, grid, obs, replay, sr, sf, stream: Data?
+}
+
+/// Every feed parsed; nil where a feed failed (its old data is kept).
+struct ParsedFeeds: Sendable {
+    var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
+    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?
+    var cityStatus: String?, citySample: CitySample?, surfrider: SurfriderSample?, streamID: String?
+    var failed: [String] = []
+
+    init(_ r: RawFeeds) {
+        func mark(_ s: String) { if !failed.contains(s) { failed.append(s) } }
+        if let d = r.hilo, let hl = try? Parsers.tideHiLo(d), !hl.isEmpty {
+            tideHiLo = hl
+            tide = Parsers.curveFromHiLo(hl)
+        } else { mark("tides") }
+        if let d = r.cur, let c = try? Parsers.currentCurve(d) { current = c } else { mark("currents") }
+        if let d = r.ce, let e = try? Parsers.currentEvents(d) { currentEvents = e } else { mark("currents") }
+        if let d = r.hourly, let h = try? Parsers.hourly(d) { hours = h } else { mark("weather") }
+        if let d = r.grid, let g = try? Parsers.grid(d) {
+            var temps = g.temps
+            if let od = r.obs, let obs = try? Parsers.observations(od) {
+                temps = Parsers.mergeTemps(observed: obs, forecast: temps)
+            }
+            tempF = temps; rainPct = g.rain; windMph = g.windMph
+        } else { mark("weather") }
+        if let d = r.replay, let s = try? Parsers.replayStatus(d) { cityStatus = s } else { mark("water") }
+        if let d = r.sf, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }
+        if let d = r.sr, let s = try? Parsers.surfrider(d) { surfrider = s } else { mark("water") }
+        if let d = r.stream, let html = String(data: d, encoding: .utf8) { streamID = Parsers.streamID(fromHTML: html) }
     }
 }

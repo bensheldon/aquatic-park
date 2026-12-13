@@ -17,6 +17,8 @@ enum Palette {
     static let tempLabel = rgb(0xFF, 0x9A, 0x8C)
     static let rain = rgb(0x5A, 0xB8, 0xFF, 150.0 / 255)
     static let wind = rgb(0xC9, 0xB6, 0xFF)
+    /// The scrub marker while time traveling (white means "now").
+    static let travel = rgb(0xFF, 0xC8, 0x3C)
     static let rainLabel = rgb(0x8C, 0xC8, 0xFF)
     static let green = rgb(0x46, 0xA7, 0x58)
     static let amber = rgb(0xF5, 0xA6, 0x23)
@@ -76,10 +78,17 @@ extension GraphicsContext {
         // A ring of dark copies instead of blurred shadows: much cheaper to redraw every frame.
         let font = Font.system(size: size, weight: weight)
         let dark = resolve(Text(s).font(font).foregroundStyle(Color.black.opacity(0.75)))
-        for (dx, dy) in [(-1.5, 0.0), (1.5, 0), (0, -1.5), (0, 1.5), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+        for (dx, dy) in [(-1.2, -1.2), (1.2, 1.2), (-1.2, 1.2), (1.2, -1.2)] {
             draw(dark, at: CGPoint(x: p.x + dx, y: p.y + dy), anchor: anchor)
         }
         draw(resolve(Text(s).font(font).foregroundStyle(color)), at: p, anchor: anchor)
+    }
+
+    /// Dashed line marking the real now while time traveling.
+    func nowLine(x: CGFloat, top: CGFloat, bottom: CGFloat) {
+        var p = Path()
+        p.move(to: CGPoint(x: x, y: top)); p.addLine(to: CGPoint(x: x, y: bottom))
+        stroke(p, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
     }
 
     func vLine(x: CGFloat, top: CGFloat, bottom: CGFloat, color: Color, width: CGFloat = 1) {

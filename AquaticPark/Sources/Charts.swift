@@ -38,6 +38,7 @@ struct TideChart: View {
     let curve: [Point]
     let marker: Date
     let range: ClosedRange<Date>
+    var markerColor: Color = .white
 
     var body: some View {
         Canvas { ctx, size in draw(ctx, size) }
@@ -65,7 +66,8 @@ struct TideChart: View {
         ctx.stroke(line, with: .color(Palette.tide), lineWidth: 2.5)
 
         let nx = axis.x(marker)
-        ctx.vLine(x: nx, top: top - 4, bottom: bottom, color: .white, width: 1.5)
+        if markerColor != .white { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        ctx.vLine(x: nx, top: top - 4, bottom: bottom, color: markerColor, width: 1.5)
         for e in hilo where axis.contains(e.t) {
             let x = min(max(axis.x(e.t), 26), size.width - 26)
             let isHigh = e.type == "H"
@@ -135,6 +137,7 @@ struct CurrentChart: View {
     let marker: Date
     let range: ClosedRange<Date>
     var maxKt: Int?
+    var markerColor: Color = .white
 
     var body: some View {
         Canvas { ctx, size in draw(ctx, size) }
@@ -201,8 +204,14 @@ struct CurrentChart: View {
 
         // Now line and dot.
         let ny = y(now)
-        ctx.hLine(y: ny, left: gutter, right: size.width, color: .white, width: 1.5)
-        ctx.fill(Path(ellipseIn: CGRect(x: x(v) - 4, y: ny - 4, width: 8, height: 8)), with: .color(.white))
+        if markerColor != .white {
+            // While time traveling, a dashed line marks the real now.
+            var p = Path(); let nowY = y(Date())
+            p.move(to: CGPoint(x: gutter, y: nowY)); p.addLine(to: CGPoint(x: size.width, y: nowY))
+            ctx.stroke(p, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        }
+        ctx.hLine(y: ny, left: gutter, right: size.width, color: markerColor, width: 1.5)
+        ctx.fill(Path(ellipseIn: CGRect(x: x(v) - 4, y: ny - 4, width: 8, height: 8)), with: .color(markerColor))
 
         // Peak speed + time outside the curve; slack times on the slack line.
         for e in events where r.contains(e.t) {

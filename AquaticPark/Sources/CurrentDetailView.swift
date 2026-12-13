@@ -84,7 +84,7 @@ struct CurrentDetailView: View {
         GeometryReader { geo in
             let pph = geo.size.height / Self.spanHours
             ZStack {
-                CurrentChart(curve: store.current, events: store.currentEvents, marker: time, range: window(time), maxKt: maxKt)
+                CurrentChart(curve: store.current, events: store.currentEvents, marker: time, range: window(time), maxKt: maxKt, markerColor: traveling ? Palette.travel : .white)
                     .allowsHitTesting(false)
                 ScrollView(.vertical) {
                     scrollSurface.frame(width: geo.size.width, height: contentLength(pph: pph, viewport: geo.size.height))
@@ -107,7 +107,7 @@ struct CurrentDetailView: View {
         GeometryReader { geo in
             let pph = geo.size.width / Self.spanHours
             ZStack {
-                TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time))
+                TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time), markerColor: traveling ? Palette.travel : .white)
                     .allowsHitTesting(false)
                 ScrollView(.horizontal) {
                     scrollSurface.frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
@@ -212,7 +212,8 @@ struct CurrentDetailView: View {
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.label)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit().foregroundStyle(Palette.big)
+                Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(abs(selected.timeIntervalSinceNow) > 120 ? Palette.travel : Palette.big)
                 Spacer()
                 Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
                 Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)
