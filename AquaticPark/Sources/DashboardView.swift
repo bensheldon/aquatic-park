@@ -118,9 +118,13 @@ struct DashboardView: View {
         return v >= 0 ? Palette.flood : Palette.ebb
     }
 
-    /// Current tab icon in the ebb/flood color; `.alwaysOriginal` stops the tab bar from tinting it.
+    /// Arrow matching the chart: ebb points left, flood right, slack is a bar. In the ebb/flood
+    /// color; `.alwaysOriginal` stops the tab bar from tinting it.
     var currentIcon: UIImage {
-        (UIImage(systemName: "water.waves") ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
+        let name: String
+        if let v = velocity, abs(v) >= 0.2 { name = v >= 0 ? "arrow.right.circle.fill" : "arrow.left.circle.fill" }
+        else { name = velocity == nil ? "water.waves" : "minus.circle.fill" }
+        return (UIImage(systemName: name) ?? UIImage()).withTintColor(UIColor(currentColor), renderingMode: .alwaysOriginal)
     }
 
     var quality: WaterQuality {
