@@ -62,8 +62,8 @@ struct DashboardView: View {
             } else {
                 WebcamView(streamID: store.streamID)
                 water
-                tide
                 current
+                tide
                 weather
             }
             footer(now: now)
