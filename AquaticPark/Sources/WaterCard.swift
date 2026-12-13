@@ -8,8 +8,22 @@ struct WaterCard: View {
     let cityStatus: String?
     let city: CitySample?
     let surfrider: SurfriderSample?
+    /// false: just the two quality entries, for the panel under the current.
+    var compact = false
 
     var body: some View {
+        if compact { entries.frame(maxWidth: .infinity, alignment: .topLeading) } else { card }
+    }
+
+    private var entries: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            entry(color: cityColor, title: cityLine, hasUnit: city != nil, detail: Parsers.sampledAgo(city?.date))
+            entry(color: surfriderColor, title: surfriderLine, hasUnit: surfrider?.value != nil,
+                  detail: Parsers.sampledAgo(surfrider?.date))
+        }
+    }
+
+    private var card: some View {
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 SectionLabel("Water")

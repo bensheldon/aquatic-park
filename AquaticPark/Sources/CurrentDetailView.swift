@@ -58,13 +58,13 @@ struct CurrentDetailView: View {
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
             // The current always shows; the panel below switches between tide, weather and water.
             VStack(alignment: .leading, spacing: 6) {
-                if panel != .water {
-                    HStack {
-                        SectionLabel(panel == .tide ? "Tide · Pier 41" : "Weather")
-                        Spacer()
-                        panelReadout
-                    }
+                // Same header row and height for every panel, so switching tabs moves nothing.
+                HStack {
+                    SectionLabel(panel == .tide ? "Tide · Pier 41" : panel == .weather ? "Weather" : "Water quality")
+                    Spacer()
+                    panelReadout
                 }
+                .frame(height: 22)
                 Group {
                     if panel == .water {
                         WaterPanel(store: store)
@@ -73,6 +73,7 @@ struct CurrentDetailView: View {
                     }
                 }
                 .frame(height: 160)
+                .clipped()
             }
         }
         .padding(.horizontal, 16)
@@ -158,7 +159,9 @@ struct CurrentDetailView: View {
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
             }
         case .water:
-            EmptyView()
+            if let t = store.waterTempF {
+                Text("\(Int(t.rounded()))° water").font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.big)
+            }
         }
     }
 
@@ -310,6 +313,7 @@ struct WaterPanel: View {
     let store: DashboardStore
     var body: some View {
         WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
-                  city: store.citySample, surfrider: store.surfrider)
+                  city: store.citySample, surfrider: store.surfrider, compact: true)
+            .padding(.top, 8)
     }
 }
