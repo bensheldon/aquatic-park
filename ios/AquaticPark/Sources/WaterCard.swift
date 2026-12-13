@@ -126,14 +126,14 @@ enum WaterQuality {
             let inset: CGFloat = 1.5
             let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
             let r = rect.width / 2, c = CGPoint(x: rect.midX, y: rect.midY)
-            // Water surface a third of the way down: three shallow crests.
-            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.035, periods: CGFloat = 2.5
+            // Water surface a third of the way down: 3.5 shallow waves (four small crests).
+            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.03, periods: CGFloat = 3.5
             let half = sqrt(max(0, r * r - (base - c.y) * (base - c.y)))
             let wave = UIBezierPath()
             let steps = 60
             for k in 0...steps {
                 let f = CGFloat(k) / CGFloat(steps)
-                let p = CGPoint(x: c.x - half + 2 * half * f, y: base - amp * cos((f - 0.5) * periods * 2 * .pi))
+                let p = CGPoint(x: c.x - half + 2 * half * f, y: base + amp * cos((f - 0.5) * periods * 2 * .pi))
                 if k == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
             }
             // Line art in the quality color: the circle's outline and the wavy water line.
