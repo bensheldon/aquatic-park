@@ -26,4 +26,10 @@ RSpec.describe DataStore do
     expect(raw["bwtf-replay"]).to eq '{"a":1}'
     expect(manifest["errors"]).to eq("bwtf-replay" => "503")
   end
+
+  it "flags sources that haven't succeeded within their window" do
+    described_class.write(Feeds.fetch_raw_names.to_h { [_1, "{}"] }.merge("noaa-bay-currents" => "{}"), now - 4.hours)
+    described_class.write(Feeds.fetch_raw_names.to_h { [_1, "{}"] }.merge("nws-grid" => RuntimeError.new("503")), now)
+    expect(described_class.stale_sources(now).keys).to eq ["nws-grid"]
+  end
 end

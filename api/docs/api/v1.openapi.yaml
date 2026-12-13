@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: Aquatic Park API
+  version: 1.0.0
+  description: |
+    Static JSON for the Aquatic Park iOS app, rebuilt hourly and published to GitHub Pages.
+    Within v1, fields may be added but not renamed, removed or retyped; a breaking change needs v2.
+    A section is left out when its source failed (see `failed`), so the app treats every section as optional.
+    Fields marked required are the ones the app reads (ios/AquaticPark/Sources/Parsers.swift, BayCurrents.swift).
+servers:
+  - url: https://bensheldon.github.io/aquatic-park
+paths:
+  /v1/latest.json:
+    get:
+      summary: Current conditions at Aquatic Park
+      operationId: getLatest
+      responses:
+        "200":
+          description: Latest conditions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Latest"
+  /v1/bay.json:
+    get:
+      summary: Current predictions for San Francisco Bay stations
+      operationId: getBay
+      responses:
+        "200":
+          description: Bay stations with their slack/flood/ebb events. `stations` is empty before the first bay fetch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bay"
+components:
+  schemas:
+    Time:
+      type: string
+      format: date-time
+      description: ISO 8601, UTC
+    Point:
+      type: object
+      required: [t, v]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        v: { type: number }
+    Event:
+      type: object
+      required: [t, type, v]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        type: { type: string, description: "H/L for tides; slack/flood/ebb for currents" }
+        v: { type: number }
+    Points:
+      type: array
+      items: { $ref: "#/components/schemas/Point" }
+    Events:
+      type: array
+      items: { $ref: "#/components/schemas/Event" }
+    Sample:
+      type: object
+      required: [value, date, over]
+      properties:
+        value: { type: string }
+        date: { type: string }
+        over: { type: boolean }
+    Latest:
+      type: object
+      required: [version, generatedAt, fetchedAt, failed]
+      properties:
+        version: { const: 1 }
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        fetchedAt:
+          $ref: "#/components/schemas/Time"
+          description: When the sources were fetched; the app shows a stale banner when this is over 2 hours old.
+        location:
+          type: object
+          properties:
+            name: { type: string }
+            lat: { type: number }
+            lon: { type: number }
+            timeZone: { type: string }
+        tide:
+          type: object
+          required: [hilo]
+          properties:
+            station: { type: string }
+            name: { type: string }
+            datum: { type: string }
+            units: { type: string }
+            hilo: { $ref: "#/components/schemas/Events" }
+        current:
+          type: object
+          required: [curve, events]
+          properties:
+            station: { type: string }
+            name: { type: string }
+            bin: { type: integer }
+            depthFt: { type: number }
+            units: { type: string }
+            note: { type: string }
+            curve: { $ref: "#/components/schemas/Points" }
+            events: { $ref: "#/components/schemas/Events" }
+        waterTemp:
+          type: object
+          required: [name, latest, history]
+          properties:
+            station: { type: string }
+            name: { type: string }
+            units: { type: string }
+            latest: { $ref: "#/components/schemas/Point" }
+            history: { $ref: "#/components/schemas/Points" }
+        quality:
+          type: object
+          required: [cityStatus, citySample, surfrider]
+          properties:
+            beach: { type: string }
+            enteroLimit: { type: number }
+            cityStatus:
+              type: object
+              required: [status]
+              properties:
+                date: { type: string }
+                status: { type: string }
+            citySample: { $ref: "#/components/schemas/Sample" }
+            citySamples:
+              type: array
+              items: { $ref: "#/components/schemas/Sample" }
+            surfrider:
+              type: object
+              required: [over, caution, stale]
+              properties:
+                value: { type: number }
+                date: { type: string }
+                over: { type: boolean }
+                caution: { type: boolean }
+                stale: { type: boolean }
+                limit: { type: number }
+                cautionAt: { type: number }
+        weather:
+          type: object
+          required: [hourly, observedF, temperatureF, rainChance, windMph, skyCover]
+          properties:
+            hourly:
+              type: array
+              items:
+                type: object
+                required: [t, temp, windDir, windMph, sky]
+                properties:
+                  t: { $ref: "#/components/schemas/Time" }
+                  temp: { type: number }
+                  windDir: { type: string }
+                  windMph: { type: number }
+                  sky: { type: string }
+            observedF: { $ref: "#/components/schemas/Points" }
+            temperatureF: { $ref: "#/components/schemas/Points" }
+            rainChance: { $ref: "#/components/schemas/Points" }
+            windMph: { $ref: "#/components/schemas/Points" }
+            skyCover: { $ref: "#/components/schemas/Points" }
+        webcam:
+          type: object
+          required: [youtubeId]
+          properties:
+            youtubeId: { type: string }
+            still: { type: string, format: uri }
+        failed:
+          type: array
+          description: Sections that failed to parse (`feed`) or sources that failed to fetch (`source`).
+          items:
+            type: object
+            required: [error]
+            properties:
+              feed: { type: string }
+              source: { type: string }
+              error: { type: string }
+    Bay:
+      type: object
+      required: [version, fetchedAt, stations]
+      properties:
+        version: { const: 1 }
+        fetchedAt:
+          description: When bay predictions were last fetched (every 12 hours); null before the first fetch.
+          oneOf:
+            - $ref: "#/components/schemas/Time"
+            - type: "null"
+        stations:
+          type: array
+          items:
+            type: object
+            required: [id, name, lat, lon, events]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              lat: { type: number }
+              lon: { type: number }
+              bin: { type: integer }
+              floodDir: { type: number }
+              ebbDir: { type: number }
+              events: { $ref: "#/components/schemas/Events" }
