@@ -15,8 +15,14 @@ struct BayMapView: View {
     /// The station whose details show above the dial (`-baySelect <id>` on launch, for screenshots).
     @State private var selectedID: String? = UserDefaults.standard.string(forKey: "baySelect")
 
-    private var now: Date { scrub.time }
-    private var traveling: Bool { abs(scrub.time.timeIntervalSinceNow) > 120 }
+    /// Local copy of the time (written through to the shared Scrub), so the other tabs don't redraw
+    /// while the map scrubs.
+    @State private var time = Date()
+    private var now: Date { time }
+    private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
+    /// Arrows only change every 5 minutes of map time, so scrubbing doesn't rebuild ~130
+    /// annotations on every frame.
+    private var arrowTime: Date { Date(timeIntervalSince1970: (time.timeIntervalSince1970 / 300).rounded() * 300) }
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.80, longitude: -122.40),
         span: UserDefaults.standard.bool(forKey: "bayZoom")
@@ -24,7 +30,7 @@ struct BayMapView: View {
             : MKCoordinateSpan(latitudeDelta: 0.42, longitudeDelta: 0.42)))
 
     private var readings: [(BayStation, BayCurrent)] {
-        store.stations.compactMap { s in store.current(for: s, at: now).map { (s, $0) } }
+        store.stations.compactMap { s in store.current(for: s, at: arrowTime).map { (s, $0) } }
     }
 
     var body: some View {
@@ -142,11 +148,12 @@ struct BayMapView: View {
                     .scrollPosition($stripScroll)
                     .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
                         guard scrolling, pph > 0 else { return }
-                        scrub.time = bounds.lowerBound.addingTimeInterval(Double(x / pph) * 3600)
+                        time = bounds.lowerBound.addingTimeInterval(Double(x / pph) * 3600)
+                        scrub.time = time
                     }
                     .onScrollPhaseChange { _, phase in scrolling = phase == .interacting || phase == .decelerating }
                 }
-                .onAppear { stripPPH = pph; scrollStrip(to: now) }
+                .onAppear { stripPPH = pph; scrollStrip(to: scrub.time) }
                 .onChange(of: pph) { stripPPH = pph; scrollStrip(to: now) }
             }
             .frame(height: 52)
@@ -160,6 +167,7 @@ struct BayMapView: View {
         scrolling = false
         guard stripPPH > 0 else { return }
         let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
+        time = clamped
         scrub.time = clamped
         stripScroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * stripPPH)
     }

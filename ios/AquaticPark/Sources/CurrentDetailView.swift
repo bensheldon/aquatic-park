@@ -21,9 +21,12 @@ struct CurrentDetailView: View {
     let panel: Panel
 
     /// The time shown. Derived from whichever scroll view is moving.
+    /// This screen's own copy of the time, so hidden tabs don't redraw on every frame while another
+    /// tab scrubs. It's written through to the shared Scrub, and picked up from it on appear.
+    @State private var localTime = Date()
     private var time: Date {
-        get { scrub.time }
-        nonmutating set { scrub.time = newValue }
+        get { localTime }
+        nonmutating set { localTime = newValue; scrub.time = newValue }
     }
     @State private var currentScroll = ScrollPosition()
     @State private var tideScroll = ScrollPosition()
@@ -95,6 +98,9 @@ struct CurrentDetailView: View {
         }
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
+        .onAppear {
+            if abs(localTime.timeIntervalSince(scrub.time)) > 1 { scroll(to: scrub.time, animated: false); localTime = scrub.time }
+        }
         .onChange(of: scrub.reselect) {
             // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
             if traveling { jumpToNow() }
