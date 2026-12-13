@@ -55,7 +55,12 @@ struct CurrentDetailView: View {
         let slack = abs(v) < 0.2
         let color = slack ? Color.white : v >= 0 ? Palette.flood : Palette.ebb
         return VStack(alignment: .leading, spacing: 4) {
-            Text(Self.dayFormatter.string(from: selected)).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.label)
+            HStack {
+                Text(Self.dayFormatter.string(from: selected))
+                Spacer()
+                SectionLabel("Current · Pier 35")
+            }
+            .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.label)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit().foregroundStyle(Palette.big)
                 Spacer()
