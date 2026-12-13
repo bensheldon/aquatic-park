@@ -176,7 +176,7 @@ struct CurrentDetailView: View {
         driver = .current
         if animated {
             jumping = true
-            withAnimation(.smooth(duration: 0.6)) { currentScroll.scrollTo(y: offset(t, pph: currentPPH)) } completion: { jumping = false }
+            withAnimation(.snappy(duration: 0.2)) { currentScroll.scrollTo(y: offset(t, pph: currentPPH)) } completion: { jumping = false }
         } else {
             time = min(max(t, bounds.lowerBound), bounds.upperBound)
             currentScroll.scrollTo(y: offset(t, pph: currentPPH))
