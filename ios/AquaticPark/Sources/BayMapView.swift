@@ -201,7 +201,7 @@ struct CurrentArrow: View {
         VStack(spacing: 1) {
             ZStack {
                 if live { Circle().stroke(Color.white, lineWidth: 2).frame(width: 34, height: 34) }
-                if selected { Circle().fill(Palette.travel.opacity(0.25)).stroke(Palette.travel, lineWidth: 2).frame(width: 44, height: 44) }
+                if selected { Circle().fill(Palette.travel.opacity(0.2)).stroke(Palette.travel, lineWidth: 1.5).frame(width: 28, height: 28) }
                 Image(systemName: "arrow.up")
                     .resizable().scaledToFit()
                     .frame(width: length * 0.55, height: length)
