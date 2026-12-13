@@ -5,8 +5,12 @@ require "net/http"
 require "time"
 require "uri"
 
-# Fetches and normalizes every third-party feed the app uses. Stdlib only.
-# All times are ISO-8601 UTC strings; NOAA is queried with time_zone=gmt.
+# Third-party feeds, in two steps:
+#
+#   Feeds.fetch_raw(now)        -> { "name" => body } raw responses (trimmed where huge), for the data branch
+#   Feeds.normalize(raw, now)   -> the API's sections, built from those raw bodies
+#
+# Stdlib only. NOAA is queried with time_zone=gmt; every output time is ISO-8601 UTC.
 module Feeds
   USER_AGENT = "AquaticParkSwim/1.0 (github.com aquatic-park)"
   NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
@@ -19,8 +23,11 @@ module Feeds
   ENTERO_LIMIT = 104
   WATER_TEMP_STATIONS = [%w[9414290 Golden\ Gate], %w[9414750 Alameda]].freeze
   FALLBACK_STREAM = "pIcWHvl_1SE"
+  GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed skyCover].freeze
 
   module_function
+
+  # --- HTTP ---
 
   def get(url, accept: "application/geo+json, application/json")
     uri = URI(url)
@@ -32,43 +39,85 @@ module Feeds
     res.body
   end
 
-  def get_json(url) = JSON.parse(get(url))
-
   def iso(time) = time.utc.iso8601
-
-  # "2026-12-13 15:31" in GMT -> ISO
   def noaa_time(s) = iso(Time.strptime("#{s} UTC", "%Y-%m-%d %H:%M %Z"))
+  def begin_date(now, hours_back) = (now - hours_back * 3600).utc.strftime("%Y%m%d %H:00").sub(" ", "%20")
+  def noaa_url(query) = "#{NOAA}?#{query}&units=english&time_zone=gmt&format=json&application=aquatic_park"
 
-  def noaa(query)
-    get_json("#{NOAA}?#{query}&units=english&time_zone=gmt&format=json&application=aquatic_park")
+  # --- Raw fetch ---
+
+  # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
+  # The big NWS responses are trimmed to the fields we use; everything else is stored as-is.
+  def fetch_raw(now)
+    cur = "station=SFB1205&bin=15&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=86"
+    sources = {
+      "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=120")) },
+      "noaa-current-curve" => -> { get(noaa_url("#{cur}&interval=30")) },
+      "noaa-current-events" => -> { get(noaa_url("#{cur}&interval=max_slack")) },
+      "nws-hourly" => -> { trim_hourly(get("#{NWS_POINT}/forecast/hourly")) },
+      "nws-grid" => -> { trim_grid(get(NWS_POINT)) },
+      "nws-observations" => -> { trim_observations(get(NWS_OBS)) },
+      "bwtf-replay" => -> { get("#{BWTF}replay") },
+      "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
+      "datasf-entero" => -> { get(DATASF) },
+      "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") }
+    }
+    WATER_TEMP_STATIONS.each do |id, _|
+      sources["noaa-water-temp-#{id}"] = -> { get(noaa_url("station=#{id}&product=water_temperature&begin_date=#{begin_date(now, 48)}&range=50")) }
+    end
+    sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
 
-  def begin_date(now, hours_back) = (now - hours_back * 3600).utc.strftime("%Y%m%d %H:00").sub(" ", "%20")
+  def trim_hourly(body)
+    j = JSON.parse(body)
+    periods = j.dig("properties", "periods").first(96).map { |p| p.slice("startTime", "temperature", "windDirection", "windSpeed", "shortForecast", "isDaytime") }
+    JSON.generate({ "properties" => j["properties"].slice("updateTime", "generatedAt").merge("periods" => periods) })
+  end
 
-  # --- NOAA ---
+  def trim_grid(body)
+    p = JSON.parse(body).fetch("properties")
+    JSON.generate({ "properties" => p.slice("updateTime", *GRID_FIELDS) })
+  end
 
-  # Highs and lows at North Point, Pier 41 (subordinate station: no 6-minute curve).
-  def tide(now)
-    d = noaa("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=120")
+  def trim_observations(body)
+    features = JSON.parse(body).fetch("features").map do |f|
+      pr = f["properties"]
+      { "properties" => pr.slice("timestamp", "textDescription", "temperature", "windDirection", "windSpeed", "windGust",
+                                 "barometricPressure", "relativeHumidity", "visibility") }
+    end
+    JSON.generate({ "features" => features })
+  end
+
+  # --- Normalize raw -> API sections ---
+
+  def normalize(raw, now)
+    {
+      "tide" => -> { tide(JSON.parse(raw.fetch("noaa-tide-hilo"))) },
+      "current" => -> { current(JSON.parse(raw.fetch("noaa-current-curve")), JSON.parse(raw.fetch("noaa-current-events"))) },
+      "waterTemp" => -> { water_temp(raw, now) },
+      "quality" => -> { quality(raw) },
+      "weather" => -> { weather(raw) },
+      "webcam" => -> { webcam(raw.fetch("serc-embed")) }
+    }.transform_values { |build| build.call rescue $! }
+  end
+
+  def tide(d)
     { "station" => "9414305", "name" => "North Point, Pier 41", "datum" => "MLLW", "units" => "ft",
       "hilo" => d.fetch("predictions").map { |p| { "t" => noaa_time(p["t"]), "type" => p["type"], "v" => p["v"].to_f } } }
   end
 
-  # Pier 35 current predictions: a 30-minute curve plus max flood/ebb and slack events.
-  def current(now)
-    q = "station=SFB1205&bin=15&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=86"
-    curve = noaa("#{q}&interval=30").dig("current_predictions", "cp")
-    events = noaa("#{q}&interval=max_slack").dig("current_predictions", "cp")
+  def current(curve, events)
     { "station" => "SFB1205", "name" => "North Point, Pier 35", "bin" => 15, "depthFt" => 12, "units" => "kt",
       "note" => "positive = flood, negative = ebb",
-      "curve" => curve.map { |p| { "t" => noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } },
-      "events" => events.map { |p| { "t" => noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } } }
+      "curve" => curve.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } },
+      "events" => events.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } } }
   end
 
-  # First station with a reading in the last 3 h, and its last 48 h of 6-minute readings.
-  def water_temp(now)
+  # First station with a reading in the last 3 h.
+  def water_temp(raw, now)
     WATER_TEMP_STATIONS.each do |id, name|
-      d = noaa("station=#{id}&product=water_temperature&begin_date=#{begin_date(now, 48)}&range=50") rescue next
+      body = raw["noaa-water-temp-#{id}"] or next
+      d = JSON.parse(body) rescue next
       readings = (d["data"] || []).filter_map { |p| { "t" => noaa_time(p["t"]), "v" => p["v"].to_f } unless p["v"].to_s.empty? }
       last = readings.last
       next unless last && now - Time.parse(last["t"]) < 3 * 3600
@@ -77,25 +126,13 @@ module Feeds
     raise "no water temperature station has a recent reading"
   end
 
-  # --- NWS ---
-
-  def hourly
-    periods = get_json("#{NWS_POINT}/forecast/hourly").dig("properties", "periods")
-    periods.first(72).map do |p|
-      { "t" => iso(Time.parse(p["startTime"])), "temp" => p["temperature"], "windDir" => p["windDirection"],
-        "windMph" => p["windSpeed"].to_s[/\d+/]&.to_i, "sky" => p["shortForecast"] }
-    end
-  end
-
-  # ISO-8601 duration ("PT3H", "P1DT6H") in whole hours, at least 1.
   def duration_hours(d)
     m = d.match(/P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/) or return 1
     [m[1].to_i * 24 + m[2].to_i, 1].max
   end
 
-  # Gridpoint values ("2026-12-13T08:00:00+00:00/PT3H") expanded to hourly points.
   def series(values, &convert)
-    values.flat_map do |o|
+    Array(values).flat_map do |o|
       next [] if o["value"].nil?
       start, dur = o["validTime"].split("/")
       t0 = Time.parse(start)
@@ -104,60 +141,42 @@ module Feeds
     end
   end
 
-  def grid
-    p = get_json(NWS_POINT).fetch("properties")
-    { "temperatureF" => series(p.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 },
-      "rainChance" => series(p.dig("probabilityOfPrecipitation", "values")),
-      "windMph" => series(p.dig("windSpeed", "values") || []) { |kmh| kmh * 0.621371 },
-      "skyCover" => series(p.dig("skyCover", "values") || []) }
-  end
-
-  # Observed air temperatures (°F), oldest first.
-  def observations
-    get_json(NWS_OBS).fetch("features").reverse.filter_map do |f|
+  def weather(raw)
+    hourly = JSON.parse(raw.fetch("nws-hourly")).dig("properties", "periods").first(72).map do |p|
+      { "t" => iso(Time.parse(p["startTime"])), "temp" => p["temperature"], "windDir" => p["windDirection"],
+        "windMph" => p["windSpeed"].to_s[/\d+/]&.to_i, "sky" => p["shortForecast"] }
+    end
+    g = JSON.parse(raw.fetch("nws-grid")).fetch("properties")
+    observed = (JSON.parse(raw["nws-observations"]).fetch("features").reverse.filter_map do |f|
       pr = f["properties"]
       c = pr.dig("temperature", "value") or next
       { "t" => iso(Time.parse(pr["timestamp"])), "v" => (c * 9.0 / 5 + 32).round(1) }
-    end
+    end rescue [])
+    { "hourly" => hourly, "observedF" => observed,
+      "temperatureF" => series(g.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 },
+      "rainChance" => series(g.dig("probabilityOfPrecipitation", "values")),
+      "windMph" => series(g.dig("windSpeed", "values")) { |kmh| kmh * 0.621371 },
+      "skyCover" => series(g.dig("skyCover", "values")) }
   end
 
-  def weather
-    { "hourly" => hourly, "observedF" => observations }.merge(grid)
-  end
-
-  # --- Water quality ---
-
-  def city_samples
-    get_json(DATASF).map do |r|
+  def quality(raw)
+    samples = JSON.parse(raw.fetch("datasf-entero")).map do |r|
       value = r["data"].to_s
-      num = value.delete("^0-9.").to_f
-      { "date" => r["sample_date"].to_s[0, 10], "value" => value, "over" => !value.start_with?("<") && num > ENTERO_LIMIT }
+      { "date" => r["sample_date"].to_s[0, 10], "value" => value,
+        "over" => !value.start_with?("<") && value.delete("^0-9.").to_f > ENTERO_LIMIT }
     end
-  end
-
-  def city_status
-    days = get_json("#{BWTF}replay").dig("stations", BEACH) || {}
-    latest = days.keys.max
-    latest && { "date" => latest, "status" => days[latest] }
-  end
-
-  def surfrider
-    d = get_json("#{BWTF}surfrider")
-    site = d.fetch("sites").find { |s| s["key"] == BEACH } or return nil
-    { "value" => site["value"], "date" => site["date"], "over" => site["over"], "caution" => site["caution"],
-      "stale" => site["stale"], "limit" => d["limit"], "cautionAt" => d["caution"] }
-  end
-
-  def quality
-    samples = city_samples
-    { "beach" => BEACH, "enteroLimit" => ENTERO_LIMIT, "cityStatus" => city_status,
+    days = (JSON.parse(raw["bwtf-replay"]).dig("stations", BEACH) rescue nil) || {}
+    status = days.keys.max&.then { |d| { "date" => d, "status" => days[d] } }
+    sr = JSON.parse(raw["bwtf-surfrider"]) rescue nil
+    site = sr && sr["sites"]&.find { |s| s["key"] == BEACH }
+    surfrider = site && { "value" => site["value"], "date" => site["date"], "over" => site["over"], "caution" => site["caution"],
+                          "stale" => site["stale"], "limit" => sr["limit"], "cautionAt" => sr["caution"] }
+    { "beach" => BEACH, "enteroLimit" => ENTERO_LIMIT, "cityStatus" => status,
       "citySample" => samples.first, "citySamples" => samples, "surfrider" => surfrider }
   end
 
-  # --- Webcam ---
-
-  def webcam
-    id = get(STREAM_LOOKUP, accept: "text/html")[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1]
-    { "youtubeId" => id || FALLBACK_STREAM, "still" => "https://i.ytimg.com/vi/#{id || FALLBACK_STREAM}/hqdefault_live.jpg" }
+  def webcam(html)
+    id = html[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] || FALLBACK_STREAM
+    { "youtubeId" => id, "still" => "https://i.ytimg.com/vi/#{id}/hqdefault_live.jpg" }
   end
 end

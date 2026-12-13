@@ -67,6 +67,6 @@ The app has two interchangeable data sources that fill the same model:
 Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`. To try API mode against a local build:
 
 ```sh
-ruby api/build.rb .context/site && ruby -run -e httpd .context/site -p 8000
+ruby api/fetch.rb .context/data && ruby api/build.rb .context/data .context/site && ruby -run -e httpd .context/site -p 8000
 # then launch with: -dataSource api -apiBaseURL http://localhost:8000
 ```

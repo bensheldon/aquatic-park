@@ -5,6 +5,6 @@ Swim conditions for Aquatic Park in San Francisco: the current at Pier 35, the t
 | Folder | What |
 | --- | --- |
 | [`ios/`](ios/) | Native SwiftUI iPhone app (TestFlight) |
-| [`api/`](api/) | Hourly GitHub Actions build of a static JSON API on GitHub Pages, with history |
+| [`api/`](api/) | Hourly data fetch (`data` branch) and a static JSON API on GitHub Pages (`gh-pages`) |
 
 The data feeds are all public (NOAA CO-OPS, National Weather Service, SFPUC via DataSF, Surfrider SF, SERC's YouTube stream). The iOS README lists them.
