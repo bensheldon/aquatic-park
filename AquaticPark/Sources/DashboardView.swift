@@ -11,7 +11,7 @@ struct AquaticParkApp: App {
 }
 
 /// The tabs at the bottom of the screen.
-enum Tab: Hashable { case current, water, weather, video }
+enum Tab: Hashable { case current, water, weather, camera }
 
 struct DashboardView: View {
     let store: DashboardStore
@@ -45,15 +45,15 @@ struct DashboardView: View {
                 WaterCard(tempF: store.waterTempF, tempWhere: store.waterTempWhere, cityStatus: store.cityStatus,
                           city: store.citySample, surfrider: store.surfrider)
             }
-            .tabItem { Label(preview.water, systemImage: "thermometer.medium") }
+            .tabItem { Label { Text(preview.water) } icon: { Image(uiImage: preview.quality.tabIcon) } }
             page("Weather", tab: .weather) { now in
                 WeatherCard(hours: store.hours, tempF: store.tempF, rainPct: store.rainPct, now: now)
             }
             .tabItem { Label(preview.weather, systemImage: preview.weatherSymbol) }
-            page("SERC Webcam", tab: .video) { _ in
+            page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
-            .tabItem { Label("Video", systemImage: "video") }
+            .tabItem { Label("Camera", systemImage: "web.camera") }
         }
         .tint(Palette.flood)
     }
@@ -109,9 +109,14 @@ struct DashboardView: View {
         return String(format: "%.1f kt %@", abs(v), v >= 0 ? "flood" : "ebb")
     }
 
-    /// "54° water"
+    var quality: WaterQuality {
+        WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
+    }
+
+    /// "54° · Good"
     var water: String {
-        store.waterTempF.map { "\(Int($0.rounded()))° water" } ?? "Water"
+        let parts = [store.waterTempF.map { "\(Int($0.rounded()))°" }, quality.word.isEmpty ? nil : quality.word].compactMap { $0 }
+        return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
     }
 
     /// "58° · 12 mph"

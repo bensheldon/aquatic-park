@@ -69,3 +69,35 @@ struct WaterCard: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// One overall water-quality verdict from the city's posting status, its latest sample, and Surfrider.
+enum WaterQuality {
+    case good, caution, unsafe, unknown
+
+    init(cityStatus: String?, city: CitySample?, surfrider: SurfriderSample?) {
+        let sr = surfrider.flatMap { $0.value != nil && !$0.stale ? $0 : nil }
+        if cityStatus == "discharge" || city?.over == true || sr?.over == true { self = .unsafe }
+        else if cityStatus == "posted" || sr?.caution == true { self = .caution }
+        else if cityStatus == "safe" || sr != nil { self = .good }
+        else { self = .unknown }
+    }
+
+    var word: String {
+        switch self { case .good: "Good"; case .caution: "Caution"; case .unsafe: "Unsafe"; case .unknown: "" }
+    }
+
+    var uiColor: UIColor {
+        switch self {
+        case .good: UIColor(red: 0x46 / 255, green: 0xA7 / 255, blue: 0x58 / 255, alpha: 1)
+        case .caution: UIColor(red: 0xF5 / 255, green: 0xA6 / 255, blue: 0x23 / 255, alpha: 1)
+        case .unsafe: UIColor(red: 0xE5 / 255, green: 0x48 / 255, blue: 0x4D / 255, alpha: 1)
+        case .unknown: .systemGray
+        }
+    }
+
+    /// Tab bar icon in the quality color. `.alwaysOriginal` keeps the tab bar from tinting it.
+    var tabIcon: UIImage {
+        let img = UIImage(systemName: self == .unknown ? "drop" : "drop.fill") ?? UIImage()
+        return img.withTintColor(uiColor, renderingMode: .alwaysOriginal)
+    }
+}

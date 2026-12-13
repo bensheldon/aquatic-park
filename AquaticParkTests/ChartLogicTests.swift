@@ -47,4 +47,13 @@ final class ChartLogicTests: XCTestCase {
         XCTAssertEqual(Parsers.interp(pts, at: a + 9999), 3)
         XCTAssertEqual(Parsers.interp([], at: a), 0)
     }
+
+    func testWaterQualityTakesTheWorstSource() {
+        let fresh = SurfriderSample(value: 20, date: nil, over: false, caution: false, stale: false)
+        XCTAssertEqual(WaterQuality(cityStatus: "safe", city: nil, surfrider: fresh), .good)
+        XCTAssertEqual(WaterQuality(cityStatus: "posted", city: nil, surfrider: fresh), .caution)
+        XCTAssertEqual(WaterQuality(cityStatus: "safe", city: CitySample(value: "200", date: "", over: true), surfrider: fresh), .unsafe)
+        var stale = fresh; stale.over = true; stale.stale = true
+        XCTAssertEqual(WaterQuality(cityStatus: nil, city: nil, surfrider: stale), .unknown)
+    }
 }
