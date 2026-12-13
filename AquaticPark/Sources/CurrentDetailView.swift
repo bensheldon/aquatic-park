@@ -168,8 +168,13 @@ struct CurrentDetailView: View {
                 if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.small).lineLimit(1) }
                 let temp = Int(Parsers.interp(store.tempF, at: time).rounded())
                 let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
-                Text("\(temp)°" + (wind.map { " · \($0) mph" } ?? ""))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
+                // NWS gives the direction the wind blows FROM (meteorological convention).
+                let dir = store.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init) ?? ""
+                Text("\(temp)°").font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
+                if let wind {
+                    Text("\(dir) \(wind) mph".trimmingCharacters(in: .whitespaces))
+                        .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.wind)
+                }
             }
         case .water:
             // The reading at the scrubbed time (history stops at now; later times show the latest).
