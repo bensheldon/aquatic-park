@@ -133,7 +133,7 @@ enum WaterQuality {
             water.addLine(to: CGPoint(x: 0, y: waveY))
             var x: CGFloat = 0
             while x <= size {
-                water.addLine(to: CGPoint(x: x, y: waveY + IconWave.offset(x: x, size: size)))
+                water.addLine(to: CGPoint(x: x, y: waveY + IconWave.offset(x: x, size: size, symmetric: true)))
                 x += 0.5
             }
             water.addLine(to: CGPoint(x: size, y: size))
@@ -156,8 +156,12 @@ enum WaterQuality {
 /// shape: two full waves across the icon, starting upward.
 enum IconWave {
     static let inset: CGFloat = 2
-    static func offset(x: CGFloat, size: CGFloat) -> CGFloat {
+    /// `symmetric`: a cosine, mirror-symmetric about the icon's center (crests at both edges
+    /// and the middle), for the water circle. Otherwise a sine starting at the midline, so the
+    /// arrow's shaft meets its head.
+    static func offset(x: CGFloat, size: CGFloat, symmetric: Bool = false) -> CGFloat {
         let amp = size * 0.07
-        return -amp * sin((x - inset) / (size - 2 * inset) * 4 * .pi)
+        let u = (x - inset) / (size - 2 * inset) * 4 * .pi
+        return symmetric ? -amp * cos(u) : -amp * sin(u)
     }
 }
