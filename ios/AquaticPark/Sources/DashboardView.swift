@@ -89,7 +89,8 @@ struct DashboardView: View {
                 .tag(Tab.bay)
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
-        .tint(preview.currentColor)
+        // Gray while the selected tab shows "Loading", to match its gray arrow.
+        .tint(store.userRefreshing ? Color(uiColor: .systemGray) : preview.currentColor)
         // Turns the refresh arrow while a refresh runs. The timer only changes state then.
         .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
             if store.userRefreshing { spinFrame += 1 }
