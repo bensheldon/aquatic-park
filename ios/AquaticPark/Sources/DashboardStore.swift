@@ -56,20 +56,19 @@ final class DashboardStore {
         return URLSession(configuration: c)
     }()
 
-    /// Every request goes through a 15-minute on-disk cache: the app fetches hourly anyway, and
-    /// this keeps relaunches (and prototyping) from hammering the sources.
+    /// Every direct feed goes through the on-disk cache: a copy saved in the last 15 minutes is
+    /// reused, and otherwise the app sends a conditional request. The app fetches hourly anyway,
+    /// and this keeps relaunches from requesting everything again.
     private func get(_ url: String) async throws -> Data {
-        try await ResponseCache.data(url, maxAge: 15 * 60) { try await self.load(url) }
+        try await ResponseCache.data(request(url), maxAge: 15 * 60, session: session)
     }
 
-    private func load(_ url: String) async throws -> Data {
+    private func request(_ url: String) throws -> URLRequest {
         guard let u = URL(string: url) else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
         r.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/geo+json, application/json", forHTTPHeaderField: "Accept")
-        let (data, resp) = try await session.data(for: r)
-        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { throw URLError(.badServerResponse) }
-        return data
+        return r
     }
 
     private func noaaGet(_ query: String) async throws -> Data {
@@ -114,8 +113,10 @@ final class DashboardStore {
     private func fetchAPI(_ url: URL) async -> ParsedFeeds {
         let key = url.absoluteString
         func parse(_ d: Data) async -> ParsedFeeds? { await Task.detached(priority: .utility) { try? ParsedFeeds(api: d) }.value }
-        if let d = try? await load(key), let f = await parse(d) {
-            ResponseCache.store(key, d)
+        // Always ask the API, so the app gets each hourly update. When nothing has changed, the
+        // server answers 304 and the app reuses its saved copy.
+        if let r = try? request(key), let resp = await ResponseCache.conditionalGet(r, session: session), let f = await parse(resp.data) {
+            ResponseCache.store(key, resp.data, validators: resp.validators)
             return f
         }
         if let d = ResponseCache.lastGood(key), var f = await parse(d) {

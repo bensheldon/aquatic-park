@@ -133,8 +133,8 @@ final class BayCurrentsStore {
     private func loadFromAPI(_ base: URL) async -> Bool {
         let url = base.appendingPathComponent("v1/bay.json").absoluteString
         var parsed: (stations: [BayStation], predictions: [String: BayPrediction])?
-        if let d = await fetch(url), let p = try? BayParsers.api(d), !p.stations.isEmpty {
-            ResponseCache.store(url, d)
+        if let r = await fetch(url), let p = try? BayParsers.api(r.data), !p.stations.isEmpty {
+            ResponseCache.store(url, r.data, validators: r.validators)
             parsed = p
         } else if let d = ResponseCache.lastGood(url), let p = try? BayParsers.api(d), !p.stations.isEmpty {
             parsed = p
@@ -145,14 +145,14 @@ final class BayCurrentsStore {
         return true
     }
 
-    /// A fresh copy (under 15 minutes old) from disk, or the network; only 200s. The caller
-    /// stores it once it parses.
-    private nonisolated func fetch(_ url: String) async -> Data? {
-        if let d = ResponseCache.fresh(url, maxAge: 15 * 60) { return d }
+    /// A copy saved in the last 15 minutes, or a conditional request to the API.
+    private nonisolated func fetch(_ url: String) async -> ResponseCache.Response? {
+        if let d = ResponseCache.fresh(url, maxAge: 15 * 60) {
+            return ResponseCache.Response(data: d, validators: ResponseCache.validators(url), notModified: true)
+        }
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
         r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return d
+        return await ResponseCache.conditionalGet(r, session: .shared)
     }
 }
