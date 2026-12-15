@@ -30,6 +30,9 @@ These are the rules for how the app should act. Each rule names the test that ch
 8. While the app is at now, the charts move forward with the clock once a minute.
    Test: manual.
 
+10. A fling on any chart, or on the Bay time dial, keeps its momentum until it slows down on its own. Nothing moves the scroll view while the user is scrolling. The chart sizes are rounded to whole points, because SwiftUI can report sizes that differ by rounding errors between layouts, and a size change moves the scroll view.
+   Test: manual. Logging every scroll reset during a swipe test showed none while scrolling.
+
 ## Bay map
 
 1. The map doesn't jump when the tab bar hides or a station card appears. The map, card and time dial are in a plain vertical stack, not in a safe-area inset. With an inset, MapKit moves the map whenever the inset changes.

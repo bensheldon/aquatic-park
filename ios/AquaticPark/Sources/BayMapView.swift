@@ -147,7 +147,9 @@ struct BayMapView: View {
                 Spacer()
             }
             GeometryReader { geo in
-                let pph = geo.size.width / Self.hoursOnScreen
+                // Whole points: SwiftUI can report sizes that differ by rounding errors between
+                // layouts, and a change here moves the scroll view, which stops a fling.
+                let pph = geo.size.width.rounded() / Self.hoursOnScreen
                 let half = Self.hoursOnScreen / 2 * 3600
                 ZStack {
                     TimeDial(marker: now, range: now.addingTimeInterval(-half)...now.addingTimeInterval(half),

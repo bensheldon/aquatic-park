@@ -116,7 +116,9 @@ struct CurrentDetailView: View {
 
     private var currentChart: some View {
         GeometryReader { geo in
-            let pph = geo.size.height / Self.spanHours
+            // Whole points: SwiftUI can report sizes that differ by rounding errors between
+            // layouts, and a change here moves the scroll view, which stops a fling.
+            let pph = geo.size.height.rounded() / Self.spanHours
             ZStack {
                 CurrentChart(curve: store.current, events: store.currentEvents, marker: time, range: window(time), maxKt: maxKt, markerColor: traveling ? Palette.travel : .white)
                     .allowsHitTesting(false)
@@ -186,7 +188,8 @@ struct CurrentDetailView: View {
     /// Tide or weather, scrolled sideways in sync with the current.
     private var timePanel: some View {
         GeometryReader { geo in
-            let pph = geo.size.width / Self.spanHours
+            // Whole points, for the same reason as the current chart.
+            let pph = geo.size.width.rounded() / Self.spanHours
             let color = traveling ? Palette.travel : Color.white
             ZStack {
                 Group {
