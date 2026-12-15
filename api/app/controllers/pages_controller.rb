@@ -1,5 +1,3 @@
 class PagesController < ApplicationController
-  def index
-    _, @manifest = DataStore.latest
-  end
+  def index; end
 end

@@ -41,8 +41,8 @@ RSpec.describe "v1 API" do
     end
   end
 
-  it "has a home page linking to it" do
+  it "has a home page with the app's name, icon and GitHub link" do
     get "/"
-    expect(response.body).to include("/v1/latest.json")
+    expect(response.body).to include("Aquatic Park", "icon.png", "https://github.com/bensheldon/aquatic-park")
   end
 end
