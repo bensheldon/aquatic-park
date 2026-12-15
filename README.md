@@ -4,7 +4,7 @@ Swim conditions for Aquatic Park in San Francisco: the current at Pier 35, the t
 
 | Folder | What |
 | --- | --- |
-| [`ios/`](ios/) | Native SwiftUI iPhone app (TestFlight) |
+| [`ios/`](ios/) | Native SwiftUI iPhone app ([join the TestFlight beta](https://testflight.apple.com/join/CS7Xuk3d)) |
 | [`api/`](api/) | Rails + Parklife static JSON API on GitHub Pages; hourly data in the `data` branch |
 
 The data feeds are all public (NOAA CO-OPS, National Weather Service, SFPUC via DataSF, Surfrider SF, SERC's YouTube stream). The iOS README lists them.

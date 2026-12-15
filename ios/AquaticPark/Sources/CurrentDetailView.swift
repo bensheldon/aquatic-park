@@ -7,7 +7,17 @@ import SwiftUI
 @MainActor @Observable
 final class Scrub {
     /// `-scrubHours N` on launch starts N hours from now (for screenshots).
-    var time = Date().addingTimeInterval(UserDefaults.standard.double(forKey: "scrubHours") * 3600)
+    private(set) var time = Date().addingTimeInterval(UserDefaults.standard.double(forKey: "scrubHours") * 3600)
+    /// Parked at now (not scrubbed away). A tab that appears, or the app coming back, then shows
+    /// the current time, not the moment it was last parked: that would count as "traveling".
+    private(set) var live = UserDefaults.standard.double(forKey: "scrubHours") == 0
+    /// The time a tab should show when it appears.
+    var resolved: Date { live ? Date() : time }
+    func set(_ t: Date) {
+        time = t
+        let l = abs(t.timeIntervalSinceNow) <= 120
+        if l != live { live = l }
+    }
     /// Where a double tap jumped from, so the next double tap can go back.
     var returnTo: Date?
     /// Bumped when the selected tab is tapped again.
@@ -26,9 +36,10 @@ struct CurrentDetailView: View {
     /// This screen's own copy of the time, so hidden tabs don't redraw on every frame while another
     /// tab scrubs. It's written through to the shared Scrub, and picked up from it on appear.
     @State private var localTime = Date()
+    @Environment(\.scenePhase) private var scenePhase
     private var time: Date {
         get { localTime }
-        nonmutating set { localTime = newValue; scrub.time = newValue }
+        nonmutating set { localTime = newValue; scrub.set(newValue) }
     }
     @State private var currentScroll = ScrollPosition()
     @State private var tideScroll = ScrollPosition()
@@ -96,12 +107,16 @@ struct CurrentDetailView: View {
         .backToNowBar(traveling: traveling) { jumpToNow() }
         // Follow the clock while parked at now.
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
-            if !traveling && !scrolling && !jumping { scroll(to: Date(), animated: false) }
+            if (scrub.live || !traveling) && !scrolling && !jumping { scroll(to: Date(), animated: false) }
         }
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
         .onAppear {
-            if abs(localTime.timeIntervalSince(scrub.time)) > 1 { scroll(to: scrub.time, animated: false); localTime = scrub.time }
+            let t = scrub.resolved
+            if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, scrub.live, !scrolling, !jumping { scroll(to: Date(), animated: false) }
         }
         .onChange(of: scrub.reselect) {
             guard scrub.reselectedTab == (panel == .tide ? .current : panel == .water ? .water : .weather) else { return }

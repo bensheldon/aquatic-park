@@ -18,6 +18,7 @@ struct BayMapView: View {
     /// Local copy of the time (written through to the shared Scrub), so the other tabs don't redraw
     /// while the map scrubs.
     @State private var time = Date()
+    @Environment(\.scenePhase) private var scenePhase
     private var now: Date { time }
     private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
     /// Arrows only change every 5 minutes of map time, so scrubbing doesn't rebuild ~130
@@ -72,7 +73,10 @@ struct BayMapView: View {
             withAnimation(.smooth(duration: 0.5)) { camera = Self.home }
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in
-            if !traveling && !scrolling { scrollStrip(to: t) }
+            if (scrub.live || !traveling) && !scrolling { scrollStrip(to: t) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, scrub.live, !scrolling { scrollStrip(to: Date()) }
         }
     }
 
@@ -157,11 +161,11 @@ struct BayMapView: View {
                     .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
                         guard scrolling, pph > 0 else { return }
                         time = bounds.lowerBound.addingTimeInterval(Double(x / pph) * 3600)
-                        scrub.time = time
+                        scrub.set(time)
                     }
                     .onScrollPhaseChange { _, phase in scrolling = phase == .interacting || phase == .decelerating }
                 }
-                .onAppear { stripPPH = pph; scrollStrip(to: scrub.time) }
+                .onAppear { stripPPH = pph; scrollStrip(to: scrub.resolved) }
                 .onChange(of: pph) { stripPPH = pph; scrollStrip(to: now) }
             }
             .frame(height: 52)
@@ -176,7 +180,7 @@ struct BayMapView: View {
         guard stripPPH > 0 else { return }
         let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
         time = clamped
-        scrub.time = clamped
+        scrub.set(clamped)
         stripScroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * stripPPH)
     }
 
