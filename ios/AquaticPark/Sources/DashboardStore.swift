@@ -76,6 +76,21 @@ final class DashboardStore {
         return try await get("\(Self.noaa)?\(q)&units=english&time_zone=lst_ldt&format=json&application=aquatic_park_ios")
     }
 
+    /// A refresh that the user asked for is running. The navigation bar shows a spinner.
+    var userRefreshing = false
+
+    /// A refresh that the user asked for, by tapping the selected tab again. The spinner stays
+    /// at least 0.8 seconds, so it's visible even when nothing has changed and the server answers
+    /// at once.
+    func userRefresh() async {
+        if userRefreshing { return }
+        userRefreshing = true
+        async let minimum: Void? = try? Task.sleep(for: .seconds(0.8))
+        await refresh()
+        _ = await minimum
+        userRefreshing = false
+    }
+
     /// Fetches every feed in parallel. A failing feed keeps its previous data and is listed in `failed`.
     func refresh() async {
         if isLoading { return }

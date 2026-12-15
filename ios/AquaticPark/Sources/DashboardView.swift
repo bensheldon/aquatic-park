@@ -52,10 +52,15 @@ struct DashboardView: View {
 
     private func tabs(now: Date) -> some View {
         let preview = TabPreview(store: store, now: now)
-        // Tapping the tab that's already selected: iOS scrolls its scroll view to the top, which
-        // would desync the charts. Treat it as "back to now" instead (like scroll-to-top for time).
+        // Tapping the tab that's already selected. iOS would scroll its scroll view to the top,
+        // which would put the charts out of step. Instead it refreshes and goes back to now.
         let selection = Binding<Tab>(get: { tab }, set: { new in
-            if new == tab, new != .camera { scrub.reselectedTab = new; scrub.reselect += 1 }
+            if new == tab {
+                // Tapping the selected tab again checks for new data,
+                Task { await store.userRefresh() }
+                // and goes back to now.
+                if new != .camera { scrub.reselectedTab = new; scrub.reselect += 1 }
+            }
             tab = new
         })
         return TabView(selection: selection) {
@@ -102,6 +107,7 @@ struct DashboardView: View {
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle(title)
+            .refreshIndicator(store.userRefreshing)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }

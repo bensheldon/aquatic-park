@@ -86,6 +86,7 @@ struct CurrentDetailView: View {
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
         .navigationTitle(panel == .tide ? "Current & Tide" : panel == .weather ? "Current & Weather" : "Current & Water")
+        .refreshIndicator(store.userRefreshing)
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.

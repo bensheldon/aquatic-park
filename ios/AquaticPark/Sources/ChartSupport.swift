@@ -225,3 +225,22 @@ extension View {
         modifier(BackToNowBar(traveling: traveling, action: action))
     }
 }
+
+/// A spinner at the right of the navigation bar while a refresh that the user asked for runs.
+struct RefreshIndicator: ViewModifier {
+    let refreshing: Bool
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if refreshing {
+                    ProgressView().tint(.white).accessibilityLabel("Refreshing").accessibilityIdentifier("refreshing")
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func refreshIndicator(_ refreshing: Bool) -> some View { modifier(RefreshIndicator(refreshing: refreshing)) }
+}

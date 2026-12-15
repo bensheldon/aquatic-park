@@ -113,8 +113,10 @@ final class BayCurrentsStore {
         s.live ? observed[s.id]?.1 : predictions[s.id]?.current(at: t)
     }
 
+    /// Loads the bay data, or checks it again. The API rebuilds it every hour, and a conditional
+    /// request means an unchanged file isn't downloaded again.
     func load() async {
-        if isLoading || !predictions.isEmpty { return }
+        if isLoading { return }
         isLoading = true
         defer { isLoading = false }
         // Only the API's v1/bay.json: one request instead of ~130. No fallback to NOAA, which
@@ -145,11 +147,8 @@ final class BayCurrentsStore {
         return true
     }
 
-    /// A copy saved in the last 15 minutes, or a conditional request to the API.
+    /// Always asks the API, with a conditional request.
     private nonisolated func fetch(_ url: String) async -> ResponseCache.Response? {
-        if let d = ResponseCache.fresh(url, maxAge: 15 * 60) {
-            return ResponseCache.Response(data: d, validators: ResponseCache.validators(url), notModified: true)
-        }
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
         r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")

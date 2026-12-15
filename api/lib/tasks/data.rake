@@ -5,9 +5,7 @@ namespace :data do
   task fetch: :environment do
     now = Time.current
     raw = Feeds.fetch_raw(now)
-    # Bay predictions are ~130 requests and don't change, so refresh them twice a day.
-    age = DataStore.age("noaa-bay-currents")
-    raw["noaa-bay-currents"] = (Feeds.fetch_bay(now) rescue $!) if age.nil? || age > 12.hours
+    raw["noaa-bay-currents"] = (Feeds.fetch_bay(now) rescue $!)
     manifest = DataStore.write(raw, now)
     manifest["errors"].each { |name, message| warn "#{name}: #{message}" }
     puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"

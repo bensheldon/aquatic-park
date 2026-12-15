@@ -42,11 +42,8 @@ class DataStore
     [raw, manifest]
   end
 
-  # How old a source's latest copy is, from the "fetchedAt" inside it (file times aren't kept
-  # by git checkouts), or nil.
-  def self.age(name) = fetched_at(name)&.then { Time.current - _1 }
-
-  # The "fetchedAt" inside a source's latest copy, or nil.
+  # When a source's latest copy was fetched, from the "fetchedAt" inside it, or nil.
+  # File times can't be used, because git checkouts don't keep them.
   def self.fetched_at(name)
     file = path.join("latest", "#{name}.#{extension(name)}")
     at = file.exist? && (JSON.parse(file.read)["fetchedAt"] rescue nil)
@@ -54,8 +51,8 @@ class DataStore
   end
 
   # Sources whose last success is older than allowed: { name => last success time or nil }.
-  # Most sources should succeed every hour; bay predictions are refreshed twice a day.
-  STALE_AFTER = Hash.new(3.hours).merge("noaa-bay-currents" => 26.hours, "noaa-water-temp-9414290" => nil) # Golden Gate's sensor is offline
+  # Every source should succeed every hour.
+  STALE_AFTER = Hash.new(3.hours).merge("noaa-water-temp-9414290" => nil) # Golden Gate's sensor is offline
 
   def self.stale_sources(now = Time.current)
     file = path.join("latest", "sources.json")

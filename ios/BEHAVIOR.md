@@ -23,8 +23,8 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: `TimeTravelUITests.testScrubbedTimeShowsBackToNowUntilTapped`.
 6. Double-tapping a chart jumps to now. Double-tapping again, without scrolling in between, goes back to the time you were at.
    Test: manual.
-7. Tapping the tab that's already selected means "back to now". On the Bay tab, it also moves the map back to the whole bay with north up.
-   Test: manual.
+7. Tapping the tab that's already selected checks for new data and goes back to now. While it checks, a spinner shows at the right of the navigation bar for at least 0.8 seconds. On the Bay tab, it also moves the map back to the whole bay with north up.
+   Test: manual. XCUITest waits for animations to finish before it returns from a tap, so a UI test can't see the spinner.
 8. While the app is at now, the charts move forward with the clock once a minute.
    Test: manual.
 
@@ -33,6 +33,8 @@ These are the rules for how the app should act. Each rule names the test that ch
 1. The map doesn't jump when the tab bar hides or a station card appears. The map, card and time dial are in a plain vertical stack, not in a safe-area inset. With an inset, MapKit moves the map whenever the inset changes.
    Test: manual.
 2. The app gets all bay data from the API's `v1/bay.json` and never fetches NOAA stations itself. NOAA blocked a client that fetched about 130 stations at once.
+   Test: manual.
+4. The bay data refreshes with the rest of the data: every hour, on returning to the app after an hour, and when a tab is tapped again. The API fetches new bay predictions every hour.
    Test: manual.
 3. The bay data finishes loading even if SwiftUI rebuilds the view. The load starts in `onAppear`, not `.task`, because SwiftUI cancels a `.task` when the view is rebuilt. That used to leave stations with no predictions.
    Test: manual.

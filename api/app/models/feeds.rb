@@ -101,8 +101,7 @@ module Feeds
 
   # Every current prediction station in the bay and its max/slack events for 3 days, as one JSON
   # document: { "stations": [metadata...], "predictions": { "<id>" => <raw NOAA response> } }.
-  # About 130 requests, so it runs a few at a time and only when the stored copy is old
-  # (predictions don't change).
+  # About 130 requests, so it runs 6 at a time.
   def fetch_bay(now)
     stations = JSON.parse(get(BAY_META)).fetch("stations")
                    .select { |s| BAY_LAT.cover?(s["lat"]) && BAY_LON.cover?(s["lng"]) }

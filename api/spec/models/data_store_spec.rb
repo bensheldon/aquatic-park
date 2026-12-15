@@ -28,14 +28,15 @@ RSpec.describe DataStore do
   end
 
   it "flags sources that haven't succeeded within their window" do
-    described_class.write(Feeds.fetch_raw_names.to_h { [_1, "{}"] }.merge("noaa-bay-currents" => "{}"), now - 4.hours)
-    described_class.write(Feeds.fetch_raw_names.to_h { [_1, "{}"] }.merge("nws-grid" => RuntimeError.new("503")), now)
+    names = Feeds.fetch_raw_names + ["noaa-bay-currents"]
+    described_class.write(names.to_h { [_1, "{}"] }, now - 4.hours)
+    described_class.write(names.to_h { [_1, "{}"] }.merge("nws-grid" => RuntimeError.new("503")), now)
     expect(described_class.stale_sources(now).keys).to eq ["nws-grid"]
   end
 
   it "uses a source's own fetchedAt when sources.json hasn't recorded it yet" do
     FileUtils.mkdir_p(dir.join("latest"))
-    dir.join("latest/noaa-bay-currents.json").write({ fetchedAt: (now - 5.hours).iso8601 }.to_json)
+    dir.join("latest/noaa-bay-currents.json").write({ fetchedAt: (now - 1.hour).iso8601 }.to_json)
     dir.join("latest/sources.json").write(Feeds.fetch_raw_names.to_h { [_1, now.iso8601] }.to_json)
     expect(described_class.stale_sources(now)).to be_empty
   end

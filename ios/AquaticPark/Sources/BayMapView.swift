@@ -62,12 +62,17 @@ struct BayMapView: View {
             }
             .backToNowBar(traveling: traveling) { scrollStrip(to: AppClock.now()) }
             .navigationTitle("Bay Currents")
+            // Also while the bay data reloads after the other data refreshes.
+            .refreshIndicator(dash.userRefreshing || (store.isLoading && !store.predictions.isEmpty))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }
         // Not .task: a view-scoped task gets cancelled when the tab bar rebuilds the view, which
         // left the map with stations but no predictions. This load runs to completion.
-        .onAppear { Task { await store.load() } }
+        .onAppear { if store.predictions.isEmpty { Task { await store.load() } } }
+        // Check the bay data again whenever the other data refreshes: every hour, on returning
+        // to the app after an hour, and when a tab is tapped again.
+        .onChange(of: dash.fetchedAt) { Task { await store.load() } }
         .onChange(of: scrub.reselect) {
             guard scrub.reselectedTab == .bay else { return }
             withAnimation(.smooth(duration: 0.5)) { camera = Self.home }
