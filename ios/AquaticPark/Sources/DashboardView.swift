@@ -65,32 +65,57 @@ struct DashboardView: View {
         })
         return TabView(selection: selection) {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
-                .tabItem { Label { Text(preview.current) } icon: { Image(uiImage: preview.currentIcon) } }
+                .tabItem { Label { Text(preview.current) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
                 .tag(Tab.current)
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .water) }
             .tag(Tab.water)
-            .tabItem { Label { Text(preview.water) } icon: { Image(uiImage: preview.quality.tabIcon) } }
+            .tabItem { Label { Text(preview.water) } icon: { icon(.water, Image(uiImage: preview.quality.tabIcon)) } }
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
             .tag(Tab.weather)
-            .tabItem { Label(preview.weather, systemImage: preview.weatherSymbol) }
+            .tabItem { Label { Text(preview.weather) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
             page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
             .tabItem {
                 // A smaller camera than the default tab icon size, to sit with the custom icons.
                 Label { Text("LiveCam") } icon: {
-                    Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
-                        .withRenderingMode(.alwaysTemplate))
+                    icon(.camera, Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
+                        .withRenderingMode(.alwaysTemplate)))
                 }
             }
             // Prototype: currents at every NOAA station in the bay.
             BayMapView(dash: store, scrub: scrub)
-                .tabItem { Label("Bay", systemImage: "map") }
+                .tabItem { Label { Text("Bay") } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         .tint(preview.currentColor)
+        // Turns the refresh arrow while a refresh runs. The timer only changes state then.
+        .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
+            if store.userRefreshing { spinFrame += 1 }
+        }
     }
+
+    /// The tab's icon, or a turning refresh arrow while the user's refresh runs on that tab.
+    /// A tab bar icon can only be an image, so the arrow turns by swapping rotated images.
+    private func icon(_ t: Tab, _ normal: Image) -> Image {
+        guard store.userRefreshing, t == tab else { return normal }
+        return Image(uiImage: Self.spinnerFrames[spinFrame % Self.spinnerFrames.count])
+    }
+
+    @State private var spinFrame = 0
+
+    private static let spinnerFrames: [UIImage] = {
+        let symbol = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
+        let size = CGSize(width: 26, height: 26)
+        return (0..<12).map { i in
+            UIGraphicsImageRenderer(size: size).image { ctx in
+                ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
+                ctx.cgContext.rotate(by: CGFloat(i) * .pi / 6)
+                symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
+            }.withRenderingMode(.alwaysTemplate)
+        }
+    }()
 
     /// A scrolling tab with pull-to-refresh, redrawn every minute so "now" stays current.
     private func page<Content: View>(_ title: String, tab: Tab, @ViewBuilder content: @escaping (Date) -> Content) -> some View {
@@ -107,7 +132,6 @@ struct DashboardView: View {
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle(title)
-            .refreshIndicator(store.userRefreshing)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }

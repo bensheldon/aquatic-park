@@ -62,8 +62,6 @@ struct BayMapView: View {
             }
             .backToNowBar(traveling: traveling) { scrollStrip(to: AppClock.now()) }
             .navigationTitle("Bay Currents")
-            // Also while the bay data reloads after the other data refreshes.
-            .refreshIndicator(dash.userRefreshing || (store.isLoading && !store.predictions.isEmpty))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }
