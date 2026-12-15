@@ -44,10 +44,13 @@ class DataStore
 
   # How old a source's latest copy is, from the "fetchedAt" inside it (file times aren't kept
   # by git checkouts), or nil.
-  def self.age(name)
+  def self.age(name) = fetched_at(name)&.then { Time.current - _1 }
+
+  # The "fetchedAt" inside a source's latest copy, or nil.
+  def self.fetched_at(name)
     file = path.join("latest", "#{name}.#{extension(name)}")
     at = file.exist? && (JSON.parse(file.read)["fetchedAt"] rescue nil)
-    at ? Time.current - Time.zone.parse(at) : nil
+    at ? Time.zone.parse(at) : nil
   end
 
   # Sources whose last success is older than allowed: { name => last success time or nil }.
@@ -61,7 +64,7 @@ class DataStore
     names.each_with_object({}) do |name, out|
       limit = STALE_AFTER[name] or next
       # Before sources.json recorded a source, its file's own fetchedAt (bay.json has one).
-      at = health[name] ? Time.zone.parse(health[name]) : age(name)&.then { now - _1 }
+      at = health[name] ? Time.zone.parse(health[name]) : fetched_at(name)
       out[name] = at if at.nil? || now - at > limit
     end
   end
