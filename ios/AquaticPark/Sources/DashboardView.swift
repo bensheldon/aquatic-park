@@ -65,27 +65,27 @@ struct DashboardView: View {
         })
         return TabView(selection: selection) {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
-                .tabItem { Label { Text(preview.current) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
+                .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
                 .tag(Tab.current)
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .water) }
             .tag(Tab.water)
-            .tabItem { Label { Text(preview.water) } icon: { icon(.water, Image(uiImage: preview.quality.tabIcon)) } }
+            .tabItem { Label { Text(title(.water, preview.water)) } icon: { icon(.water, Image(uiImage: preview.quality.tabIcon)) } }
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
             .tag(Tab.weather)
-            .tabItem { Label { Text(preview.weather) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
+            .tabItem { Label { Text(title(.weather, preview.weather)) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
             page("SERC Webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
             .tabItem {
                 // A smaller camera than the default tab icon size, to sit with the custom icons.
-                Label { Text("LiveCam") } icon: {
+                Label { Text(title(.camera, "LiveCam")) } icon: {
                     icon(.camera, Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
                         .withRenderingMode(.alwaysTemplate)))
                 }
             }
             // Prototype: currents at every NOAA station in the bay.
             BayMapView(dash: store, scrub: scrub)
-                .tabItem { Label { Text("Bay") } icon: { icon(.bay, Image(systemName: "map")) } }
+                .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
@@ -104,6 +104,11 @@ struct DashboardView: View {
     }
 
     @State private var spinFrame = 0
+
+    /// The tab's label, or "Loading" while the user's refresh runs on that tab.
+    private func title(_ t: Tab, _ normal: String) -> String {
+        store.userRefreshing && t == tab ? "Loading" : normal
+    }
 
     private static let spinnerFrames: [UIImage] = {
         // Gray, not the tab's highlight color, so it reads as "loading".
