@@ -189,19 +189,22 @@ struct BackToNowBar: ViewModifier {
                     .onChange(of: g.safeAreaInsets.bottom) { _, v in measure(v) }
             })
             .overlay(alignment: .bottom) {
-                Button(action: action) {
-                    Label("Back to now", systemImage: "arrow.uturn.backward")
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
+                // Only in the view while traveling, so VoiceOver and UI tests see it only then.
+                if traveling {
+                    Button(action: action) {
+                        Label("Back to now", systemImage: "arrow.uturn.backward")
+                            .font(.system(size: 15, weight: .semibold))
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .accessibilityIdentifier("backToNow")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    // Centered where the floating tab bar sits, above the home indicator.
+                    .padding(.bottom, max(0, reservedBottom - 50))
+                    .ignoresSafeArea(.container, edges: .bottom)
+                    .transition(.opacity)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                // Centered where the floating tab bar sits, above the home indicator.
-                .padding(.bottom, max(0, reservedBottom - 50))
-                .opacity(traveling ? 1 : 0)
-                .allowsHitTesting(traveling)
-                .ignoresSafeArea(.container, edges: .bottom)
             }
             .toolbar(traveling ? .hidden : .visible, for: .tabBar)
             .animation(.easeInOut(duration: 0.25), value: traveling)

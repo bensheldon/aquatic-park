@@ -17,10 +17,10 @@ struct BayMapView: View {
 
     /// Local copy of the time (written through to the shared Scrub), so the other tabs don't redraw
     /// while the map scrubs.
-    @State private var time = Date()
+    @State private var time = AppClock.now()
     @Environment(\.scenePhase) private var scenePhase
     private var now: Date { time }
-    private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
+    private var traveling: Bool { !scrub.followsNow && Scrub.isTraveling(time, now: AppClock.now()) }
     /// Arrows only change every 5 minutes of map time, so scrubbing doesn't rebuild ~130
     /// annotations on every frame.
     private var arrowTime: Date { Date(timeIntervalSince1970: (time.timeIntervalSince1970 / 300).rounded() * 300) }
@@ -60,7 +60,7 @@ struct BayMapView: View {
                 if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
                 timeStrip
             }
-            .backToNowBar(traveling: traveling) { scrollStrip(to: Date()) }
+            .backToNowBar(traveling: traveling) { scrollStrip(to: AppClock.now()) }
             .navigationTitle("Bay Currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
@@ -72,11 +72,11 @@ struct BayMapView: View {
             guard scrub.reselectedTab == .bay else { return }
             withAnimation(.smooth(duration: 0.5)) { camera = Self.home }
         }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { t in
-            if (scrub.live || !traveling) && !scrolling { scrollStrip(to: t) }
+        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
+            if !traveling && !scrolling { scrollStrip(to: AppClock.now()) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, scrub.live, !scrolling { scrollStrip(to: Date()) }
+            if phase == .active, scrub.followsNow, !scrolling { scrollStrip(to: AppClock.now()) }
         }
     }
 
@@ -131,7 +131,7 @@ struct BayMapView: View {
     // MARK: - Time strip: Pier 35's current over a day; slide it to move the whole map in time.
 
     /// The dial covers 12 h back to 36 h ahead of when the map opened (the predictions' span).
-    @State private var opened = Date()
+    @State private var opened = AppClock.now()
     private var bounds: ClosedRange<Date> { opened.addingTimeInterval(-12 * 3600)...opened.addingTimeInterval(36 * 3600) }
     private static let hoursOnScreen = 8.0
 
@@ -154,18 +154,18 @@ struct BayMapView: View {
                         Color.clear.contentShape(Rectangle())
                             .frame(width: CGFloat(bounds.upperBound.timeIntervalSince(bounds.lowerBound) / 3600) * pph + geo.size.width,
                                    height: geo.size.height)
-                            .onTapGesture(count: 2) { scrollStrip(to: Date()) }
+                            .onTapGesture(count: 2) { scrollStrip(to: AppClock.now()) }
                     }
                     .scrollIndicators(.hidden)
                     .scrollPosition($stripScroll)
                     .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
                         guard scrolling, pph > 0 else { return }
                         time = bounds.lowerBound.addingTimeInterval(Double(x / pph) * 3600)
-                        scrub.set(time)
+                        scrub.select(time)
                     }
                     .onScrollPhaseChange { _, phase in scrolling = phase == .interacting || phase == .decelerating }
                 }
-                .onAppear { stripPPH = pph; scrollStrip(to: scrub.resolved) }
+                .onAppear { stripPPH = pph; scrollStrip(to: scrub.timeToShow) }
                 .onChange(of: pph) { stripPPH = pph; scrollStrip(to: now) }
             }
             .frame(height: 52)
@@ -180,7 +180,7 @@ struct BayMapView: View {
         guard stripPPH > 0 else { return }
         let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
         time = clamped
-        scrub.set(clamped)
+        scrub.select(clamped)
         stripScroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * stripPPH)
     }
 
@@ -261,7 +261,7 @@ struct TimeDial: View {
             t += 15 * 60
         }
         let traveling = markerColor != .white
-        if traveling { ctx.nowLine(x: axis.x(Date()), top: 0, bottom: base) }
+        if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: 0, bottom: base) }
         ctx.marker(from: CGPoint(x: axis.x(marker), y: 0), to: CGPoint(x: axis.x(marker), y: base + 2), traveling: traveling)
     }
 }

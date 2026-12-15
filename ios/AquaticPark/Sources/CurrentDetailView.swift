@@ -3,29 +3,6 @@ import SwiftUI
 /// Full-screen current + tide at a chosen time. The charts sit under real (invisible) ScrollViews:
 /// scrolling the current up/down or the tide left/right uses native iOS scroll physics, and the
 /// scroll offset is the time. Both charts, the readouts and the other scroll view follow along.
-/// The scrubbed time, shared by the Current, Weather and Water tabs so switching tabs keeps it.
-@MainActor @Observable
-final class Scrub {
-    /// `-scrubHours N` on launch starts N hours from now (for screenshots).
-    private(set) var time = Date().addingTimeInterval(UserDefaults.standard.double(forKey: "scrubHours") * 3600)
-    /// Parked at now (not scrubbed away). A tab that appears, or the app coming back, then shows
-    /// the current time, not the moment it was last parked: that would count as "traveling".
-    private(set) var live = UserDefaults.standard.double(forKey: "scrubHours") == 0
-    /// The time a tab should show when it appears.
-    var resolved: Date { live ? Date() : time }
-    func set(_ t: Date) {
-        time = t
-        let l = abs(t.timeIntervalSinceNow) <= 120
-        if l != live { live = l }
-    }
-    /// Where a double tap jumped from, so the next double tap can go back.
-    var returnTo: Date?
-    /// Bumped when the selected tab is tapped again.
-    var reselect = 0
-    /// Which tab was tapped again, so only that tab reacts.
-    var reselectedTab: Tab?
-}
-
 struct CurrentDetailView: View {
     let store: DashboardStore
     let scrub: Scrub
@@ -35,11 +12,20 @@ struct CurrentDetailView: View {
     /// The time shown. Derived from whichever scroll view is moving.
     /// This screen's own copy of the time, so hidden tabs don't redraw on every frame while another
     /// tab scrubs. It's written through to the shared Scrub, and picked up from it on appear.
-    @State private var localTime = Date()
+    @State private var localTime: Date
+
+    init(store: DashboardStore, scrub: Scrub, panel: Panel) {
+        self.store = store
+        self.scrub = scrub
+        self.panel = panel
+        // Start from the shared time. The charts' onAppear runs before this view's, so starting
+        // from now would overwrite a time that the user had selected.
+        _localTime = State(initialValue: scrub.timeToShow)
+    }
     @Environment(\.scenePhase) private var scenePhase
     private var time: Date {
         get { localTime }
-        nonmutating set { localTime = newValue; scrub.set(newValue) }
+        nonmutating set { localTime = newValue; scrub.select(newValue) }
     }
     @State private var currentScroll = ScrollPosition()
     @State private var tideScroll = ScrollPosition()
@@ -64,7 +50,7 @@ struct CurrentDetailView: View {
 
 
     /// Showing a time other than now.
-    private var traveling: Bool { abs(time.timeIntervalSinceNow) > 120 }
+    private var traveling: Bool { !scrub.followsNow && Scrub.isTraveling(time, now: AppClock.now()) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -106,17 +92,17 @@ struct CurrentDetailView: View {
         .animation(.easeInOut(duration: 0.25), value: traveling)
         .backToNowBar(traveling: traveling) { jumpToNow() }
         // Follow the clock while parked at now.
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
-            if (scrub.live || !traveling) && !scrolling && !jumping { scroll(to: Date(), animated: false) }
+        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
+            if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
         }
         // New data moves the scrollable range; keep showing the same time.
-        .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : Date(), animated: false) }
+        .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : AppClock.now(), animated: false) }
         .onAppear {
-            let t = scrub.resolved
+            let t = scrub.timeToShow
             if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, scrub.live, !scrolling, !jumping { scroll(to: Date(), animated: false) }
+            if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
         }
         .onChange(of: scrub.reselect) {
             guard scrub.reselectedTab == (panel == .tide ? .current : panel == .water ? .water : .weather) else { return }
@@ -190,8 +176,8 @@ struct CurrentDetailView: View {
             if let last = h.last {
                 let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
                 // A reading over 3 hours old is shown grey, with its age.
-                let old = Date().timeIntervalSince(last.t) > 3 * 3600
-                Text(String(format: "%.1f° water", v) + (old ? " · \(Int(Date().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
+                let old = AppClock.now().timeIntervalSince(last.t) > 3 * 3600
+                Text(String(format: "%.1f° water", v) + (old ? " · \(Int(AppClock.now().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.label : Palette.waterTemp)
             }
         }
@@ -254,7 +240,7 @@ struct CurrentDetailView: View {
 
     /// Scrollable data range: the loaded current predictions.
     private var bounds: ClosedRange<Date> {
-        guard let a = store.current.first?.t, let b = store.current.last?.t, a < b else { return Date()...Date() }
+        guard let a = store.current.first?.t, let b = store.current.last?.t, a < b else { return AppClock.now()...AppClock.now() }
         return a...b
     }
 
@@ -289,7 +275,8 @@ struct CurrentDetailView: View {
         _ = animated
         scrolling = false
         jumping = false
-        time = min(max(t, bounds.lowerBound), bounds.upperBound)
+        // Keep the time inside the data. Before the data loads there are no limits yet.
+        time = store.current.isEmpty ? t : min(max(t, bounds.lowerBound), bounds.upperBound)
         currentScroll.scrollTo(y: offset(t, pph: currentPPH))
         tideScroll.scrollTo(x: offset(t, pph: tidePPH))
     }
@@ -307,7 +294,7 @@ struct CurrentDetailView: View {
     private func jumpToNow() {
         guard traveling else { return }
         returnTo = time
-        scroll(to: Date(), animated: true)
+        scroll(to: AppClock.now(), animated: true)
     }
 
     private func header(_ selected: Date) -> some View {
@@ -327,7 +314,7 @@ struct CurrentDetailView: View {
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.label)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(abs(selected.timeIntervalSinceNow) > 120 ? Palette.travel : Palette.big)
+                    .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.big)
                 Spacer()
                 Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
                 Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)

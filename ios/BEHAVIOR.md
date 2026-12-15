@@ -1,0 +1,47 @@
+# How the app behaves
+
+These are the rules for how the app should act. Each rule names the test that checks it, or says "manual" when only a person can check it. When you fix a bug, add a rule here and a test for it.
+
+## Words used here
+
+- **Now** is the current time.
+- **Scrubbing** means scrolling a chart or the Bay time dial to look at another time.
+- **Time travel** means the charts show a time more than 2 minutes from now. The time marker turns amber and dashed.
+- **The Back to now bar** is the button that takes the place of the tab bar during time travel.
+
+## Time and Back to now
+
+1. All tabs share the selected time. If you scrub on one tab and switch to another, the other tab shows the same time.
+   Test: manual. The tab bar is hidden during time travel, so a UI test can't switch tabs then.
+2. If you leave the app at now, it stays at now. This holds when you switch tabs and when the app returns from the background, however much time has passed. The Back to now bar doesn't appear.
+   Tests: `ScrubTests.testAtNowFollowsTheClock`, `TimeTravelUITests.testSwitchingTabsLaterStaysAtNow`, `TimeTravelUITests.testComingBackFromTheBackgroundStaysAtNow`.
+3. If you scrub to another time, the app stays at that time until you go back to now.
+   Test: `ScrubTests.testScrubbedAwayStaysPut`.
+4. Time travel starts at more than 2 minutes from now.
+   Test: `ScrubTests.testTravelThresholdIsTwoMinutes`.
+5. During time travel, the tab bar hides and the Back to now bar shows. Tapping it returns to now and brings the tab bar back.
+   Test: `TimeTravelUITests.testScrubbedTimeShowsBackToNowUntilTapped`.
+6. Double-tapping a chart jumps to now. Double-tapping again, without scrolling in between, goes back to the time you were at.
+   Test: manual.
+7. Tapping the tab that's already selected means "back to now". On the Bay tab, it also moves the map back to the whole bay with north up.
+   Test: manual.
+8. While the app is at now, the charts move forward with the clock once a minute.
+   Test: manual.
+
+## Bay map
+
+1. The map doesn't jump when the tab bar hides or a station card appears. The map, card and time dial are in a plain vertical stack, not in a safe-area inset. With an inset, MapKit moves the map whenever the inset changes.
+   Test: manual.
+2. The app gets all bay data from the API's `v1/bay.json` and never fetches NOAA stations itself. NOAA blocked a client that fetched about 130 stations at once.
+   Test: manual.
+3. The bay data finishes loading even if SwiftUI rebuilds the view. The load starts in `onAppear`, not `.task`, because SwiftUI cancels a `.task` when the view is rebuilt. That used to leave stations with no predictions.
+   Test: manual.
+
+## Data
+
+1. In API mode, the app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
+   Test: manual.
+2. If the data is more than 2 hours old, the Current tab shows a warning with its age.
+   Test: manual.
+3. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
+   Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.

@@ -1,0 +1,54 @@
+import XCTest
+@testable import AquaticPark
+
+/// The time rules in ios/BEHAVIOR.md ("Time and Back to now").
+@MainActor
+final class ScrubTests: XCTestCase {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    func scrub(startHours: Double = 0) -> Scrub { Scrub(clock: { [unowned self] in now }, startHours: startHours) }
+
+    func testStartsAtNow() {
+        let s = scrub()
+        XCTAssertTrue(s.followsNow)
+        XCTAssertEqual(s.timeToShow, now)
+    }
+
+    func testAtNowFollowsTheClock() {
+        // Leave a tab (or the app) at now; come back 15 minutes later: it shows the new now,
+        // not the time it was parked at (which would count as traveling).
+        let s = scrub()
+        s.select(now)
+        now += 15 * 60
+        XCTAssertEqual(s.timeToShow, now)
+        XCTAssertFalse(Scrub.isTraveling(s.timeToShow, now: now))
+    }
+
+    func testScrubbedAwayStaysPut() {
+        let s = scrub()
+        let later = now + 3 * 3600
+        s.select(later)
+        XCTAssertFalse(s.followsNow)
+        now += 15 * 60
+        XCTAssertEqual(s.timeToShow, later)
+        XCTAssertTrue(Scrub.isTraveling(s.timeToShow, now: now))
+    }
+
+    func testScrubbingBackToNowFollowsNowAgain() {
+        let s = scrub()
+        s.select(now + 3 * 3600)
+        s.select(now + 60)
+        XCTAssertTrue(s.followsNow)
+    }
+
+    func testTravelThresholdIsTwoMinutes() {
+        XCTAssertFalse(Scrub.isTraveling(now + 120, now: now))
+        XCTAssertTrue(Scrub.isTraveling(now + 121, now: now))
+        XCTAssertTrue(Scrub.isTraveling(now - 121, now: now))
+    }
+
+    func testScrubHoursLaunchArgumentStartsTraveling() {
+        let s = scrub(startHours: 3)
+        XCTAssertFalse(s.followsNow)
+        XCTAssertEqual(s.timeToShow, now + 3 * 3600)
+    }
+}

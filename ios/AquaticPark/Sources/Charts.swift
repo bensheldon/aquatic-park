@@ -66,7 +66,7 @@ struct TideChart: View {
         ctx.stroke(line, with: .color(Palette.tide), lineWidth: 2.5)
 
         let nx = axis.x(marker)
-        if markerColor != .white { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        if markerColor != .white { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
         ctx.marker(from: CGPoint(x: nx, y: top - 4), to: CGPoint(x: nx, y: bottom), traveling: markerColor != .white)
         for e in hilo where axis.contains(e.t) {
             let x = min(max(axis.x(e.t), 26), size.width - 26)
@@ -167,7 +167,7 @@ struct WeatherChart: View {
             c.draw(c.resolve(img), in: CGRect(x: axis.x(h.t) - 8, y: iconY - 8, width: 16, height: 16))
         }
         let traveling = markerColor != .white
-        if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
         ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
     }
 
@@ -216,7 +216,7 @@ struct WaterTempChart: View {
             ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.label, size: 10)
         }
         let traveling = markerColor != .white
-        if traveling { ctx.nowLine(x: axis.x(Date()), top: top, bottom: bottom) }
+        if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
         ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
     }
 }
@@ -350,7 +350,7 @@ struct CurrentChart: View {
         let ny = y(now)
         if markerColor != .white {
             // While time traveling, a dashed line marks the real now.
-            ctx.hLine(y: y(Date()), left: gutter, right: size.width, color: .white.opacity(0.45))
+            ctx.hLine(y: y(AppClock.now()), left: gutter, right: size.width, color: .white.opacity(0.45))
         }
         ctx.marker(from: CGPoint(x: gutter, y: ny), to: CGPoint(x: size.width, y: ny), traveling: markerColor != .white)
         ctx.fill(Path(ellipseIn: CGRect(x: x(v) - 4, y: ny - 4, width: 8, height: 8)), with: .color(markerColor))

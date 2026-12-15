@@ -28,14 +28,14 @@ struct DashboardView: View {
     }()
     /// Ticks every minute so the tab previews stay current. A plain timer, not a TimelineView
     /// around the TabView: that combination spun the main thread when switching tabs.
-    @State private var now = Date()
+    @State private var now = AppClock.now()
     /// Shared scrub time: the Current, Water and Weather tabs are the same screen with a
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
 
     var body: some View {
         tabs(now: now)
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
+        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in now = AppClock.now() }
         // Hourly refresh while the app is on screen.
         .task {
             while !Task.isCancelled {
