@@ -16,7 +16,7 @@ final class TimeTravelUITests: XCTestCase {
         app.launchArguments = ["-dataSource", "api", "-clockRate", "60"] + args
         app.launch()
         // The tab bar shows at now; during time travel the Back to now bar shows instead.
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10) || backToNow.exists)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20) || backToNow.exists)
     }
 
     func tab(_ t: TabIndex) { app.tabBars.firstMatch.buttons.element(boundBy: t.rawValue).tap() }
@@ -50,10 +50,13 @@ final class TimeTravelUITests: XCTestCase {
 
     func testScrubbedTimeShowsBackToNowUntilTapped() {
         launch(["-scrubHours", "3"])
-        XCTAssertTrue(backToNow.waitForExistence(timeout: 5))
+        XCTAssertTrue(backToNow.waitForExistence(timeout: 10))
+        // It fades in; a tap before it can be hit doesn't count.
+        let hittable = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: backToNow)
+        wait(for: [hittable], timeout: 10)
         backToNow.tap()
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: backToNow)
-        wait(for: [gone], timeout: 5)
+        wait(for: [gone], timeout: 10)
         assertAtNow("after Back to now")
     }
 

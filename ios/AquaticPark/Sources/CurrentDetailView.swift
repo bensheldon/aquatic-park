@@ -96,7 +96,7 @@ struct CurrentDetailView: View {
             if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
         }
         // New data moves the scrollable range; keep showing the same time.
-        .onChange(of: store.current.first?.t) { scroll(to: traveling ? time : AppClock.now(), animated: false) }
+        .onChange(of: store.current.first?.t) { resync() }
         .onAppear {
             let t = scrub.timeToShow
             if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
@@ -135,8 +135,8 @@ struct CurrentDetailView: View {
                 }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .current) }
             }
-            .onAppear { currentPPH = pph; scroll(to: time, animated: false) }
-            .onChange(of: pph) { currentPPH = pph; scroll(to: time, animated: false) }
+            .onAppear { currentPPH = pph; resync() }
+            .onChange(of: pph) { currentPPH = pph; resync() }
         }
     }
 
@@ -216,8 +216,8 @@ struct CurrentDetailView: View {
                 }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .tide) }
             }
-            .onAppear { tidePPH = pph; scroll(to: time, animated: false) }
-            .onChange(of: pph) { tidePPH = pph; scroll(to: time, animated: false) }
+            .onAppear { tidePPH = pph; resync() }
+            .onChange(of: pph) { tidePPH = pph; resync() }
         }
     }
 
@@ -282,6 +282,13 @@ struct CurrentDetailView: View {
         time = store.current.isEmpty ? t : min(max(t, bounds.lowerBound), bounds.upperBound)
         currentScroll.scrollTo(y: offset(t, pph: currentPPH))
         tideScroll.scrollTo(x: offset(t, pph: tidePPH))
+    }
+
+    /// Moves the scroll views back into line after a layout or data change: to now if the
+    /// user left the charts at now, otherwise to the time they selected. Using the stored time
+    /// while following now would count as scrolling away from now if that time had gone stale.
+    private func resync() {
+        scroll(to: scrub.followsNow ? AppClock.now() : time, animated: false)
     }
 
     /// Double tap: jump to now; double tap again (without scrolling in between) to go back.

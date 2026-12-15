@@ -171,7 +171,7 @@ struct BayMapView: View {
                     .onScrollPhaseChange { _, phase in scrolling = phase == .interacting || phase == .decelerating }
                 }
                 .onAppear { stripPPH = pph; scrollStrip(to: scrub.timeToShow) }
-                .onChange(of: pph) { stripPPH = pph; scrollStrip(to: now) }
+                .onChange(of: pph) { stripPPH = pph; scrollStrip(to: scrub.followsNow ? AppClock.now() : time) }
             }
             .frame(height: 52)
         }

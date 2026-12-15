@@ -15,6 +15,7 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: manual. The tab bar is hidden during time travel, so a UI test can't switch tabs then.
 2. If you leave the app at now, it stays at now. This holds when you switch tabs and when the app returns from the background, however much time has passed. The Back to now bar doesn't appear.
    Tests: `ScrubTests.testAtNowFollowsTheClock`, `TimeTravelUITests.testSwitchingTabsLaterStaysAtNow`, `TimeTravelUITests.testComingBackFromTheBackgroundStaysAtNow`.
+   When a tab's charts appear or change size, they move back into line with `resync()`. While the app follows now, that uses the current time, not the time the tab last stored. On a phone, a hidden tab's clock stops, so its stored time can be minutes old. Using it made the Back to now bar appear after switching tabs. The simulator keeps hidden tabs' clocks running, so the UI test can't reproduce this.
 3. If you scrub to another time, the app stays at that time until you go back to now.
    Test: `ScrubTests.testScrubbedAwayStaysPut`.
 4. Time travel starts at more than 2 minutes from now.
