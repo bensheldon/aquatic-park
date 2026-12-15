@@ -106,14 +106,16 @@ struct DashboardView: View {
     @State private var spinFrame = 0
 
     private static let spinnerFrames: [UIImage] = {
+        // Gray, not the tab's highlight color, so it reads as "loading".
         let symbol = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
+            .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
         let size = CGSize(width: 26, height: 26)
         return (0..<12).map { i in
             UIGraphicsImageRenderer(size: size).image { ctx in
                 ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
                 ctx.cgContext.rotate(by: CGFloat(i) * .pi / 6)
                 symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
-            }.withRenderingMode(.alwaysTemplate)
+            }.withRenderingMode(.alwaysOriginal)
         }
     }()
 
