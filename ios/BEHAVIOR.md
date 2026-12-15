@@ -25,6 +25,8 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: manual.
 7. Tapping the tab that's already selected checks for new data and goes back to now. While it checks, that tab's icon in the tab bar becomes a gray, turning refresh arrow, and its label says "Loading" in gray, for at least 0.8 seconds. On the Bay tab, it also moves the map back to the whole bay with north up.
    Test: manual. XCUITest waits for animations to finish before it returns from a tap, so a UI test can't see the turning arrow.
+9. If that check can't reach the API, the tab shows a gray crossed-out wifi symbol and "Offline" for 3 seconds, then its usual icon and label. The app keeps showing its saved data.
+   Test: `TimeTravelUITests.testRefreshingWhileOfflineSaysOffline`.
 8. While the app is at now, the charts move forward with the clock once a minute.
    Test: manual.
 

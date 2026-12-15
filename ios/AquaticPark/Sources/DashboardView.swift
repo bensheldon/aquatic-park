@@ -57,7 +57,7 @@ struct DashboardView: View {
         let selection = Binding<Tab>(get: { tab }, set: { new in
             if new == tab {
                 // Tapping the selected tab again checks for new data,
-                Task { await store.userRefresh() }
+                Task { await store.refreshForUser() }
                 // and goes back to now.
                 if new != .camera { scrub.reselectedTab = new; scrub.reselect += 1 }
             }
@@ -89,26 +89,39 @@ struct DashboardView: View {
                 .tag(Tab.bay)
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
-        // Gray while the selected tab shows "Loading", to match its gray arrow.
-        .tint(store.userRefreshing ? Color(uiColor: .systemGray) : preview.currentColor)
+        // Gray while the selected tab shows "Loading" or "Offline", to match its gray icon.
+        .tint(store.userRefresh == .idle ? preview.currentColor : Color(uiColor: .systemGray))
         // Turns the refresh arrow while a refresh runs. The timer only changes state then.
         .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
-            if store.userRefreshing { spinFrame += 1 }
+            if store.userRefresh == .loading { spinFrame += 1 }
         }
     }
 
-    /// The tab's icon, or a turning refresh arrow while the user's refresh runs on that tab.
-    /// A tab bar icon can only be an image, so the arrow turns by swapping rotated images.
+    /// The tab's icon. On the selected tab, during a refresh that the user asked for: a turning
+    /// refresh arrow, then a crossed-out wifi symbol if the app is offline. A tab bar icon can
+    /// only be an image, so the arrow turns by swapping rotated images.
     private func icon(_ t: Tab, _ normal: Image) -> Image {
-        guard store.userRefreshing, t == tab else { return normal }
-        return Image(uiImage: Self.spinnerFrames[spinFrame % Self.spinnerFrames.count])
+        guard t == tab else { return normal }
+        switch store.userRefresh {
+        case .idle: return normal
+        case .loading: return Image(uiImage: Self.spinnerFrames[spinFrame % Self.spinnerFrames.count])
+        case .offline: return Image(uiImage: Self.offlineIcon)
+        }
     }
+
+    private static let offlineIcon = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
+        .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
 
     @State private var spinFrame = 0
 
-    /// The tab's label, or "Loading" while the user's refresh runs on that tab.
+    /// The tab's label, or "Loading" or "Offline" during a refresh that the user asked for.
     private func title(_ t: Tab, _ normal: String) -> String {
-        store.userRefreshing && t == tab ? "Loading" : normal
+        guard t == tab else { return normal }
+        switch store.userRefresh {
+        case .idle: return normal
+        case .loading: return "Loading"
+        case .offline: return "Offline"
+        }
     }
 
     private static let spinnerFrames: [UIImage] = {

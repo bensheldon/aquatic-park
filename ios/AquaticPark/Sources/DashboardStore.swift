@@ -76,20 +76,28 @@ final class DashboardStore {
         return try await get("\(Self.noaa)?\(q)&units=english&time_zone=lst_ldt&format=json&application=aquatic_park_ios")
     }
 
-    /// A refresh that the user asked for is running. The navigation bar shows a spinner.
-    var userRefreshing = false
+    /// What the tab bar shows after the user taps the selected tab again.
+    enum UserRefresh { case idle, loading, offline }
+    var userRefresh: UserRefresh = .idle
 
-    /// A refresh that the user asked for, by tapping the selected tab again. The spinner stays
-    /// at least 0.8 seconds, so it's visible even when nothing has changed and the server answers
-    /// at once.
-    func userRefresh() async {
-        if userRefreshing { return }
-        userRefreshing = true
+    /// A refresh that the user asked for, by tapping the selected tab again. "Loading" stays at
+    /// least 0.8 seconds, so it's visible even when the server answers at once. If the API can't
+    /// be reached, "Offline" shows for 3 seconds instead.
+    func refreshForUser() async {
+        if userRefresh != .idle { return }
+        userRefresh = .loading
         async let minimum: Void? = try? Task.sleep(for: .seconds(0.8))
         await refresh()
         _ = await minimum
-        userRefreshing = false
+        if apiUnreachable {
+            userRefresh = .offline
+            try? await Task.sleep(for: .seconds(3))
+        }
+        userRefresh = .idle
     }
+
+    /// The last refresh couldn't reach the API. The app shows its saved data instead.
+    private var apiUnreachable: Bool { failed.contains("api") }
 
     /// Fetches every feed in parallel. A failing feed keeps its previous data and is listed in `failed`.
     func refresh() async {

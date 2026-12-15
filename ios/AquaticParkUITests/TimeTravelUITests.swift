@@ -56,4 +56,14 @@ final class TimeTravelUITests: XCTestCase {
         wait(for: [gone], timeout: 5)
         assertAtNow("after Back to now")
     }
+
+    func testRefreshingWhileOfflineSaysOffline() {
+        // Nothing listens on port 9, so every request to the API fails.
+        launch(["-apiBaseURL", "http://127.0.0.1:9"])
+        tab(.current)
+        XCTAssertTrue(app.tabBars.buttons["Offline"].waitForExistence(timeout: 5))
+        // It goes back to the tab's own label after a few seconds.
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.tabBars.buttons["Offline"])
+        wait(for: [gone], timeout: 6)
+    }
 }
