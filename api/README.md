@@ -35,7 +35,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 
 ## Endpoints
 
-`v1/latest.json` has everything the app shows: current (Pier 35 curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (latest plus 48 h of readings), water quality (SFPUC posting status, recent city samples, Surfrider), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
+`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (SFPUC posting status, recent city samples, Surfrider), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
 
 ## Code
 
@@ -44,7 +44,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 - `app/models/latest_payload.rb`: builds `v1/latest.json`.
 - `app/controllers/api/v1/latest_controller.rb`, `config/routes.rb`, `Parkfile`.
 
-Sources: NOAA CO-OPS (9414305, SFB1205, 9414290/9414750), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed. None needs a key.
+Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed. None needs a key.
 
 ## Development
 

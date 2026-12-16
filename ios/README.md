@@ -4,7 +4,7 @@ A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, p
 
 - **Webcam**: the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
-- **Current** at North Point, Pier 35 (NOAA SFB1205, 12 ft): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
+- **Current** southwest of Alcatraz Island (NOAA SFB1204, 2 ft deep, 1.1 km from the cove): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
 - **Weather** (NWS gridpoint MTR/85,107): temperature line and chance-of-rain bars over the same window, plus an hourly strip with wind and sky.
 

@@ -173,7 +173,8 @@ struct CurrentDetailView: View {
                 }
             }
         case .water:
-            // The reading at the scrubbed time (history stops at now; later times show the latest).
+            // The temperature at the scrubbed time. From the API it is the Pier 41 model, which runs 48
+            // hours ahead; past its end, the last value shows.
             let h = store.waterTempHistory
             if let last = h.last {
                 let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
@@ -319,7 +320,7 @@ struct CurrentDetailView: View {
             HStack {
                 Text(Self.dayFormatter.string(from: selected))
                 Spacer()
-                SectionLabel("Current · Pier 35")
+                SectionLabel("Current · Alcatraz SW")
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 12) {

@@ -209,7 +209,12 @@ struct WaterTempChart: View {
                 ctx.fill(area, with: .linearGradient(Gradient(colors: [Palette.waterTemp.opacity(0.35), Palette.waterTemp.opacity(0.03)]),
                                                      startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
                 ctx.stroke(line, with: .color(Palette.waterTemp), lineWidth: 2)
-                ctx.fill(Path(ellipseIn: CGRect(x: axis.x(last.t) - 3, y: y(last.v) - 3, width: 6, height: 6)), with: .color(Palette.waterTemp))
+                // A dot at now. The line runs into the forecast.
+                let now = AppClock.now()
+                if axis.contains(now), let first = history.first, first.t <= now {
+                    let v = Parsers.interp(history, at: now)
+                    ctx.fill(Path(ellipseIn: CGRect(x: axis.x(now) - 3, y: y(v) - 3, width: 6, height: 6)), with: .color(Palette.waterTemp))
+                }
             }
             // Scale hints at the left.
             ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
@@ -223,7 +228,7 @@ struct WaterTempChart: View {
 
 // MARK: - Currents
 
-/// Pier 35 current, drawn like the photo frame's sidebar: time runs top to bottom over the
+/// The current southwest of Alcatraz, drawn like the photo frame's sidebar: time runs top to bottom over the
 /// same window as the tide chart, ebb (green) extends left of the slack line, flood (blue) right.
 struct CurrentCard: View {
     let curve: [Point]
@@ -238,7 +243,7 @@ struct CurrentCard: View {
         Card {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    SectionLabel("Current · Pier 35")
+                    SectionLabel("Current · Alcatraz SW")
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary)
                 }

@@ -21,7 +21,6 @@ module Feeds
   STREAM_LOOKUP = "https://serc-live-webcam.ps-07f.workers.dev/embed"
   BEACH = "BAY#211_SL"
   ENTERO_LIMIT = 104
-  WATER_TEMP_STATIONS = [%w[9414290 Golden\ Gate], %w[9414750 Alameda]].freeze
   # NOAA's San Francisco Bay model (SFBOFS), read through NOAA's OPeNDAP server, which returns
   # just the values we ask for as plain text.
   SFBOFS = "https://opendap.co-ops.nos.noaa.gov/thredds/dodsC/NOAA/SFBOFS/MODELS"
@@ -52,13 +51,13 @@ module Feeds
 
   def fetch_raw_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed sfbofs-water-temp] + WATER_TEMP_STATIONS.map { |id, _| "noaa-water-temp-#{id}" }
+       bwtf-surfrider datasf-entero serc-embed sfbofs-water-temp]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
   # The big NWS responses are trimmed to the fields we use; everything else is stored as-is.
   def fetch_raw(now)
-    cur = "station=SFB1205&bin=15&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=86"
+    cur = "station=SFB1204&bin=18&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=86"
     sources = {
       "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=120")) },
       "noaa-current-curve" => -> { get(noaa_url("#{cur}&interval=30")) },
@@ -72,9 +71,6 @@ module Feeds
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
       "sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
     }
-    WATER_TEMP_STATIONS.each do |id, _|
-      sources["noaa-water-temp-#{id}"] = -> { get(noaa_url("station=#{id}&product=water_temperature&begin_date=#{begin_date(now, 48)}&range=50")) }
-    end
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
 
@@ -192,11 +188,10 @@ module Feeds
     {
       "tide" => -> { tide(JSON.parse(raw.fetch("noaa-tide-hilo"))) },
       "current" => -> { current(JSON.parse(raw.fetch("noaa-current-curve")), JSON.parse(raw.fetch("noaa-current-events"))) },
-      "waterTemp" => -> { water_temp(raw, now) },
+      "waterTemp" => -> { water_temp(JSON.parse(raw.fetch("sfbofs-water-temp")), now) },
       "quality" => -> { quality(raw) },
       "weather" => -> { weather(raw) },
-      "webcam" => -> { webcam(raw.fetch("serc-embed")) },
-      "waterTempModel" => -> { water_temp_model(JSON.parse(raw.fetch("sfbofs-water-temp"))) }
+      "webcam" => -> { webcam(raw.fetch("serc-embed")) }
     }.transform_values { |build| build.call rescue $! }
   end
 
@@ -206,30 +201,20 @@ module Feeds
   end
 
   def current(curve, events)
-    { "station" => "SFB1205", "name" => "North Point, Pier 35", "bin" => 15, "depthFt" => 12, "units" => "kt",
+    { "station" => "SFB1204", "name" => "Alcatraz Island, southwest of", "bin" => 18, "depthFt" => 2, "units" => "kt",
       "note" => "positive = flood, negative = ebb",
       "curve" => curve.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } },
       "events" => events.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } } }
   end
 
-  # First station with a reading in the last 3 h.
-  def water_temp(raw, now)
-    WATER_TEMP_STATIONS.each do |id, name|
-      body = raw["noaa-water-temp-#{id}"] or next
-      d = JSON.parse(body) rescue next
-      readings = (d["data"] || []).filter_map { |p| { "t" => noaa_time(p["t"]), "v" => p["v"].to_f } unless p["v"].to_s.empty? }
-      last = readings.last
-      next unless last && now - Time.parse(last["t"]) < 3 * 3600
-      return { "station" => id, "name" => name, "units" => "F", "latest" => last, "history" => readings }
-    end
-    raise "no water temperature station has a recent reading"
-  end
-
-  # The model's forecast at North Point, Pier 41, in °F.
-  def water_temp_model(d)
-    { "station" => "9414305", "name" => "North Point, Pier 41", "source" => "NOAA SFBOFS model", "units" => "F",
-      "run" => d.fetch("run"),
-      "points" => d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } } }
+  # Water temperature at North Point, Pier 41, from NOAA's SFBOFS model: a forecast, not a
+  # measurement. No sensor near Aquatic Park reports one. "latest" is the hour at or before now;
+  # "history" runs from the model run's start to 48 hours later.
+  def water_temp(d, now)
+    points = d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } }
+    latest = points.reverse.find { |p| Time.parse(p["t"]) <= now } || points.first or raise "no SFBOFS water temperatures"
+    { "station" => "9414305", "name" => "Pier 41 model", "source" => "NOAA SFBOFS", "run" => d.fetch("run"), "units" => "F",
+      "latest" => latest, "history" => points }
   end
 
   def duration_hours(d)

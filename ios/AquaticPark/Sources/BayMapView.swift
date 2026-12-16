@@ -4,7 +4,7 @@ import SwiftUI
 /// Prototype: every NOAA current station in SF Bay on a map. Arrows point where the water is
 /// going (blue flood, green ebb), sized by speed; PORTS real-time meters are ringed and marked LIVE.
 struct BayMapView: View {
-    /// The main store: its Pier 35 current curve draws the time strip.
+    /// The main store: its current curve (southwest of Alcatraz) draws the time strip.
     let dash: DashboardStore
     /// Shared with the other tabs, so scrubbing here and there stays in sync.
     let scrub: Scrub
@@ -131,7 +131,7 @@ struct BayMapView: View {
         return pts[Int((deg.truncatingRemainder(dividingBy: 360) + 360 + 11.25) / 22.5) % 16]
     }
 
-    // MARK: - Time strip: Pier 35's current over a day; slide it to move the whole map in time.
+    // MARK: - Time strip: the current southwest of Alcatraz over a day; slide it to move the whole map in time.
 
     /// The dial covers 12 h back to 36 h ahead of when the map opened (the predictions' span).
     @State private var opened = AppClock.now()

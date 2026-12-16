@@ -44,7 +44,8 @@ final class DashboardStore {
     private static let bwtf = "https://bwtf-sf.vercel.app/api/today/"
     private static let dataSF = "https://data.sf.gov/resource/v3fv-x3ux.json?source=BAY%23211_SL&analyte=ENTERO&$order=sample_date%20DESC&$limit=1"
     private static let streamLookup = "https://serc-live-webcam.ps-07f.workers.dev/embed"
-    private static let waterTempStations = [("9414290", "Golden Gate"), ("9414750", "Alameda")]
+    /// Direct mode only. The API uses NOAA's model at Pier 41 instead (see api/).
+    private static let waterTempStations = [("9414290", "Golden Gate")]
 
     /// Generic UA: NWS asks every client to send one.
     static let userAgent = "AquaticParkSwim/1.0 (iOS)"
@@ -156,7 +157,7 @@ final class DashboardStore {
         let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 36, now: now))&range=120"
         // Currents load a wider span (24 h back, 60 h ahead) so the detail view can scrub past the chart window.
         let curWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 24, now: now))&range=86"
-        let cb = "station=SFB1205&bin=15&product=currents_predictions\(curWin)"
+        let cb = "station=SFB1204&bin=18&product=currents_predictions\(curWin)"
 
         async let hiloD = try? noaaGet("station=9414305&product=predictions&datum=MLLW&interval=hilo\(tideWin)")
         async let curD = try? noaaGet(cb + "&interval=30")

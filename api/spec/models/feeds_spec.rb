@@ -34,7 +34,7 @@ RSpec.describe Feeds do
     subject(:sections) { described_class.normalize(fixture_raw, fetched_at) }
 
     it "builds every section" do
-      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "waterTempModel", "weather", "webcam")
+      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "weather", "webcam")
       sections.each { |k, v| expect(v).not_to be_a(Exception), "#{k}: #{v.inspect}" }
     end
 
@@ -48,9 +48,12 @@ RSpec.describe Feeds do
       expect(sections["webcam"]["youtubeId"]).to match(/\A[A-Za-z0-9_-]{11}\z/)
     end
 
-    it "uses the first water temperature station with a recent reading" do
-      expect(sections["waterTemp"]["name"]).to eq "Alameda" # Golden Gate's sensor is offline in the fixture
-      expect(described_class.normalize(fixture_raw, fetched_at + 4.hours)["waterTemp"]).to be_a(RuntimeError)
+    it "takes the water temperature from the SFBOFS model at Pier 41" do
+      d = JSON.parse(fixture_raw.fetch("sfbofs-water-temp"))
+      wt = described_class.water_temp(d, Time.parse(d["times"][3]) + 1800)
+      expect(wt).to include("name" => "Pier 41 model", "run" => d["run"])
+      expect(wt["latest"]).to eq("t" => d["times"][3], "v" => (d["celsius"][3] * 9 / 5.0 + 32).round(1))
+      expect(wt["history"].size).to eq d["times"].size
     end
 
     it "fails only the section whose source is missing" do
@@ -107,13 +110,6 @@ RSpec.describe "Feeds.bay" do
       runs = Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 0))
       expect(runs.first(3)).to eq [Time.utc(2026, 12, 16, 9), Time.utc(2026, 12, 16, 3), Time.utc(2026, 12, 15, 21)]
       expect(Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 31)).first).to eq Time.utc(2026, 12, 16, 15)
-    end
-
-    it "converts the forecast to °F" do
-      d = JSON.parse(fixture_raw.fetch("sfbofs-water-temp"))
-      model = Feeds.water_temp_model(d)
-      expect(model).to include("name" => "North Point, Pier 41", "run" => d["run"])
-      expect(model["points"].first).to eq("t" => d["times"].first, "v" => (d["celsius"].first * 9 / 5.0 + 32).round(1))
     end
   end
 end
