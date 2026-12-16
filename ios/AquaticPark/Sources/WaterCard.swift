@@ -28,10 +28,10 @@ struct WaterCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 SectionLabel("Water")
                 if let tempF {
-                    Text("\(Int(tempF.rounded()))°").font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.big)
-                    if let tempWhere { Text(tempWhere).font(.system(size: 13)).foregroundStyle(Palette.faint) }
+                    Text("\(Int(tempF.rounded()))°").font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
+                    if let tempWhere { Text(tempWhere).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                 } else {
-                    Text("—").foregroundStyle(.gray)
+                    Text("—").foregroundStyle(Palette.secondary)
                 }
             }
         } content: {
@@ -74,10 +74,10 @@ struct WaterCard: View {
             Circle().fill(color).frame(width: 16, height: 16).padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(title).font(.system(size: 17)).foregroundStyle(Palette.small)
-                    if hasUnit { Text("/100mL").font(.system(size: 12)).foregroundStyle(Palette.faint) }
+                    Text(title).font(.system(size: 17)).foregroundStyle(Palette.primary)
+                    if hasUnit { Text("/100mL").font(.system(size: 12)).foregroundStyle(Palette.secondary) }
                 }
-                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(Palette.faint) }
+                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(Palette.secondary) }
             }
         }
         .accessibilityElement(children: .combine)

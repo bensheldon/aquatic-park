@@ -5,10 +5,11 @@ enum Palette {
     static func rgb(_ r: Int, _ g: Int, _ b: Int, _ a: Double = 1) -> Color {
         Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: a)
     }
-    static let label = rgb(0x9A, 0x9A, 0x9A)
-    static let big = rgb(0xF0, 0xF0, 0xF0)
-    static let small = rgb(0xDA, 0xDA, 0xDA)
-    static let faint = rgb(0x8A, 0x8A, 0x8A)
+    /// Text comes in two colors only: primary for values and titles, secondary for labels,
+    /// axis ticks and anything that's waiting or out of date.
+    static let primary = rgb(0xF0, 0xF0, 0xF0)
+    static let secondary = rgb(0x9A, 0x9A, 0x9A)
+    static let secondaryUIColor = UIColor(red: 0x9A / 255.0, green: 0x9A / 255.0, blue: 0x9A / 255.0, alpha: 1)
     static let tide = rgb(0x3A, 0x6F, 0xF0)
     static let tideLabel = rgb(0x9C, 0xB8, 0xFF)
     static let ebb = rgb(0x5C, 0xD6, 0x9A)
@@ -116,7 +117,7 @@ extension GraphicsContext {
         for (t, hr) in axis.hours(where: every) {
             let x = axis.x(t)
             vLine(x: x, top: top, bottom: bottom, color: hr == 0 ? Palette.divider : Palette.grid)
-            draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.label),
+            draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.secondary),
                  at: CGPoint(x: x, y: labelY), anchor: .top)
         }
     }
@@ -139,10 +140,10 @@ struct Card<Header: View, Content: View>: View {
 
 struct SectionLabel: View {
     let text: String
-    var color: Color = Palette.label
-    init(_ text: String, color: Color = Palette.label) { self.text = text; self.color = color }
+    var color: Color = Palette.secondary
+    init(_ text: String, color: Color = Palette.secondary) { self.text = text; self.color = color }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 13, weight: .medium)).tracking(1.2).foregroundStyle(color)
+        Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(color)
     }
 }
 
@@ -198,7 +199,7 @@ struct BackToNowBar: ViewModifier {
                             .background(.ultraThinMaterial, in: Capsule())
                     }
                     .accessibilityIdentifier("backToNow")
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.primary)
                     .frame(maxWidth: .infinity)
                     // Centered where the floating tab bar sits, above the home indicator.
                     .padding(.bottom, max(0, reservedBottom - 50))

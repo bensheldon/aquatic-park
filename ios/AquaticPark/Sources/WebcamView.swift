@@ -17,11 +17,11 @@ struct WebcamView: View {
             }
             HStack(spacing: 6) {
                 Circle().fill(live && !liveFailed ? Color.red : Color.gray).frame(width: 8, height: 8)
-                Text(live && !liveFailed ? "LIVE · SERC" : "STILL · SERC").font(.system(size: 11, weight: .semibold))
+                Text(live && !liveFailed ? "Live · SERC" : "Still · SERC").font(.system(size: 11, weight: .semibold))
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(.black.opacity(0.55), in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.primary)
             .padding(8)
             .allowsHitTesting(false)
         }
@@ -36,7 +36,7 @@ struct WebcamView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .padding(8)
                     .background(.black.opacity(0.55), in: Circle())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.primary)
             }
             .padding(8)
             .accessibilityLabel(live && !liveFailed ? "Show still image" : "Play live video")

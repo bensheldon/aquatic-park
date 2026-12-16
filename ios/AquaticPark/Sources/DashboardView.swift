@@ -73,7 +73,7 @@ struct DashboardView: View {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
             .tag(Tab.weather)
             .tabItem { Label { Text(title(.weather, preview.weather)) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
-            page("SERC Webcam", tab: .camera) { _ in
+            page("SERC webcam", tab: .camera) { _ in
                 WebcamView(streamID: store.streamID)
             }
             .tabItem {
@@ -90,10 +90,13 @@ struct DashboardView: View {
         }
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         // Gray while the selected tab shows "Loading" or "Offline", to match its gray icon.
-        .tint(store.userRefresh == .idle ? preview.currentColor : Color(uiColor: .systemGray))
-        // Turns the refresh arrow while a refresh runs. The timer only changes state then.
-        .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
-            if store.userRefresh == .loading { spinFrame += 1 }
+        .tint(store.userRefresh == .idle ? preview.currentColor : Color(uiColor: Palette.secondaryUIColor))
+        // Turns the refresh arrow 30 times a second, only while a refresh runs.
+        .task(id: store.userRefresh == .loading) {
+            while store.userRefresh == .loading, !Task.isCancelled {
+                spinFrame += 1
+                try? await Task.sleep(for: .seconds(1.0 / 30))
+            }
         }
     }
 
@@ -110,7 +113,7 @@ struct DashboardView: View {
     }
 
     private static let offlineIcon = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
-        .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
+        .withTintColor(Palette.secondaryUIColor, renderingMode: .alwaysOriginal)
 
     @State private var spinFrame = 0
 
@@ -127,12 +130,12 @@ struct DashboardView: View {
     private static let spinnerFrames: [UIImage] = {
         // Gray, not the tab's highlight color, so it reads as "loading".
         let symbol = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
-            .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
+            .withTintColor(Palette.secondaryUIColor, renderingMode: .alwaysOriginal)
         let size = CGSize(width: 26, height: 26)
-        return (0..<12).map { i in
+        return (0..<36).map { i in
             UIGraphicsImageRenderer(size: size).image { ctx in
                 ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
-                ctx.cgContext.rotate(by: CGFloat(i) * .pi / 6)
+                ctx.cgContext.rotate(by: CGFloat(i) * .pi / 18)
                 symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
             }.withRenderingMode(.alwaysOriginal)
         }
@@ -171,7 +174,7 @@ struct DashboardView: View {
             }
         }
         .font(.system(size: 12))
-        .foregroundStyle(Palette.label)
+        .foregroundStyle(Palette.secondary)
         .frame(maxWidth: .infinity)
     }
 }

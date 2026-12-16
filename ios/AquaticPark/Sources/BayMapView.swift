@@ -61,7 +61,7 @@ struct BayMapView: View {
                 timeStrip
             }
             .backToNowBar(traveling: traveling) { scrollStrip(to: AppClock.now()) }
-            .navigationTitle("Bay Currents")
+            .navigationTitle("Bay currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
         }
@@ -88,12 +88,12 @@ struct BayMapView: View {
     private func stationCard(_ s: BayStation) -> some View {
         let c = store.current(for: s, at: now)
         let p = store.predictions[s.id]
-        let color = c.map { s.live ? Color.white : ($0.flood ? Palette.flood : Palette.ebb) } ?? Palette.label
+        let color = c.map { s.live ? Color.white : ($0.flood ? Palette.flood : Palette.ebb) } ?? Palette.secondary
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(s.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.big).lineLimit(1)
+                Text(s.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary).lineLimit(1)
                 Spacer()
-                Button { selectedID = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.label) }
+                Button { selectedID = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.secondary) }
                     .accessibilityLabel("Close")
             }
             if let c {
@@ -101,12 +101,12 @@ struct BayMapView: View {
                     Text(String(format: "%.1f kt", c.knots)).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(color)
                     Text(c.knots < 0.15 ? "Slack" : s.live ? "Measured" : (c.flood ? "Flood" : "Ebb")).foregroundStyle(color)
                     Image(systemName: "arrow.up").fontWeight(.bold).foregroundStyle(color).rotationEffect(.degrees(c.toward))
-                    Text("toward \(Self.compass(c.toward))").foregroundStyle(Palette.small)
+                    Text("toward \(Self.compass(c.toward))").foregroundStyle(Palette.primary)
                     Spacer()
                 }
                 .font(.system(size: 15))
             } else {
-                Text(s.live ? "Live readings only show at now" : "No prediction at this time").font(.system(size: 14)).foregroundStyle(Palette.label)
+                Text(s.live ? "Live readings only show at now" : "No prediction at this time").font(.system(size: 14)).foregroundStyle(Palette.secondary)
             }
             if let p {
                 // The next two turns after the scrubbed time.
@@ -115,10 +115,10 @@ struct BayMapView: View {
                         Text("\(e.type == "slack" ? "Slack" : "Max \(e.type) \(String(format: "%.1f", abs(e.v)))") \(Parsers.clock(e.t))")
                     }
                 }
-                .font(.system(size: 13)).foregroundStyle(Palette.small)
+                .font(.system(size: 13)).foregroundStyle(Palette.primary)
             }
             Text(s.live ? "NOAA PORTS current meter \(s.id)" : "NOAA prediction station \(s.id)\(s.bin.map { ", bin \($0)" } ?? "")")
-                .font(.system(size: 11)).foregroundStyle(Palette.faint)
+                .font(.system(size: 11)).foregroundStyle(Palette.secondary)
         }
         .padding(12)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
@@ -143,7 +143,7 @@ struct BayMapView: View {
             HStack {
                 Text(Self.timeFormatter.string(from: now))
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(traveling ? Palette.travel : Palette.big)
+                    .foregroundStyle(traveling ? Palette.travel : Palette.primary)
                 Spacer()
             }
             GeometryReader { geo in
@@ -197,7 +197,7 @@ struct BayMapView: View {
         HStack(spacing: 14) {
             Label("Ebb", systemImage: "arrow.left").foregroundStyle(Palette.ebb)
             Label("Flood", systemImage: "arrow.right").foregroundStyle(Palette.flood)
-            Text("\(readings.count) stations").foregroundStyle(Palette.label)
+            Text("\(readings.count) stations").foregroundStyle(Palette.secondary)
         }
         .font(.system(size: 12, weight: .medium))
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -260,7 +260,7 @@ struct TimeDial: View {
             ctx.vLine(x: x, top: base - h, bottom: base, color: .white.opacity(minute == 0 ? 0.7 : 0.35), width: minute == 0 ? 1.5 : 1)
             if minute == 0 && hour % 2 == 0 {
                 ctx.draw(Text(hourTickLabel(t, hour)).font(.system(size: 11, weight: hour == 0 ? .bold : .regular))
-                            .foregroundStyle(hour == 0 ? Palette.big : Palette.label),
+                            .foregroundStyle(hour == 0 ? Palette.primary : Palette.secondary),
                          at: CGPoint(x: x, y: base + 3), anchor: .top)
             }
             t += 15 * 60

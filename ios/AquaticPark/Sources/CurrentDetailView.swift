@@ -85,7 +85,7 @@ struct CurrentDetailView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(panel == .tide ? "Current & Tide" : panel == .weather ? "Current & Weather" : "Current & Water")
+        .navigationTitle(panel == .tide ? "Current and tide" : panel == .weather ? "Current and weather" : "Current and water")
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
@@ -151,7 +151,7 @@ struct CurrentDetailView: View {
         case .weather:
             if !store.tempF.isEmpty {
                 let sky = store.hours.last(where: { $0.t <= time })?.sky
-                if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.small).lineLimit(1) }
+                if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.primary).lineLimit(1) }
                 let temp = Int(Parsers.interp(store.tempF, at: time).rounded())
                 let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
                 // NWS gives the direction the wind blows FROM (meteorological convention).
@@ -180,7 +180,7 @@ struct CurrentDetailView: View {
                 // A reading over 3 hours old is shown grey, with its age.
                 let old = AppClock.now().timeIntervalSince(last.t) > 3 * 3600
                 Text(String(format: "%.1f° water", v) + (old ? " · \(Int(AppClock.now().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.label : Palette.waterTemp)
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.secondary : Palette.waterTemp)
             }
         }
     }
@@ -321,10 +321,10 @@ struct CurrentDetailView: View {
                 Spacer()
                 SectionLabel("Current · Pier 35")
             }
-            .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.label)
+            .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.big)
+                    .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
                 Spacer()
                 Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
                 Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)
@@ -375,9 +375,9 @@ struct WaterQualityRow: View {
     private func item(color: Color, text: String, ago: String?) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 10, height: 10)
-            Text(text).foregroundStyle(Palette.small)
+            Text(text).foregroundStyle(Palette.primary)
             if let ago = Parsers.sampledAgo(ago)?.replacingOccurrences(of: "Sampled ", with: "") {
-                Text(ago).foregroundStyle(Palette.faint)
+                Text(ago).foregroundStyle(Palette.secondary)
             }
         }
     }

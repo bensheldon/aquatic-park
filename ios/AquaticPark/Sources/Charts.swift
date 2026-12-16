@@ -14,7 +14,7 @@ struct TideCard: View {
         Card {
             HStack(alignment: .firstTextBaseline) {
                 SectionLabel("Tide")
-                Text(nextTurns).font(.system(size: 15)).foregroundStyle(Palette.small).lineLimit(1)
+                Text(nextTurns).font(.system(size: 15)).foregroundStyle(Palette.primary).lineLimit(1)
                 Spacer()
                 SectionLabel("Pier 41")
             }
@@ -212,8 +212,8 @@ struct WaterTempChart: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: axis.x(last.t) - 3, y: y(last.v) - 3, width: 6, height: 6)), with: .color(Palette.waterTemp))
             }
             // Scale hints at the left.
-            ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.label, size: 10)
-            ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.label, size: 10)
+            ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
+            ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
         }
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
@@ -240,10 +240,10 @@ struct CurrentCard: View {
                 HStack {
                     SectionLabel("Current · Pier 35")
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.label)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary)
                 }
                 if curve.isEmpty {
-                    Text("—").foregroundStyle(.gray)
+                    Text("—").foregroundStyle(Palette.secondary)
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).foregroundStyle(stateColor)
@@ -257,7 +257,7 @@ struct CurrentCard: View {
                                 Text("Max \(m.type) \(String(format: "%.1f", abs(m.v))) · \(Parsers.clock(m.t))")
                             }
                         }
-                        .font(.system(size: 14)).foregroundStyle(Palette.small)
+                        .font(.system(size: 14)).foregroundStyle(Palette.primary)
                     }
                 }
             }
@@ -309,14 +309,14 @@ struct CurrentChart: View {
             ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: mid - dx, y: top - 6), anchor: .bottom)
             ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: mid + dx, y: top - 6), anchor: .bottom)
         }
-        ctx.draw(Text("← EBB").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: gutter, y: 0), anchor: .topLeading)
-        ctx.draw(Text("FLOOD →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: size.width, y: 0), anchor: .topTrailing)
+        ctx.draw(Text("← Ebb").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: gutter, y: 0), anchor: .topLeading)
+        ctx.draw(Text("Flood →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: size.width, y: 0), anchor: .topTrailing)
 
         // Time labels every 6 h in the left gutter; day lines across.
         let axis = TimeAxis(range: r, left: 0, right: 1)
         for (t, hr) in axis.hours(where: { $0 % 6 == 0 }) {
             if hr == 0 { ctx.hLine(y: y(t), left: gutter, right: size.width, color: Palette.divider) }
-            ctx.draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.label), at: CGPoint(x: 0, y: y(t)), anchor: .leading)
+            ctx.draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.secondary), at: CGPoint(x: 0, y: y(t)), anchor: .leading)
         }
         guard let first = pts.first, let last = pts.last else { return }
 
@@ -359,14 +359,16 @@ struct CurrentChart: View {
         for e in events where r.contains(e.t) {
             let ey = y(e.t)
             if e.type == "slack" {
-                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: mid, y: ey), color: .white, size: 10)
+                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: mid, y: ey), color: Palette.primary, size: 10)
             } else {
                 let ebbSide = e.v < 0
                 let color = ebbSide ? Palette.ebb : Palette.flood
                 let px = x(e.v) + (ebbSide ? -5 : 5)
                 let anchor: UnitPoint = ebbSide ? .trailing : .leading
-                ctx.haloText(String(format: "%.1f kt", abs(e.v)), at: CGPoint(x: px, y: ey - 7), anchor: anchor, color: color, size: 11, weight: .semibold)
-                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: px, y: ey + 7), anchor: anchor, color: Palette.label, size: 10)
+                // The arrow points the way the water flows: left on ebb, right on flood.
+                let speed = String(format: "%.1f kt", abs(e.v))
+                ctx.haloText(ebbSide ? "← " + speed : speed + " →", at: CGPoint(x: px, y: ey - 7), anchor: anchor, color: color, size: 11, weight: .semibold)
+                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: px, y: ey + 7), anchor: anchor, color: Palette.secondary, size: 10)
             }
         }
     }
@@ -403,7 +405,7 @@ struct WeatherCard: View {
                 legend("Wind mph", Palette.wind, dashed: true)
                 legend("Rain chance", Palette.rainLabel)
             }
-            .font(.system(size: 11)).foregroundStyle(Palette.label)
+            .font(.system(size: 11)).foregroundStyle(Palette.secondary)
             GeometryReader { geo in
                 let half = geo.size.width / 2
                 // The chart and the forecast share one horizontal scroll view, one column per
@@ -459,17 +461,17 @@ struct WeatherCard: View {
             }
             if let h = hourAtTime {
                 let temp = tempF.isEmpty ? Double(h.temp) : Parsers.interp(tempF, at: time)
-                Text("\(Int(temp.rounded()))°").font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.big)
-                Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.small).lineLimit(1)
+                Text("\(Int(temp.rounded()))°").font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.primary)
+                Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.primary).lineLimit(1)
                 Spacer()
                 if traveling {
                     Button("Now") { jumpToNow() }
                         .font(.system(size: 14, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Palette.primary)
                 } else {
-                    Label(h.wind + " mph", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.small).lineLimit(1)
+                    Label(h.wind + " mph", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.primary).lineLimit(1)
                 }
             }
         }
@@ -605,10 +607,10 @@ struct HourCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(Self.label(hour.t)).font(.system(size: 12)).foregroundStyle(Palette.label)
+            Text(Self.label(hour.t)).font(.system(size: 12)).foregroundStyle(Palette.secondary)
             Image(systemName: symbol(for: hour.sky, at: hour.t)).symbolRenderingMode(.multicolor).font(.system(size: 18)).frame(height: 22)
-            Text("\(hour.temp)°").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.big)
-            Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.small).lineLimit(1).minimumScaleFactor(0.8)
+            Text("\(hour.temp)°").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary)
+            Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.primary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(Self.label(hour.t)), \(hour.temp) degrees, \(hour.sky), wind \(hour.wind) mph")

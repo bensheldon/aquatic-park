@@ -34,3 +34,4 @@ The UI tests use the `-clockRate 60` launch argument, which makes a minute of ap
 - The app gets Bay map data only from the API. Never fetch NOAA stations from the app.
 - Don't commit the Apple team ID. Pass `DEVELOPMENT_TEAM` on the command line.
 - Write comments and docs in plain language. Use the words defined in `ios/BEHAVIOR.md`.
+- App text is in sentence case, never all capitals. Text uses two colors: `Palette.primary` for values and titles, `Palette.secondary` for labels, axis ticks and anything waiting or out of date. Data colors (ebb, flood, tide, temperature and so on) are the exception.
