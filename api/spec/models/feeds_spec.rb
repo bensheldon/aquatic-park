@@ -34,7 +34,7 @@ RSpec.describe Feeds do
     subject(:sections) { described_class.normalize(fixture_raw, fetched_at) }
 
     it "builds every section" do
-      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "weather", "webcam")
+      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "waterTempModel", "weather", "webcam")
       sections.each { |k, v| expect(v).not_to be_a(Exception), "#{k}: #{v.inspect}" }
     end
 
@@ -76,5 +76,44 @@ RSpec.describe "Feeds.bay" do
     s = out["stations"].first
     expect(s).to include("id" => "PCT0291", "lat" => 37.82783, "lon" => -122.43033, "floodDir" => 70, "ebbDir" => 266)
     expect(s["events"].first).to eq("t" => "2026-12-13T05:49:00Z", "type" => "slack", "v" => 0.0)
+  end
+
+  describe "SFBOFS model water temperature" do
+    it "reads OPeNDAP text responses" do
+      names = <<~TXT
+        Dataset {
+            String name_station[station = 3];
+        } NOAA/SFBOFS/x.nc;
+        ---------------------------------------------
+        name_station[3]
+        "x941-4290           ", "x941-4305           ", "Alcatraz            "
+      TXT
+      expect(Feeds.parse_opendap_strings(names)).to eq ["x941-4290", "x941-4305", "Alcatraz"]
+
+      values = <<~TXT
+        ---------------------------------------------
+        time[2]
+        4.404348E8, 4.404384E8
+
+        temp[2][1][1]
+        [0][0], 15.197165
+        [1][0], 15.208086
+      TXT
+      expect(Feeds.parse_opendap_numbers(values, "time")).to eq [440_434_800.0, 440_438_400.0]
+      expect(Feeds.parse_opendap_numbers(values, "temp")).to eq [15.197165, 15.208086]
+    end
+
+    it "tries the newest model runs that should be published, newest first" do
+      runs = Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 0))
+      expect(runs.first(3)).to eq [Time.utc(2026, 12, 16, 9), Time.utc(2026, 12, 16, 3), Time.utc(2026, 12, 15, 21)]
+      expect(Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 31)).first).to eq Time.utc(2026, 12, 16, 15)
+    end
+
+    it "converts the forecast to °F" do
+      d = JSON.parse(fixture_raw.fetch("sfbofs-water-temp"))
+      model = Feeds.water_temp_model(d)
+      expect(model).to include("name" => "North Point, Pier 41", "run" => d["run"])
+      expect(model["points"].first).to eq("t" => d["times"].first, "v" => (d["celsius"].first * 9 / 5.0 + 32).round(1))
+    end
   end
 end

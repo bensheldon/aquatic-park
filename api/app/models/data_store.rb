@@ -52,7 +52,9 @@ class DataStore
 
   # Sources whose last success is older than allowed: { name => last success time or nil }.
   # Every source should succeed every hour.
-  STALE_AFTER = Hash.new(3.hours).merge("noaa-water-temp-9414290" => nil) # Golden Gate's sensor is offline
+  # The SFBOFS model only runs every 6 hours.
+  STALE_AFTER = Hash.new(3.hours).merge("noaa-water-temp-9414290" => nil, # Golden Gate's sensor is offline
+                                        "sfbofs-water-temp" => 9.hours)
 
   def self.stale_sources(now = Time.current)
     file = path.join("latest", "sources.json")

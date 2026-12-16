@@ -22,6 +22,10 @@ module Feeds
   BEACH = "BAY#211_SL"
   ENTERO_LIMIT = 104
   WATER_TEMP_STATIONS = [%w[9414290 Golden\ Gate], %w[9414750 Alameda]].freeze
+  # NOAA's San Francisco Bay model (SFBOFS), read through NOAA's OPeNDAP server, which returns
+  # just the values we ask for as plain text.
+  SFBOFS = "https://opendap.co-ops.nos.noaa.gov/thredds/dodsC/NOAA/SFBOFS/MODELS"
+  SFBOFS_STATION = "941-4305" # North Point, Pier 41
   FALLBACK_STREAM = "pIcWHvl_1SE"
   GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed skyCover].freeze
 
@@ -48,7 +52,7 @@ module Feeds
 
   def fetch_raw_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed] + WATER_TEMP_STATIONS.map { |id, _| "noaa-water-temp-#{id}" }
+       bwtf-surfrider datasf-entero serc-embed sfbofs-water-temp] + WATER_TEMP_STATIONS.map { |id, _| "noaa-water-temp-#{id}" }
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -65,12 +69,55 @@ module Feeds
       "bwtf-replay" => -> { get("#{BWTF}replay") },
       "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
       "datasf-entero" => -> { get(DATASF) },
-      "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") }
+      "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
+      "sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
     }
     WATER_TEMP_STATIONS.each do |id, _|
       sources["noaa-water-temp-#{id}"] = -> { get(noaa_url("station=#{id}&product=water_temperature&begin_date=#{begin_date(now, 48)}&range=50")) }
     end
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
+  end
+
+  # --- SFBOFS model water temperature at North Point, Pier 41 ---
+
+  # The model runs four times a day, at 03, 09, 15 and 21 UTC, and each run's files appear about
+  # 90 minutes later. Tries the newest runs first. Stores the run time and hourly surface
+  # temperatures (°C) for the 48 hours that the run forecasts.
+  def fetch_sfbofs_water_temp(now)
+    sfbofs_runs(now).each do |run|
+      url = "#{SFBOFS}/#{run.strftime("%Y/%m/%d")}/sfbofs.t#{run.strftime("%H")}z.#{run.strftime("%Y%m%d")}.stations.forecast.nc"
+      names = parse_opendap_strings(get("#{url}.ascii?name_station", accept: "text/plain")) rescue next
+      index = names.index { |n| n.include?(SFBOFS_STATION) } or raise "#{SFBOFS_STATION} isn't in the SFBOFS stations"
+      # Every 10th of the 6-minute steps: hourly. Layer 0 is the surface.
+      query = "time[0:10:480],temp[0:10:480][0][#{index}]".gsub("[", "%5B").gsub("]", "%5D")
+      body = get("#{url}.ascii?#{query}", accept: "text/plain")
+      seconds = parse_opendap_numbers(body, "time")
+      celsius = parse_opendap_numbers(body, "temp")
+      epoch = Time.utc(2013, 1, 1) # the files' "seconds since 2013-01-01"
+      return JSON.generate({ "run" => iso(run), "station" => SFBOFS_STATION, "url" => url,
+                             "times" => seconds.map { iso(epoch + _1) }, "celsius" => celsius })
+    end
+    raise "no SFBOFS run found"
+  end
+
+  def sfbofs_runs(now)
+    latest = now.utc - 90 * 60
+    first = Time.utc(latest.year, latest.month, latest.day, (latest.hour - 3) / 6 * 6 + 3)
+    first -= 6 * 3600 if first > latest
+    Array.new(6) { first - _1 * 6 * 3600 }
+  end
+
+  # The values after a "name[n]" line in an OPeNDAP .ascii response.
+  def parse_opendap_numbers(body, name)
+    section = body[/^#{name}\[[^\n]*\n(.*?)(?:\n\n|\z)/m, 1] or raise "no #{name} in SFBOFS response"
+    section.lines.map { |line| line.split(",").last.to_f }.then do |values|
+      # A 1-D array comes as one comma-separated line; a 3-D slice as one "[i][j], value" line each.
+      section.lines.size == 1 ? section.split(",").map(&:to_f) : values
+    end
+  end
+
+  def parse_opendap_strings(body)
+    body.split("---").last.scan(/"([^"]*)"/).flatten.map(&:strip)
   end
 
   def trim_hourly(body)
@@ -148,7 +195,8 @@ module Feeds
       "waterTemp" => -> { water_temp(raw, now) },
       "quality" => -> { quality(raw) },
       "weather" => -> { weather(raw) },
-      "webcam" => -> { webcam(raw.fetch("serc-embed")) }
+      "webcam" => -> { webcam(raw.fetch("serc-embed")) },
+      "waterTempModel" => -> { water_temp_model(JSON.parse(raw.fetch("sfbofs-water-temp"))) }
     }.transform_values { |build| build.call rescue $! }
   end
 
@@ -175,6 +223,13 @@ module Feeds
       return { "station" => id, "name" => name, "units" => "F", "latest" => last, "history" => readings }
     end
     raise "no water temperature station has a recent reading"
+  end
+
+  # The model's forecast at North Point, Pier 41, in °F.
+  def water_temp_model(d)
+    { "station" => "9414305", "name" => "North Point, Pier 41", "source" => "NOAA SFBOFS model", "units" => "F",
+      "run" => d.fetch("run"),
+      "points" => d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } } }
   end
 
   def duration_hours(d)

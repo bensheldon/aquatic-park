@@ -110,6 +110,17 @@ components:
             units: { type: string }
             latest: { $ref: "#/components/schemas/Point" }
             history: { $ref: "#/components/schemas/Points" }
+        waterTempModel:
+          type: object
+          description: NOAA's San Francisco Bay model (SFBOFS) at North Point, Pier 41, next to Aquatic Park. A forecast, not a measurement. Each model run covers 48 hours, hourly, starting at the run time.
+          required: [name, run, points]
+          properties:
+            station: { type: string }
+            name: { type: string }
+            source: { type: string }
+            units: { type: string }
+            run: { $ref: "#/components/schemas/Time" }
+            points: { $ref: "#/components/schemas/Points" }
         quality:
           type: object
           required: [cityStatus, citySample, surfrider]
