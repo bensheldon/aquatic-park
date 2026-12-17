@@ -39,7 +39,7 @@ jobs:
           working-directory: api
           bundler-cache: true
 
-      # Sparse, blobless worktree of the data branch: only latest/ and sources/ are downloaded, never the
+      # Sparse, blobless worktree of the data branch: only sources/ is downloaded, never the
       # hourly archive in raw/. New snapshots are still committed with normal history.
       - name: Check out data branch into api/data
         run: |
@@ -49,7 +49,7 @@ jobs:
             git fetch --depth=1 --filter=blob:none origin data
             sha=$(git rev-parse FETCH_HEAD)
             git worktree add --no-checkout --detach data "$sha"
-            git -C data sparse-checkout set --no-cone /latest/ /sources/
+            git -C data sparse-checkout set --no-cone /sources/
             git -C data checkout --detach "$sha"
           else
             git worktree add --orphan -b data data

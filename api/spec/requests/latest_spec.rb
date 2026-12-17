@@ -4,12 +4,17 @@
 RSpec.describe "v1 API" do
   include Skooma::RSpec[Rails.root.join("docs/api/v1.openapi.yaml")]
 
-  before do
-    allow(DataStore).to receive(:latest).and_return([fixture_raw, fixture_manifest])
-    series = Sources.from_raw(fixture_raw, Time.zone.parse(fixture_manifest["fetchedAt"]))
+  let(:fetched_at) { Time.zone.parse(fixture_manifest["fetchedAt"]) }
+
+  # The stored data, as if every fixture had just been fetched.
+  def store(raw, errors: {})
+    series = Sources.from_raw(raw, fetched_at)
+    allow(Sources).to receive(:summary).and_return({ "fetchedAt" => fixture_manifest["fetchedAt"], "errors" => errors })
     allow(Sources).to receive(:read_all).and_return(series)
-    allow(Sources).to receive(:read) { |source, **| series[source] }
+    allow(Sources).to receive(:read) { |source, **| series[source] || {} }
   end
+
+  before { store(fixture_raw) }
 
   it "is a valid OpenAPI document" do
     expect(skooma_openapi_schema).to be_valid_document
@@ -24,7 +29,7 @@ RSpec.describe "v1 API" do
     end
 
     it "conforms when sources fail" do
-      allow(DataStore).to receive(:latest).and_return([fixture_raw.except("nws-grid"), fixture_manifest.merge("errors" => { "nws-grid" => "503" })])
+      store(fixture_raw.except("nws-grid"), errors: { "nws-grid" => "503" })
       get "/v1/latest.json"
       expect(response).to conform_schema(200)
       expect(response.parsed_body["failed"]).to include("source" => "nws-grid", "error" => "503")
@@ -39,7 +44,7 @@ RSpec.describe "v1 API" do
     end
 
     it "is empty, not missing, before the first bay fetch" do
-      allow(DataStore).to receive(:latest).and_return([fixture_raw.except("noaa-bay-currents"), fixture_manifest])
+      store(fixture_raw.except("noaa-bay-currents"))
       get "/v1/bay.json"
       expect(response).to conform_schema(200)
       expect(response.parsed_body["stations"]).to eq []

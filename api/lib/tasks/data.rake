@@ -1,17 +1,16 @@
 # frozen_string_literal: true
 
 namespace :data do
-  desc "Fetch every source: archive the raw responses and merge each source's points into sources/"
+  desc "Fetch every source and merge each source's points into sources/"
   task fetch: :environment do
     now = Time.current
     raw = Sources::Fetch.fetch_raw(now)
     raw["noaa-bay-currents"] = (Sources::Fetch.fetch_bay(now) rescue $!)
-    manifest = DataStore.write(raw, now)
     # Each source is stored in its own folder, so they're merged in parallel.
-    raw.map { |name, body| Thread.new { Sources.record(name, body, now) rescue warn("#{name}: #{$!.message}") } }.each(&:join)
-    FileUtils.rm_f(DataStore.path.join("latest/sources.json")) # replaced by sources/<source>/status.json
-    manifest["errors"].each { |name, message| warn "#{name}: #{message}" }
-    puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
+    results = raw.to_h { |name, body| [name, Thread.new { Sources.record(name, body, now) }] }.transform_values(&:value)
+    failed = results.select { |_, r| r.is_a?(Exception) }
+    failed.each { |name, error| warn "#{name}: #{error.message}" }
+    puts "Fetched #{results.size} sources#{" (#{failed.size} failed)" if failed.any?}"
   end
 
   desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
@@ -24,29 +23,31 @@ namespace :data do
     puts "All sources fresh"
   end
 
-  desc "Rebuild sources/ from every snapshot in raw/ (needs a full checkout of the data branch, not the sparse one)"
+  desc "Rebuild sources/ from the snapshots in raw/, archived until December 2026 (needs a full checkout of the data branch)"
   task backfill: :environment do
-    snapshots = DataStore.path.glob("raw/*/*/*/*Z").sort
+    snapshots = Sources.path.glob("raw/*/*/*/*Z").sort
     snapshots.each do |dir|
-      fetched_at = DataStore.snapshot_time(dir)
+      fetched_at = Sources.snapshot_time(dir)
       # Snapshots before December 2026 were gzipped; later ones are plain.
       dir.glob("*.{json,html,gz}").each do |f|
         name = f.basename.to_s.sub(/\.(json|html)(\.gz)?\z/, "")
         next if name == "manifest"
         body = f.extname == ".gz" ? Zlib::GzipReader.open(f, &:read) : f.read
-        Sources.record(name, body, fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
+        result = Sources.record(name, body, fetched_at)
+        warn "#{dir.basename} #{name}: #{result.message}" if result.is_a?(Exception)
       end
     end
     puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"
   end
 
-  desc "Copy the captured test responses (spec/fixtures) into DATA_PATH/latest, for building offline"
+  desc "Store the captured test responses (spec/fixtures) in DATA_PATH/sources, for building offline"
   task fake: :environment do
-    dir = DataStore.path.join("latest")
-    FileUtils.mkdir_p(dir)
-    FileUtils.cp(Rails.root.glob("spec/fixtures/*"), dir)
-    fetched_at = Time.zone.parse(JSON.parse(dir.join("manifest.json").read)["fetchedAt"])
-    DataStore.latest.first.each { |name, body| Sources.record(name, body, fetched_at) }
-    puts "Wrote fake data into #{dir}"
+    fixtures = Rails.root.join("spec/fixtures")
+    fetched_at = Time.zone.parse(JSON.parse(fixtures.join("manifest.json").read)["fetchedAt"])
+    fixtures.glob("*.{json,html}").each do |f|
+      name = f.basename.to_s.sub(/\.(json|html)\z/, "")
+      Sources.record(name, f.read, fetched_at) unless name == "manifest"
+    end
+    puts "Wrote fake data into #{Sources.dir}"
   end
 end
