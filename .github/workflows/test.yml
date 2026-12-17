@@ -1,5 +1,8 @@
 name: Test
 
+# Only the API specs run here, on Linux: they're fast and cheap. Everything else, including the
+# iOS tests, runs locally with api/bin/ci, which signs off the commit on GitHub when it passes.
+#
 # Pull requests, and pushes to main. Not every push to a branch: with a pull request open, that
 # ran every job twice.
 on:
@@ -32,71 +35,3 @@ jobs:
           bin/rails data:fake
           bin/parklife build
           test -s build/v1/latest.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: api-build
-          path: api/build/v1/
-
-  # Which parts changed, so the macOS job only runs when the app could be affected.
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      ios: ${{ steps.filter.outputs.ios }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            ios:
-              - "ios/**"
-              - "api/docs/**"
-              - ".github/workflows/test.yml"
-
-  ios:
-    # Runs the app's parser tests against the JSON the API builds right now, not a hand-kept fixture.
-    # macOS runners are slow and costly: only when the app or the API contract changed, and
-    # always on main.
-    needs: [api, changes]
-    if: github.event_name == 'push' || needs.changes.outputs.ios == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: api-build
-          path: api-build
-      - run: cp ../api-build/latest.json AquaticParkTests/Fixtures/latest.json
-      - run: brew install xcodegen && xcodegen generate
-      - name: Pick a simulator
-        run: echo "SIM=$(xcrun simctl list devices available -j | ruby -rjson -e 'puts JSON.parse($stdin.read)["devices"].select { _1.include?("iOS") }.values.flatten.find { _1["name"].start_with?("iPhone") }["udid"]')" >> "$GITHUB_ENV"
-      # Build once; both test steps below run against this build.
-      - name: Build
-        run: |
-          set +e
-          xcodebuild build-for-testing -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -derivedDataPath DerivedData | grep -E "error:|warning: unable|BUILD"
-          exit "${PIPESTATUS[0]}"
-      - name: Unit tests
-        run: |
-          set +e  # grep finding nothing must not end the step; xcodebuild's result decides
-          xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkTests -resultBundlePath UnitTests.xcresult | grep -E "error:|Test Case .*failed|Executed|TEST"
-          exit "${PIPESTATUS[0]}"
-      # UI tests only run on main. They're the slowest part, and GitHub's simulators sometimes time
-      # out launching the app. Run them locally before a release build (see CLAUDE.md).
-      - name: UI tests
-        id: ui
-        if: github.event_name == 'push'
-        run: |
-          set +e  # grep finding nothing must not end the step; xcodebuild's result decides
-          xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkUITests -resultBundlePath UITests.xcresult | grep -E "error:|Test Case .*(failed|passed)|Executed|TEST"
-          exit "${PIPESTATUS[0]}"
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-test-results
-          path: ios/*.xcresult
