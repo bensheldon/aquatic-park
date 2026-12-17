@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require "zlib"
-
 # Raw source responses in the data directory, a checkout of the `data` branch (see bin/data).
 #
-#   raw/YYYY/MM/DD/HHMMZ/<source>.json.gz   one snapshot per fetch, gzipped, kept forever
+#   raw/YYYY/MM/DD/HHMMZ/<source>.json      one snapshot per fetch, kept forever. Plain, not
+#                                           gzipped, so git can store each as a small difference
+#                                           from the similar snapshot an hour before.
 #   raw/YYYY/MM/DD/HHMMZ/manifest.json      when it ran, which sources failed
 #   latest/<source>.json                    the newest good response for each source
 #   latest/manifest.json
@@ -19,7 +19,7 @@ class DataStore
     errors = raw.select { |_, body| body.is_a?(Exception) }.transform_values(&:message)
     raw.except(*errors.keys).each do |name, body|
       file = "#{name}.#{extension(name)}"
-      Zlib::GzipWriter.open(snapshot.join("#{file}.gz")) { |gz| gz.write(body) }
+      File.write(snapshot.join(file), body)
       File.write(latest.join(file), body)
     end
     manifest = { "fetchedAt" => fetched_at.utc.iso8601, "snapshot" => snapshot.relative_path_from(path).to_s, "errors" => errors }

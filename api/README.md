@@ -15,7 +15,7 @@ The repository has three branches:
 The `data` branch:
 
 ```
-raw/YYYY/MM/DD/HHMMZ/<source>.json.gz   one snapshot per fetch, gzipped, kept forever
+raw/YYYY/MM/DD/HHMMZ/<source>.json      one snapshot per fetch, kept forever
 raw/YYYY/MM/DD/HHMMZ/manifest.json      when it ran, which sources failed
 latest/<source>.json                    the newest good response for each source
 latest/manifest.json
@@ -23,7 +23,7 @@ sources/<source>/YYYY-MM.json           that month's points for the source, kept
 sources/<source>/status.json            when the source last succeeded, and its last error
 ```
 
-The raw archive is the record: the API can change and `sources/` can be rebuilt from it (`bin/rails data:backfill`, which needs a full checkout). The large NWS responses are trimmed to the fields we use; a snapshot is about 11 KB gzipped, roughly 100 MB a year.
+The raw archive is the record: the API can change and `sources/` can be rebuilt from it (`bin/rails data:backfill`, which needs a full checkout). The large NWS responses are trimmed to the fields we use. Snapshots are stored as plain files, not gzipped: git compresses what it stores, and keeps each snapshot as a small difference from the similar one an hour before, which it can't do with gzipped files.
 
 `sources/` holds each source's points: measurements, forecasts, predictions and model output, each marked with its kind. A measurement is never replaced by a forecast, and a newer forecast replaces older ones over the span it covers (see `app/models/sources.rb`). Each source has its own folder, so sources are updated in parallel, and a fetch only rewrites the current months. The API is built from these points, 48 hours back to the end of the forecasts.
 

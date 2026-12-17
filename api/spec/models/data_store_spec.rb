@@ -8,11 +8,11 @@ RSpec.describe DataStore do
 
   let(:now) { Time.utc(2026, 12, 13, 19, 55) }
 
-  it "writes a gzipped snapshot and the latest copy, and reads it back" do
+  it "writes a plain snapshot and the latest copy, and reads it back" do
     described_class.write({ "bwtf-replay" => '{"a":1}', "serc-embed" => "<html>" }, now)
     snapshot = described_class.path.join("raw/2026/12/13/1955Z")
-    expect(Zlib::GzipReader.open(snapshot.join("bwtf-replay.json.gz"), &:read)).to eq '{"a":1}'
-    expect(snapshot.join("serc-embed.html.gz")).to exist
+    expect(snapshot.join("bwtf-replay.json").read).to eq '{"a":1}'
+    expect(snapshot.join("serc-embed.html")).to exist
 
     raw, manifest = described_class.latest
     expect(raw).to eq("bwtf-replay" => '{"a":1}', "serc-embed" => "<html>")

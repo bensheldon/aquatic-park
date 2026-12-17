@@ -29,9 +29,12 @@ namespace :data do
     snapshots = DataStore.path.glob("raw/*/*/*/*Z").sort
     snapshots.each do |dir|
       fetched_at = Time.strptime(dir.relative_path_from(DataStore.path.join("raw")).to_s, "%Y/%m/%d/%H%MZ").utc
-      dir.glob("*.gz").each do |gz|
-        name = gz.basename.to_s.sub(/\.(json|html)\.gz\z/, "")
-        Sources.record(name, Zlib::GzipReader.open(gz, &:read), fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
+      # Snapshots before December 2026 were gzipped; later ones are plain.
+      dir.glob("*.{json,html,gz}").each do |f|
+        name = f.basename.to_s.sub(/\.(json|html)(\.gz)?\z/, "")
+        next if name == "manifest"
+        body = f.extname == ".gz" ? Zlib::GzipReader.open(f, &:read) : f.read
+        Sources.record(name, body, fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
       end
     end
     puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"
