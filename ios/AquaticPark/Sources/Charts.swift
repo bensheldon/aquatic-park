@@ -225,8 +225,12 @@ struct WaterTempChart: View {
         // Water quality: a strip along the bottom in each sample's color, from its sample day,
         // fading as the result gets older.
         let strip: CGFloat = 5
-        for band in QualityBand.bands(samples, until: range.upperBound) where band.end > range.lowerBound && band.start < range.upperBound {
-            let a = max(band.start, range.lowerBound), b = min(band.end, range.upperBound)
+        // Only under the temperature line, so the strip is as wide as the chart's data.
+        let drawn = history.filter { axis.contains($0.t) }
+        let from = drawn.first?.t ?? range.lowerBound
+        let to = drawn.last?.t ?? range.upperBound
+        for band in QualityBand.bands(samples, until: range.upperBound) where band.end > from && band.start < to {
+            let a = max(band.start, from), b = min(band.end, to)
             let color = band.over ? Palette.red : Palette.green
             let rect = CGRect(x: axis.x(a), y: bottom - strip, width: max(1, axis.x(b) - axis.x(a)), height: strip)
             ctx.fill(Path(rect), with: .linearGradient(
