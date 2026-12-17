@@ -37,9 +37,28 @@ jobs:
           name: api-build
           path: api/build/v1/
 
+  # Which parts changed, so the macOS job only runs when the app could be affected.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ios:
+              - "ios/**"
+              - "api/docs/**"
+              - ".github/workflows/test.yml"
+
   ios:
     # Runs the app's parser tests against the JSON the API builds right now, not a hand-kept fixture.
-    needs: api
+    # macOS runners are slow and costly: only when the app or the API contract changed, and
+    # always on main.
+    needs: [api, changes]
+    if: github.event_name == 'push' || needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     defaults:
@@ -66,18 +85,17 @@ jobs:
           set +e  # grep finding nothing must not end the step; xcodebuild's result decides
           xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkTests -resultBundlePath UnitTests.xcresult | grep -E "error:|Test Case .*failed|Executed|TEST"
           exit "${PIPESTATUS[0]}"
-      # GitHub's macOS simulators are often 5 to 10 times slower than a Mac, and sometimes time out
-      # launching or relaunching the app. So on pull requests the UI tests report but don't block
-      # merging; on main they must pass. Run them locally before a release build (see CLAUDE.md).
+      # UI tests only run on main. They're the slowest part, and GitHub's simulators sometimes time
+      # out launching the app. Run them locally before a release build (see CLAUDE.md).
       - name: UI tests
         id: ui
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        if: github.event_name == 'push'
         run: |
           set +e  # grep finding nothing must not end the step; xcodebuild's result decides
           xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkUITests -resultBundlePath UITests.xcresult | grep -E "error:|Test Case .*(failed|passed)|Executed|TEST"
           exit "${PIPESTATUS[0]}"
       - name: Upload test results
-        if: failure() || steps.ui.outcome == 'failure'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ios-test-results
