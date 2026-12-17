@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe Feeds do
+RSpec.describe Sources::Fetch do
   let(:fetched_at) { Time.zone.parse(fixture_manifest["fetchedAt"]) }
 
   describe "helpers" do
@@ -31,9 +31,9 @@ RSpec.describe Feeds do
   end
 end
 
-RSpec.describe "Feeds.bay" do
+RSpec.describe "Sources::Fetch.bay" do
   it "turns the stored bay responses into stations with events, skipping stations without data" do
-    out = Feeds.bay(FIXTURES.join("noaa-bay-currents.json").read)
+    out = Sources::Fetch.bay(FIXTURES.join("noaa-bay-currents.json").read)
     expect(out["stations"].size).to eq 1
     s = out["stations"].first
     expect(s).to include("id" => "PCT0291", "lat" => 37.82783, "lon" => -122.43033, "floodDir" => 70, "ebbDir" => 266)
@@ -50,7 +50,7 @@ RSpec.describe "Feeds.bay" do
         name_station[3]
         "x941-4290           ", "x941-4305           ", "Alcatraz            "
       TXT
-      expect(Feeds.parse_opendap_strings(names)).to eq ["x941-4290", "x941-4305", "Alcatraz"]
+      expect(Sources::Fetch.parse_opendap_strings(names)).to eq ["x941-4290", "x941-4305", "Alcatraz"]
 
       values = <<~TXT
         ---------------------------------------------
@@ -61,14 +61,14 @@ RSpec.describe "Feeds.bay" do
         [0][0], 15.197165
         [1][0], 15.208086
       TXT
-      expect(Feeds.parse_opendap_numbers(values, "time")).to eq [440_434_800.0, 440_438_400.0]
-      expect(Feeds.parse_opendap_numbers(values, "temp")).to eq [15.197165, 15.208086]
+      expect(Sources::Fetch.parse_opendap_numbers(values, "time")).to eq [440_434_800.0, 440_438_400.0]
+      expect(Sources::Fetch.parse_opendap_numbers(values, "temp")).to eq [15.197165, 15.208086]
     end
 
     it "tries the newest model runs that should be published, newest first" do
-      runs = Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 0))
+      runs = Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 16, 16, 0))
       expect(runs.first(3)).to eq [Time.utc(2026, 12, 16, 9), Time.utc(2026, 12, 16, 3), Time.utc(2026, 12, 15, 21)]
-      expect(Feeds.sfbofs_runs(Time.utc(2026, 12, 16, 16, 31)).first).to eq Time.utc(2026, 12, 16, 15)
+      expect(Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 16, 16, 31)).first).to eq Time.utc(2026, 12, 16, 15)
     end
   end
 end

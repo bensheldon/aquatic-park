@@ -1,23 +1,22 @@
 # frozen_string_literal: true
 
 namespace :data do
-  desc "Fetch every third-party feed and write the raw responses to the data directory"
+  desc "Fetch every source: archive the raw responses and merge each source's points into sources/"
   task fetch: :environment do
     now = Time.current
-    raw = Feeds.fetch_raw(now)
-    raw["noaa-bay-currents"] = (Feeds.fetch_bay(now) rescue $!)
+    raw = Sources::Fetch.fetch_raw(now)
+    raw["noaa-bay-currents"] = (Sources::Fetch.fetch_bay(now) rescue $!)
     manifest = DataStore.write(raw, now)
-    # Each source's stored series, merged in parallel: one file per source, so they don't touch.
-    raw.reject { |name, body| body.is_a?(Exception) || name == "noaa-bay-currents" }
-       .map { |name, body| Thread.new { Series.update(name, body, now) rescue warn("#{name} series: #{$!.message}") } }
-       .each(&:join)
+    # Each source is stored in its own folder, so they're merged in parallel.
+    raw.map { |name, body| Thread.new { Sources.record(name, body, now) rescue warn("#{name}: #{$!.message}") } }.each(&:join)
+    FileUtils.rm_f(DataStore.path.join("latest/sources.json")) # replaced by sources/<source>/status.json
     manifest["errors"].each { |name, message| warn "#{name}: #{message}" }
     puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
   end
 
   desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
   task check: :environment do
-    stale = DataStore.stale_sources
+    stale = Sources.stale
     if stale.any?
       stale.each { |name, at| warn "#{name}: last succeeded #{at ? "#{((Time.current - at) / 3600).round(1)} h ago" : "never"}" }
       abort "#{stale.size} source(s) are stale"
@@ -32,11 +31,10 @@ namespace :data do
       fetched_at = Time.strptime(dir.relative_path_from(DataStore.path.join("raw")).to_s, "%Y/%m/%d/%H%MZ").utc
       dir.glob("*.gz").each do |gz|
         name = gz.basename.to_s.sub(/\.(json|html)\.gz\z/, "")
-        next if name == "noaa-bay-currents"
-        Series.update(name, Zlib::GzipReader.open(gz, &:read), fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
+        Sources.record(name, Zlib::GzipReader.open(gz, &:read), fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
       end
     end
-    puts "Merged #{snapshots.size} snapshots into #{Series.dir}"
+    puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"
   end
 
   desc "Copy the captured test responses (spec/fixtures) into DATA_PATH/latest, for building offline"
@@ -45,7 +43,7 @@ namespace :data do
     FileUtils.mkdir_p(dir)
     FileUtils.cp(Rails.root.glob("spec/fixtures/*"), dir)
     fetched_at = Time.zone.parse(JSON.parse(dir.join("manifest.json").read)["fetchedAt"])
-    DataStore.latest.first.each { |name, body| Series.update(name, body, fetched_at) unless name == "noaa-bay-currents" }
+    DataStore.latest.first.each { |name, body| Sources.record(name, body, fetched_at) }
     puts "Wrote fake data into #{dir}"
   end
 end

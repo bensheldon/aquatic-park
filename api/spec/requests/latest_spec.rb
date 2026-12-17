@@ -6,7 +6,9 @@ RSpec.describe "v1 API" do
 
   before do
     allow(DataStore).to receive(:latest).and_return([fixture_raw, fixture_manifest])
-    allow(Series).to receive(:read_all).and_return(Series.from_raw(fixture_raw, Time.zone.parse(fixture_manifest["fetchedAt"])))
+    series = Sources.from_raw(fixture_raw, Time.zone.parse(fixture_manifest["fetchedAt"]))
+    allow(Sources).to receive(:read_all).and_return(series)
+    allow(Sources).to receive(:read) { |source, **| series[source] }
   end
 
   it "is a valid OpenAPI document" do

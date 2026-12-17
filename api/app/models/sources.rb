@@ -1,67 +1,120 @@
 # frozen_string_literal: true
 
-# Turns each source's raw response into its stored series (see Series). Times are ISO 8601 UTC;
-# water quality samples are dated, so their "t" is a date.
+# Stored data, kept separately for each source in the data branch:
+#
+#   sources/<source>/status.json   when the source last succeeded, and its last error
+#   sources/<source>/YYYY-MM.json  that month's points, as named series
+#
+# A point has a time "t", its values, a "kind" and, for forecasts, "issued":
+#
+#   kind: "measured"   something a sensor or lab reported
+#         "forecast"   a weather forecast
+#         "prediction" a tide or current prediction
+#         "model"      NOAA's bay model
+#
+# Nothing is ever dropped. Sources are fetched with Sources::Fetch and turned into points with
+# Sources::Parse. What the app sees is decided separately, in LatestPayload.
+#
+# Each source is updated on its own, so sources can be updated in parallel. A fetch only rewrites
+# the months its points fall in; older months never change, so git stores them once.
+#
+# Merging fresh points into stored ones:
+# - A measurement is never replaced by anything that isn't a measurement.
+# - A newer forecast replaces the stored forecasts over the span it covers, so predicted times
+#   that shift (a high tide at 4:12 becoming 4:13) don't leave stale copies behind.
+# - A newer measurement for the same time replaces the stored one (corrections win).
 module Sources
+  # How long a source can go without succeeding before `data:check` fails. Every source is
+  # fetched hourly; NOAA's bay model only runs every 6 hours.
+  STALE_AFTER = Hash.new(3.hours).merge("noaa-sfbofs-water-temp" => 9.hours)
+
   module_function
 
-  def parse(source, body, fetched_at)
-    fetched = Feeds.iso(fetched_at)
-    case source
-    when "noaa-tide-hilo"
-      { "hilo" => mark(Feeds.tide(JSON.parse(body))["hilo"], "prediction", fetched) }
-    when "noaa-current-curve"
-      cp = JSON.parse(body).dig("current_predictions", "cp")
-      { "curve" => mark(cp.map { |p| { "t" => Feeds.noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } }, "prediction", fetched) }
-    when "noaa-current-events"
-      cp = JSON.parse(body).dig("current_predictions", "cp")
-      { "events" => mark(cp.map { |p| { "t" => Feeds.noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } },
-                         "prediction", fetched) }
-    when "sfbofs-water-temp"
-      d = JSON.parse(body)
-      points = d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } }
-      { "temperatureF" => mark(points, "model", d.fetch("run")) }
-    when "nws-grid"
-      g = JSON.parse(body).fetch("properties")
-      issued = g["updateTime"] ? Feeds.iso(Time.parse(g["updateTime"])) : fetched
-      { "temperatureF" => mark(Feeds.series(g.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 }, "forecast", issued),
-        "rainChance" => mark(Feeds.series(g.dig("probabilityOfPrecipitation", "values")), "forecast", issued),
-        "windMph" => mark(Feeds.series(g.dig("windSpeed", "values")) { |kmh| kmh * 0.621371 }, "forecast", issued),
-        "skyCover" => mark(Feeds.series(g.dig("skyCover", "values")), "forecast", issued) }
-    when "nws-hourly"
-      pr = JSON.parse(body).fetch("properties")
-      issued = pr["updateTime"] ? Feeds.iso(Time.parse(pr["updateTime"])) : fetched
-      hourly = pr.fetch("periods").map do |p|
-        { "t" => Feeds.iso(Time.parse(p["startTime"])), "temp" => p["temperature"], "windDir" => p["windDirection"],
-          "windMph" => p["windSpeed"].to_s[/\d+/]&.to_i, "sky" => p["shortForecast"] }
-      end
-      { "hourly" => mark(hourly, "forecast", issued) }
-    when "nws-observations"
-      observed = JSON.parse(body).fetch("features").filter_map do |f|
-        pr = f["properties"]
-        c = pr.dig("temperature", "value") or next
-        { "t" => Feeds.iso(Time.parse(pr["timestamp"])), "v" => (c * 9.0 / 5 + 32).round(1) }
-      end
-      { "temperatureF" => mark(observed, "measured") }
-    when "datasf-entero"
-      samples = JSON.parse(body).map do |r|
-        value = r["data"].to_s
-        { "t" => r["sample_date"].to_s[0, 10], "value" => value,
-          "over" => !value.start_with?("<") && value.delete("^0-9.").to_f > Feeds::ENTERO_LIMIT }
-      end
-      { "samples" => mark(samples, "measured") }
-    when "bwtf-replay"
-      days = JSON.parse(body).dig("stations", Feeds::BEACH) || {}
-      { "status" => mark(days.map { |date, status| { "t" => date, "status" => status } }, "measured") }
-    when "bwtf-surfrider"
-      sr = JSON.parse(body)
-      site = sr["sites"]&.find { |s| s["key"] == Feeds::BEACH } or return { "samples" => [] }
-      { "samples" => mark([{ "t" => site["date"], "value" => site["value"], "over" => site["over"], "caution" => site["caution"], "stale" => site["stale"],
-                             "limit" => sr["limit"], "cautionAt" => sr["caution"] }], "measured") }
+  def dir = DataStore.path.join("sources")
+  def folder(source) = dir.join(source)
+
+  # Records one fetch of a source: the response (a String) or the error (an Exception).
+  def record(source, body, fetched_at)
+    status = status(source)
+    if body.is_a?(Exception)
+      status["lastError"] = { "at" => fetched_at.utc.iso8601, "message" => body.message }
+    else
+      fresh = Parse.parse(source, body, fetched_at)
+      store(source, fresh) if fresh
+      status["lastSuccess"] = fetched_at.utc.iso8601
+    end
+    write(folder(source).join("status.json"), status)
+  end
+
+  def status(source)
+    f = folder(source).join("status.json")
+    f.exist? ? JSON.parse(f.read) : { "source" => source }
+  end
+
+  # Sources that haven't succeeded within STALE_AFTER: { name => last success or nil }.
+  def stale(now = Time.current)
+    (Fetch.source_names + ["noaa-bay-currents"]).each_with_object({}) do |source, out|
+      at = status(source)["lastSuccess"]&.then { Time.zone.parse(_1) }
+      out[source] = at if at.nil? || now - at > STALE_AFTER[source]
     end
   end
 
-  def mark(points, kind, issued = nil)
-    points.map { |p| p.merge("kind" => kind, "issued" => issued).compact }
+  # A source's series from the month of `from` onward: { key => points }.
+  def read(source, from:)
+    month = from.utc.strftime("%Y-%m")
+    files = folder(source).glob("[0-9][0-9][0-9][0-9]-[0-9][0-9].json").select { _1.basename(".json").to_s >= month }.sort
+    files.each_with_object({}) do |f, out|
+      JSON.parse(f.read).fetch("series").each { |key, points| (out[key] ||= []).concat(points) }
+    end
+  end
+
+  def read_all(from:)
+    return {} unless dir.exist?
+    dir.children.select(&:directory?).to_h { [_1.basename.to_s, read(_1.basename.to_s, from: from)] }.compact_blank
+  end
+
+  # Merges fresh points ({ key => points }) into the month files they fall in.
+  def store(source, fresh)
+    months = fresh.values.flatten.map { month_of(_1) }.uniq
+    months.each do |month|
+      f = folder(source).join("#{month}.json")
+      stored = f.exist? ? JSON.parse(f.read).fetch("series") : {}
+      fresh.each do |key, points|
+        in_month = points.select { month_of(_1) == month }
+        stored[key] = merge(stored[key], in_month) if in_month.any?
+      end
+      write(f, { "source" => source, "month" => month, "series" => stored })
+    end
+  end
+
+  # Series built from raw responses alone, without anything stored (for specs and local builds).
+  def from_raw(raw, fetched_at)
+    raw.filter_map do |source, body|
+      next if body.is_a?(Exception)
+      fresh = Parse.parse(source, body, fetched_at) or next
+      [source, fresh.transform_values { |points| merge([], points) }]
+    end.to_h
+  end
+
+  def merge(stored, fresh)
+    stored = Array(stored)
+    fresh = Array(fresh)
+    unmeasured = fresh.reject { measured?(_1) }.map { _1["t"] }
+    from, to = unmeasured.min, unmeasured.max
+    # Keep measurements, and forecasts outside the fresh forecast's span.
+    by_time = stored.reject { |p| !measured?(p) && from && p["t"] >= from && p["t"] <= to }.to_h { [_1["t"], _1] }
+    fresh.each do |p|
+      next if measured?(by_time[p["t"]]) && !measured?(p)
+      by_time[p["t"]] = p
+    end
+    by_time.values.sort_by { _1["t"] }
+  end
+
+  def measured?(point) = point&.dig("kind") == "measured"
+  def month_of(point) = point["t"][0, 7]
+
+  def write(file, data)
+    FileUtils.mkdir_p(file.dirname)
+    file.write(JSON.pretty_generate(data))
   end
 end

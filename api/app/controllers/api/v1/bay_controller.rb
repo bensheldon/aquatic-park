@@ -5,7 +5,7 @@ module Api
       def show
         raw, = DataStore.latest
         body = raw["noaa-bay-currents"]
-        render json: body ? Feeds.bay(body) : { "version" => 1, "fetchedAt" => nil, "stations" => [] }
+        render json: body ? Sources::Fetch.bay(body) : { "version" => 1, "fetchedAt" => nil, "stations" => [] }
       end
     end
   end

@@ -9,7 +9,7 @@ The repository has three branches:
 | Branch | Contents | History |
 | --- | --- | --- |
 | `main` | The code (`api/`, `ios/`). | Normal. |
-| `data` | Raw responses from every third-party feed. | One commit each hour, kept. |
+| `data` | Raw responses from every source, and each source's stored points. | One commit each hour, kept. |
 | `gh-pages` | The built API. GitHub Pages serves this branch. | Only the latest build; each publish replaces it. |
 
 The `data` branch:
@@ -19,14 +19,20 @@ raw/YYYY/MM/DD/HHMMZ/<source>.json.gz   one snapshot per fetch, gzipped, kept fo
 raw/YYYY/MM/DD/HHMMZ/manifest.json      when it ran, which sources failed
 latest/<source>.json                    the newest good response for each source
 latest/manifest.json
+sources/<source>/YYYY-MM.json           that month's points for the source, kept forever
+sources/<source>/status.json            when the source last succeeded, and its last error
 ```
 
-Data is stored raw (not in the API's format), so the API can change and be rebuilt from it. The large NWS responses are trimmed to the fields we use; a snapshot is about 11 KB gzipped, roughly 100 MB a year. The workflow checks out only `latest/` (sparse and blobless), never the archive.
+The raw archive is the record: the API can change and `sources/` can be rebuilt from it (`bin/rails data:backfill`, which needs a full checkout). The large NWS responses are trimmed to the fields we use; a snapshot is about 11 KB gzipped, roughly 100 MB a year.
+
+`sources/` holds each source's points: measurements, forecasts, predictions and model output, each marked with its kind. A measurement is never replaced by a forecast, and a newer forecast replaces older ones over the span it covers (see `app/models/sources.rb`). Each source has its own folder, so sources are updated in parallel, and a fetch only rewrites the current months. The API is built from these points, 48 hours back to the end of the forecasts.
+
+The workflow checks out only `latest/` and `sources/` (sparse and blobless), never the archive.
 
 The [Fetch and Publish workflow](../.github/workflows/fetch_and_publish.yml) runs each hour at :55:
 
-1. It checks out `latest/` of the `data` branch into `api/data`.
-2. It fetches every feed (`bin/rails data:fetch`), writes a snapshot, and updates `latest/`. A failed source keeps its previous `latest/` file.
+1. It checks out `latest/` and `sources/` of the `data` branch into `api/data`.
+2. It fetches every source (`bin/rails data:fetch`), writes a snapshot, updates `latest/`, and merges each source's points into `sources/`. A failed source keeps its previous files and records the error in its `status.json`.
 3. It commits and pushes the `data` branch.
 4. It builds the site into `api/build` (`bin/parklife build`).
 5. It publishes `api/build` to `gh-pages`.
@@ -39,9 +45,11 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 
 ## Code
 
-- `app/models/feeds.rb`: each source: fetching (`Feeds.fetch_raw`) and turning raw responses into API sections (`Feeds.normalize`).
-- `app/models/data_store.rb`: reads and writes the data directory.
-- `app/models/latest_payload.rb`: builds `v1/latest.json`.
+- `app/models/sources/fetch.rb`: fetches each source (`Sources::Fetch.fetch_raw`).
+- `app/models/sources/parse.rb`: turns each source's raw response into points.
+- `app/models/sources.rb`: stores each source's points in `sources/` and merges new ones in.
+- `app/models/data_store.rb`: the raw archive and `latest/`.
+- `app/models/latest_payload.rb`: builds `v1/latest.json` from the stored points. Decisions about what the app shows live here.
 - `app/controllers/api/v1/latest_controller.rb`, `config/routes.rb`, `Parkfile`.
 
 Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed. None needs a key.
@@ -51,7 +59,7 @@ Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weath
 ```sh
 cd api
 bundle install
-bin/data                 # mount latest/ of the data branch at ./data (or: bin/rails data:fetch)
+bin/data                 # mount latest/ and sources/ of the data branch at ./data (or: bin/rails data:fetch)
 bin/rails server         # http://localhost:3000/v1/latest.json
 bin/rspec
 bin/parklife build       # static site into ./build

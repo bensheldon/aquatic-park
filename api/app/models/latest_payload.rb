@@ -1,15 +1,18 @@
 # frozen_string_literal: true
 
-# The API's v1/latest.json: what the app shows, built from the stored series (see Series), from
+# The API's v1/latest.json: what the app shows, built from the stored points (see Sources), from
 # 48 hours back to the end of the forecasts. Decisions about display live here, not in storage.
 # Sections that can't be built are left out and listed under "failed".
 class LatestPayload
   PAST = 48.hours
+  # Water quality is sampled about weekly; the app shows the last few samples.
+  QUALITY_PAST = 120.days
+  QUALITY_SOURCES = %w[datasf-entero bwtf-replay bwtf-surfrider].freeze
 
   def self.build(series: nil, raw: nil, manifest: nil)
     raw, manifest = DataStore.latest if raw.nil?
-    series ||= Series.read_all
     now = manifest["fetchedAt"] ? Time.zone.parse(manifest["fetchedAt"]) : Time.current
+    series ||= Sources.read_all(from: now - PAST).merge(QUALITY_SOURCES.to_h { [_1, Sources.read(_1, from: now - QUALITY_PAST)] })
     sections = new(series, raw, now).sections
     failed = sections.select { |_, v| v.is_a?(Exception) }.map { |k, v| { "feed" => k, "error" => v.message } }
 
@@ -32,7 +35,7 @@ class LatestPayload
       "waterTemp" => -> { water_temp },
       "quality" => -> { quality },
       "weather" => -> { weather },
-      "webcam" => -> { Feeds.webcam(@raw.fetch("serc-embed")) }
+      "webcam" => -> { Sources::Fetch.webcam(@raw.fetch("serc-embed")) }
     }.transform_values { |build| build.call rescue $! }
   end
 
@@ -59,9 +62,9 @@ class LatestPayload
 
   # NOAA's SFBOFS model at Pier 41. "latest" is the hour at or before now.
   def water_temp
-    history = points("sfbofs-water-temp", "temperatureF", "v")
+    history = points("noaa-sfbofs-water-temp", "temperatureF", "v")
     latest = history.reverse.find { |p| Time.parse(p["t"]) <= @now } || history.first or raise "no water temperatures"
-    run = @series.dig("sfbofs-water-temp", "temperatureF").filter_map { _1["issued"] }.max
+    run = @series.dig("noaa-sfbofs-water-temp", "temperatureF").filter_map { _1["issued"] }.max
     { "station" => "9414305", "name" => "Pier 41 model", "source" => "NOAA SFBOFS", "run" => run, "units" => "F",
       "latest" => latest, "history" => history }
   end
@@ -82,7 +85,7 @@ class LatestPayload
     sr = Array(@series.dig("bwtf-surfrider", "samples")).last
     surfrider = sr && { "value" => sr["value"], "date" => sr["t"], "over" => sr["over"], "caution" => sr["caution"],
                         "stale" => sr["stale"], "limit" => sr["limit"], "cautionAt" => sr["cautionAt"] }.compact
-    { "beach" => Feeds::BEACH, "enteroLimit" => Feeds::ENTERO_LIMIT, "cityStatus" => status,
+    { "beach" => Sources::Fetch::BEACH, "enteroLimit" => Sources::Fetch::ENTERO_LIMIT, "cityStatus" => status,
       "citySample" => samples.first, "citySamples" => samples, "surfrider" => surfrider }
   end
 end

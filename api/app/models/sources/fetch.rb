@@ -5,12 +5,13 @@ require "net/http"
 require "time"
 require "uri"
 
-# Fetching third-party feeds: Feeds.fetch_raw(now) returns { "name" => body }, the raw responses
-# (trimmed where huge), for the data branch. Sources turns each into stored series (see Series),
-# and LatestPayload builds the API from those.
+# Fetching the third-party sources: Sources::Fetch.fetch_raw(now) returns { "name" => body },
+# the raw responses (trimmed where huge), for the data branch's raw archive. Sources::Parse turns
+# each into points, Sources stores them, and LatestPayload builds the API from the stored points.
 #
 # Stdlib only. NOAA is queried with time_zone=gmt; every output time is ISO-8601 UTC.
-module Feeds
+module Sources
+  module Fetch
   USER_AGENT = "AquaticParkSwim/1.0 (github.com aquatic-park)"
   NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
   NWS_POINT = "https://api.weather.gov/gridpoints/MTR/85,107"
@@ -48,9 +49,9 @@ module Feeds
 
   # --- Raw fetch ---
 
-  def fetch_raw_names
+  def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed sfbofs-water-temp]
+       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -68,7 +69,7 @@ module Feeds
       "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
       "datasf-entero" => -> { get(DATASF) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
-      "sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
+      "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
     }
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
@@ -207,4 +208,5 @@ module Feeds
     id = html[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] || FALLBACK_STREAM
     { "youtubeId" => id, "still" => "https://i.ytimg.com/vi/#{id}/hqdefault_live.jpg" }
   end
+end
 end
