@@ -195,16 +195,6 @@ struct WaterTempChart: View {
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 12, bottom = size.height - 20
         let axis = TimeAxis(range: range, left: 0, right: size.width)
-        // Water quality: each sample's color from its sample day, fading as it gets older.
-        for band in QualityBand.bands(samples, until: range.upperBound) where band.end > range.lowerBound && band.start < range.upperBound {
-            let a = max(band.start, range.lowerBound), b = min(band.end, range.upperBound)
-            let color = band.over ? Palette.red : Palette.green
-            let rect = CGRect(x: axis.x(a), y: top, width: max(1, axis.x(b) - axis.x(a)), height: bottom - top)
-            ctx.fill(Path(rect), with: .linearGradient(
-                Gradient(colors: [color.opacity(QualityBand.opacity(age: a.timeIntervalSince(band.start))),
-                                  color.opacity(QualityBand.opacity(age: b.timeIntervalSince(band.start)))]),
-                startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
-        }
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         if history.count >= 2 {
             var lo = history.map(\.v).min()!, hi = history.map(\.v).max()!
@@ -231,6 +221,18 @@ struct WaterTempChart: View {
             // Scale hints at the left.
             ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
             ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
+        }
+        // Water quality: a strip along the bottom in each sample's color, from its sample day,
+        // fading as the result gets older.
+        let strip: CGFloat = 5
+        for band in QualityBand.bands(samples, until: range.upperBound) where band.end > range.lowerBound && band.start < range.upperBound {
+            let a = max(band.start, range.lowerBound), b = min(band.end, range.upperBound)
+            let color = band.over ? Palette.red : Palette.green
+            let rect = CGRect(x: axis.x(a), y: bottom - strip, width: max(1, axis.x(b) - axis.x(a)), height: strip)
+            ctx.fill(Path(rect), with: .linearGradient(
+                Gradient(colors: [color.opacity(QualityBand.opacity(age: a.timeIntervalSince(band.start))),
+                                  color.opacity(QualityBand.opacity(age: b.timeIntervalSince(band.start)))]),
+                startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
         }
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }

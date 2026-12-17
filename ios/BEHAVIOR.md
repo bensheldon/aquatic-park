@@ -51,7 +51,7 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `ResponseCacheTests`.
 2. In API mode, the app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
    Test: manual.
-3. The water temperature chart shows each city water quality sample behind it: green if it passed, red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full strength on the sample day and fades to nothing over 7 days.
+3. The water temperature chart shows each city water quality sample as a colored strip along its bottom: green if it passed, red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full color on the sample day and fades over 7 days to 25%, so an old result still shows.
    Tests: `QualityBandTests`.
 4. If the data is more than 2 hours old, the Current tab shows a warning with its age.
    Test: manual.

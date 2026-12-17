@@ -31,21 +31,22 @@ struct CitySample: Equatable {
     var over: Bool
 }
 
-/// A water quality sample drawn behind the water temperature chart: its color from the sample day
-/// until the next sample, fading as the result gets older.
+/// A water quality sample drawn as a colored strip along the bottom of the water temperature chart:
+/// its color from the sample day until the next sample, fading as the result gets older.
 struct QualityBand: Equatable {
     var start: Date
     var end: Date
     var over: Bool
 
-    /// A result is fully colored on its sample day and fades to nothing after this long.
+    /// A result is fully colored on its sample day and fades over this long, to `minOpacity`.
     static let fadeAfter: TimeInterval = 7 * 86400
-    static let maxOpacity = 0.3
+    static let maxOpacity = 1.0
+    static let minOpacity = 0.25
 
-    /// The band's opacity at a time `age` after its sample day.
+    /// The strip's opacity at a time `age` after its sample day.
     static func opacity(age: TimeInterval) -> Double {
         guard age >= 0 else { return 0 }
-        return maxOpacity * max(0, 1 - age / fadeAfter)
+        return minOpacity + (maxOpacity - minOpacity) * max(0, 1 - age / fadeAfter)
     }
 
     /// One band per sample, from the start of its sample day in San Francisco to the next sample's

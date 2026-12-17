@@ -3,11 +3,11 @@ import XCTest
 
 /// Water quality samples behind the water temperature chart (ios/BEHAVIOR.md, "Data").
 final class QualityBandTests: XCTestCase {
-    func testFullColorOnTheSampleDayFadingToNothingAfterAWeek() {
-        XCTAssertEqual(QualityBand.opacity(age: 0), QualityBand.maxOpacity)
-        XCTAssertEqual(QualityBand.opacity(age: 3.5 * 86400), QualityBand.maxOpacity / 2, accuracy: 0.0001)
-        XCTAssertEqual(QualityBand.opacity(age: 7 * 86400), 0)
-        XCTAssertEqual(QualityBand.opacity(age: 10 * 86400), 0)
+    func testFullColorOnTheSampleDayFadingOverAWeek() {
+        XCTAssertEqual(QualityBand.opacity(age: 0), 1)
+        XCTAssertEqual(QualityBand.opacity(age: 3.5 * 86400), 0.625, accuracy: 0.0001)
+        XCTAssertEqual(QualityBand.opacity(age: 7 * 86400), QualityBand.minOpacity)
+        XCTAssertEqual(QualityBand.opacity(age: 10 * 86400), QualityBand.minOpacity, "an old result stays visible")
         XCTAssertEqual(QualityBand.opacity(age: -3600), 0, "nothing before the sample")
     }
 
