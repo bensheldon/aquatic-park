@@ -65,7 +65,7 @@ class LatestPayload
     history = points("noaa-sfbofs-water-temp", "temperatureF", "v")
     latest = history.reverse.find { |p| Time.parse(p["t"]) <= @now } || history.first or raise "no water temperatures"
     run = @series.dig("noaa-sfbofs-water-temp", "temperatureF").filter_map { _1["issued"] }.max
-    { "station" => "9414305", "name" => "Pier 41 model", "source" => "NOAA SFBOFS", "run" => run, "units" => "F",
+    { "station" => "9414305", "name" => "Pier 41", "source" => "NOAA SFBOFS", "run" => run, "units" => "F",
       "latest" => latest, "history" => history }
   end
 
