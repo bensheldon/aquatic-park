@@ -1,0 +1,7 @@
+{
+  "source": "noaa-sfbofs-water-temp",
+  "lastError": {
+    "at": "2026-12-17T02:56:28Z",
+    "message": "argument out of range"
+  }
+}
