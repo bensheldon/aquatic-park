@@ -55,10 +55,16 @@ jobs:
       - run: brew install xcodegen && xcodegen generate
       - name: Pick a simulator
         run: echo "SIM=$(xcrun simctl list devices available -j | ruby -rjson -e 'puts JSON.parse($stdin.read)["devices"].select { _1.include?("iOS") }.values.flatten.find { _1["name"].start_with?("iPhone") }["udid"]')" >> "$GITHUB_ENV"
+      # Build once; both test steps below run against this build.
+      - name: Build
+        run: |
+          set +e
+          xcodebuild build-for-testing -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -derivedDataPath DerivedData | grep -E "error:|warning: unable|BUILD"
+          exit "${PIPESTATUS[0]}"
       - name: Unit tests
         run: |
           set +e  # grep finding nothing must not end the step; xcodebuild's result decides
-          xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -only-testing:AquaticParkTests -resultBundlePath UnitTests.xcresult | grep -E "error:|Test Case .*failed|Executed|TEST"
+          xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkTests -resultBundlePath UnitTests.xcresult | grep -E "error:|Test Case .*failed|Executed|TEST"
           exit "${PIPESTATUS[0]}"
       # GitHub's macOS simulators are often 5 to 10 times slower than a Mac, and sometimes time out
       # launching or relaunching the app. So on pull requests the UI tests report but don't block
@@ -68,7 +74,7 @@ jobs:
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         run: |
           set +e  # grep finding nothing must not end the step; xcodebuild's result decides
-          xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -only-testing:AquaticParkUITests -resultBundlePath UITests.xcresult | grep -E "error:|Test Case .*(failed|passed)|Executed|TEST"
+          xcodebuild test-without-building -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" -derivedDataPath DerivedData -only-testing:AquaticParkUITests -resultBundlePath UITests.xcresult | grep -E "error:|Test Case .*(failed|passed)|Executed|TEST"
           exit "${PIPESTATUS[0]}"
       - name: Upload test results
         if: failure() || steps.ui.outcome == 'failure'
