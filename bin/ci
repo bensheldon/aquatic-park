@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# Local CI for the whole repo. Run it before pushing: it runs every check on this machine, and when
+# they all pass, it signs off the commit on GitHub ("signoff" status) with `gh signoff`. Commit and
+# push first: gh signoff won't sign off uncommitted or unpushed changes.
+root = File.expand_path("..", __dir__)
+ENV["BUNDLE_GEMFILE"] ||= File.join(root, "api/Gemfile")
+require "bundler/setup"
+require "active_support"
+require "active_support/continuous_integration"
+Dir.chdir(root)
+
+ActiveSupport::ContinuousIntegration.run do
+  step "API: specs", "cd api && bin/rspec"
+  step "API: build the site from the test data",
+       "cd api && rm -rf tmp/ci-data build && DATA_PATH=tmp/ci-data bin/rails data:fake && " \
+       "DATA_PATH=tmp/ci-data bin/parklife build && test -s build/v1/latest.json"
+  step "iOS: generate the project", "cd ios && xcodegen generate"
+  step "iOS: unit and UI tests",
+       "cd ios && xcodebuild test -quiet -project AquaticPark.xcodeproj -scheme AquaticPark " \
+       "-destination 'platform=iOS Simulator,name=iPhone 18 Pro'"
+
+  if success?
+    step "Signoff: all checks passed", "gh signoff"
+  else
+    failure "Signoff: a check failed, so this commit isn't signed off.", "Fix it and run bin/ci again."
+  end
+end

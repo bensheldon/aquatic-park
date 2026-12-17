@@ -1,7 +1,13 @@
 name: Test
 
+# Only the API specs run here, on Linux: they're fast and cheap. Everything else, including the
+# iOS tests, runs locally with bin/ci, which signs off the commit on GitHub when it passes.
+#
+# Pull requests, and pushes to main. Not every push to a branch: with a pull request open, that
+# ran every job twice.
 on:
   push:
+    branches: [main]
   pull_request:
 
 defaults:
@@ -29,35 +35,3 @@ jobs:
           bin/rails data:fake
           bin/parklife build
           test -s build/v1/latest.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: api-build
-          path: api/build/v1/
-
-  ios:
-    # Runs the app's parser tests against the JSON the API builds right now, not a hand-kept fixture.
-    needs: api
-    runs-on: macos-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: api-build
-          path: api-build
-      - run: cp ../api-build/latest.json AquaticParkTests/Fixtures/latest.json
-      - run: brew install xcodegen && xcodegen generate
-      - name: Run tests
-        run: |
-          SIM=$(xcrun simctl list devices available -j | ruby -rjson -e 'puts JSON.parse($stdin.read)["devices"].select { _1.include?("iOS") }.values.flatten.find { _1["name"].start_with?("iPhone") }["udid"]')
-          xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -resultBundlePath TestResults.xcresult | grep -E "error:|Test Case .*(failed|UITests.*passed)|Executed|TEST"
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-test-results
-          path: ios/TestResults.xcresult
