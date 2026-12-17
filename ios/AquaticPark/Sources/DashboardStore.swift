@@ -92,9 +92,15 @@ final class DashboardStore {
         _ = await minimum
         if apiUnreachable {
             userRefresh = .offline
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(Self.offlineSeconds))
         }
         userRefresh = .idle
+    }
+
+    /// How long "Offline" shows. `-offlineSeconds N` on launch changes it, so a UI test on a slow
+    /// simulator has time to see it.
+    static var offlineSeconds: Double {
+        let v = UserDefaults.standard.double(forKey: "offlineSeconds"); return v > 0 ? v : 3
     }
 
     /// The last refresh couldn't reach the API. The app shows its saved data instead.
