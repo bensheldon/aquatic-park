@@ -25,10 +25,6 @@ cd ios && xcodegen generate && xcodebuild test -project AquaticPark.xcodeproj -s
 
 The UI tests use the `-clockRate 60` launch argument, which makes a minute of app time pass every second.
 
-## Changes go through pull requests
-
-Work on a branch and open a pull request against `main`. CI must pass before merging. If a test fails only sometimes, fix the test or the bug. Don't add retries.
-
 ## The API contract
 
 `api/docs/api/v1.openapi.yaml` describes the JSON that the app reads. The request specs check responses against it. Within v1, you can add fields but can't rename, remove or retype them.
