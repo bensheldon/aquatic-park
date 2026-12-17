@@ -50,9 +50,9 @@ These are the rules for how the app should act. Each rule names the test that ch
 1. The app doesn't download data that hasn't changed. It saves each response with the ETag and Last-Modified that the server sent. When it asks again, it sends both, as If-None-Match and If-Modified-Since. If the data hasn't changed, the server answers 304 Not Modified with no body, and the app uses the saved copy. If a saved copy is less than 15 minutes old, the app uses it without asking. This applies to every request: the API, the Bay map and the direct feeds.
    Tests: `ResponseCacheTests`.
 2. In API mode, the app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
+   Test: manual.
 3. The water temperature chart shows each city water quality sample behind it: green if it passed, red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full strength on the sample day and fades to nothing over 7 days.
    Tests: `QualityBandTests`.
-   Test: manual.
 4. If the data is more than 2 hours old, the Current tab shows a warning with its age.
    Test: manual.
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
