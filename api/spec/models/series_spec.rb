@@ -30,7 +30,7 @@ RSpec.describe Series do
     samples = described_class.read("datasf-entero")["samples"]
     expect(samples.map { _1["t"] }).to eq %w[2026-12-01 2026-12-08]
     expect(samples.last).to include("value" => "130", "over" => true, "kind" => "measured")
-    expect(dir.join("series/datasf-entero.json")).to exist
+    expect(dir.join("sources/datasf-entero.json")).to exist
   ensure
     FileUtils.rm_rf(dir)
   end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Stored data, one file per source: series/<source>.json on the data branch. A file holds named
+# Stored data, one file per source: sources/<source>.json on the data branch. A file holds named
 # series of points, each with a time "t", its values, a "kind" and, for forecasts, "issued".
 # Nothing is ever dropped; what the app sees is decided separately (see LatestPayload).
 #
@@ -17,7 +17,7 @@
 module Series
   module_function
 
-  def dir = DataStore.path.join("series")
+  def dir = DataStore.path.join("sources")
   def file(source) = dir.join("#{source}.json")
 
   def read(source)

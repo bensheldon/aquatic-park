@@ -25,7 +25,7 @@ namespace :data do
     puts "All sources fresh"
   end
 
-  desc "Rebuild series/ from every snapshot in raw/ (needs a full checkout of the data branch, not the sparse one)"
+  desc "Rebuild sources/ from every snapshot in raw/ (needs a full checkout of the data branch, not the sparse one)"
   task backfill: :environment do
     snapshots = DataStore.path.glob("raw/*/*/*/*Z").sort
     snapshots.each do |dir|
