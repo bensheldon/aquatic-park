@@ -201,7 +201,7 @@ struct CurrentDetailView: View {
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
                                      hours: store.hours, marker: time, range: window(time), markerColor: color)
                     case .water:
-                        WaterTempChart(history: store.waterTempHistory, marker: time, range: window(time), markerColor: color)
+                        WaterTempChart(history: store.waterTempHistory, samples: store.citySamples, marker: time, range: window(time), markerColor: color)
                     }
                 }
                 .allowsHitTesting(false)
