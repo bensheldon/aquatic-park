@@ -1,6 +1,13 @@
 # Aquatic Park
 
-Swim conditions for Aquatic Park in San Francisco: the current southwest of Alcatraz, the tide at Pier 41, water temperature and quality, the weather, and the South End Rowing Club webcam.
+Aquatic Park displays the open-water swimming conditions for Aquatic Park, San Francisco.
+
+Aquatic Park pulls data from NOAA predictions and models, municipal, and nonprofit data feeds to display the most important information for open water swimming:
+
+* Tidal currents, ebb, flood, and slack times for Aquatic Park, SF and the entire bay.
+* Water temperature and bacteria levels
+* Weather, wind and precipitation forecasts
+* Live webcam from the South End Rowing Club.
 
 | Folder | What |
 | --- | --- |
