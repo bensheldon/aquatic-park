@@ -7,6 +7,10 @@ namespace :data do
     raw = Feeds.fetch_raw(now)
     raw["noaa-bay-currents"] = (Feeds.fetch_bay(now) rescue $!)
     manifest = DataStore.write(raw, now)
+    # Keep the past part of each series, which the sources drop (see History).
+    raw_latest, _ = DataStore.latest
+    sections = Feeds.normalize(raw_latest, now).reject { |_, v| v.is_a?(Exception) }
+    History.record(sections, now)
     manifest["errors"].each { |name, message| warn "#{name}: #{message}" }
     puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
   end

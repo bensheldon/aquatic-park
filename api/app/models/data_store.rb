@@ -36,7 +36,7 @@ class DataStore
   # The newest response for each source, and the manifest of the last fetch.
   def self.latest
     dir = path.join("latest")
-    raw = dir.glob("*.{json,html}").reject { |p| %w[manifest.json sources.json].include?(p.basename.to_s) }
+    raw = dir.glob("*.{json,html}").reject { |p| %w[manifest.json sources.json history.json].include?(p.basename.to_s) }
              .to_h { |p| [p.basename.to_s.sub(/\.(json|html)\z/, ""), p.read] }
     manifest = dir.join("manifest.json").exist? ? JSON.parse(dir.join("manifest.json").read) : {}
     [raw, manifest]

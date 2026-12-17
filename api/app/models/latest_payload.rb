@@ -7,6 +7,7 @@ class LatestPayload
     raw, manifest = DataStore.latest if raw.nil?
     fetched_at = manifest["fetchedAt"] ? Time.zone.parse(manifest["fetchedAt"]) : Time.current
     sections = Feeds.normalize(raw, fetched_at)
+    History.apply(sections.reject { |_, v| v.is_a?(Exception) }, History.read, fetched_at)
     failed = sections.select { |_, v| v.is_a?(Exception) }.map { |k, v| { "feed" => k, "error" => v.message } }
 
     payload = { "version" => 1, "generatedAt" => Time.current.utc.iso8601, "fetchedAt" => manifest["fetchedAt"],
