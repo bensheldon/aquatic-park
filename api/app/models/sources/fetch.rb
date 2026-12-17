@@ -98,8 +98,10 @@ module Sources
 
   def sfbofs_runs(now)
     latest = now.utc - 90 * 60
-    first = Time.utc(latest.year, latest.month, latest.day, (latest.hour - 3) / 6 * 6 + 3)
-    first -= 6 * 3600 if first > latest
+    # Hours since the last run time (03, 09, 15 or 21 UTC). Ruby's % is never negative, so this
+    # also works before 03 UTC, when the last run was the previous day's 21 UTC run.
+    hour = Time.utc(latest.year, latest.month, latest.day, latest.hour)
+    first = hour - ((latest.hour - 3) % 6) * 3600
     Array.new(6) { first - _1 * 6 * 3600 }
   end
 

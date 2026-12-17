@@ -37,5 +37,10 @@ class DataStore
     [raw, manifest]
   end
 
+  # When a raw/YYYY/MM/DD/HHMMZ snapshot was fetched. The folder name is in UTC (the Z).
+  def self.snapshot_time(dir)
+    Time.strptime("#{dir.relative_path_from(path.join("raw"))} UTC", "%Y/%m/%d/%H%MZ %Z").utc
+  end
+
   def self.extension(name) = name == "serc-embed" ? "html" : "json"
 end

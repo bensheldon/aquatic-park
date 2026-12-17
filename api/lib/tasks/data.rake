@@ -28,7 +28,7 @@ namespace :data do
   task backfill: :environment do
     snapshots = DataStore.path.glob("raw/*/*/*/*Z").sort
     snapshots.each do |dir|
-      fetched_at = Time.strptime(dir.relative_path_from(DataStore.path.join("raw")).to_s, "%Y/%m/%d/%H%MZ").utc
+      fetched_at = DataStore.snapshot_time(dir)
       # Snapshots before December 2026 were gzipped; later ones are plain.
       dir.glob("*.{json,html,gz}").each do |f|
         name = f.basename.to_s.sub(/\.(json|html)(\.gz)?\z/, "")
