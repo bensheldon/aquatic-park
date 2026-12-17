@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Mounts the latest `data` branch at api/data as a detached git worktree, or updates it if
-# already mounted. Sparse: only latest/ is checked out, not the hourly archive in raw/.
+# already mounted. Sparse: only sources/ is checked out, not the old snapshots in raw/.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -19,7 +19,7 @@ if [ -e data/.git ]; then
 else
   rmdir data 2>/dev/null || true
   git worktree add --quiet --no-checkout --detach data "$sha"
-  git -C data sparse-checkout set --no-cone /latest/ /sources/
+  git -C data sparse-checkout set --no-cone /sources/
   git -C data checkout --quiet --detach "$sha"
 fi
 

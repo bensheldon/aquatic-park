@@ -24,7 +24,7 @@ RSpec.describe Sources do
   describe "storage" do
     let(:dir) { Pathname.new(Dir.mktmpdir) }
 
-    before { allow(DataStore).to receive(:path).and_return(dir) }
+    before { allow(Sources).to receive(:path).and_return(dir) }
     after { FileUtils.rm_rf(dir) }
 
     def entero(date, value) = JSON.generate([{ "sample_date" => "#{date}T00:00:00.000", "data" => value }])
@@ -51,6 +51,23 @@ RSpec.describe Sources do
       expect(described_class.status("noaa-tide-hilo")).not_to have_key("lastSuccess")
     end
 
+    it "summarizes the last fetch from the status files" do
+      described_class.record("datasf-entero", entero("2026-12-08", "130"), Time.utc(2026, 12, 9))
+      described_class.record("nws-grid", RuntimeError.new("503"), Time.utc(2026, 12, 9))
+      expect(described_class.summary).to eq("fetchedAt" => "2026-12-09T00:00:00Z", "errors" => { "nws-grid" => "503" })
+    end
+
+    it "merges the Bay map's events station by station" do
+      a = ->(t, v) { { "t" => t, "station" => "A", "v" => v, "kind" => "prediction" } }
+      b = ->(t, v) { { "t" => t, "station" => "B", "v" => v, "kind" => "prediction" } }
+      merged = described_class.merge([a.("01", 1), b.("01", 1), b.("02", 2)], [a.("01", 10), a.("02", 20)])
+      expect(merged).to eq [a.("01", 10), b.("01", 1), a.("02", 20), b.("02", 2)]
+    end
+
+    it "reads a raw snapshot's fetch time from its folder name, in UTC" do
+      expect(described_class.snapshot_time(dir.join("raw/2026/12/17/0256Z"))).to eq Time.utc(2026, 12, 17, 2, 56)
+    end
+
     it "flags sources that haven't succeeded within their window" do
       now = Time.utc(2026, 12, 13, 19, 55)
       ok = ->(source, at) { described_class.write(described_class.folder(source).join("status.json"), { "lastSuccess" => at.iso8601 }) }
@@ -62,7 +79,9 @@ RSpec.describe Sources do
 end
 
 RSpec.describe LatestPayload do
-  subject(:payload) { described_class.build(series: Sources.from_raw(fixture_raw, fetched_at), raw: fixture_raw, manifest: fixture_manifest) }
+  subject(:payload) { described_class.build(series: Sources.from_raw(fixture_raw, fetched_at), summary: summary) }
+
+  let(:summary) { { "fetchedAt" => fixture_manifest["fetchedAt"], "errors" => {} } }
 
   let(:fetched_at) { Time.zone.parse(fixture_manifest["fetchedAt"]) }
 
@@ -79,12 +98,12 @@ RSpec.describe LatestPayload do
     old = { "t" => (fetched_at - 3.days).utc.iso8601, "v" => 1.0, "kind" => "prediction" }
     series = Sources.from_raw(fixture_raw, fetched_at)
     series["noaa-current-curve"]["curve"].unshift(old)
-    p = described_class.build(series: series, raw: fixture_raw, manifest: fixture_manifest)
+    p = described_class.build(series: series, summary: summary)
     expect(p["current"]["curve"].first["t"]).to be >= (fetched_at - 48.hours).utc.iso8601
   end
 
   it "fails only the section whose source is missing" do
-    p = described_class.build(series: Sources.from_raw(fixture_raw.except("nws-grid"), fetched_at), raw: fixture_raw, manifest: fixture_manifest)
+    p = described_class.build(series: Sources.from_raw(fixture_raw.except("nws-grid"), fetched_at), summary: summary)
     expect(p["failed"].map { _1["feed"] }).to eq ["weather"]
     expect(p).to include("current")
   end

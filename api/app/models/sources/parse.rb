@@ -54,6 +54,16 @@ module Sources
     when "bwtf-replay"
       days = JSON.parse(body).dig("stations", Fetch::BEACH) || {}
       { "status" => mark(days.map { |date, status| { "t" => date, "status" => status } }, "measured") }
+    when "serc-embed"
+      id = body[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] or raise "no YouTube ID in SERC's embed"
+      { "stream" => mark([{ "t" => fetched, "youtubeId" => id }], "measured") }
+    when "noaa-bay-currents"
+      # Each station's slack and max events, with the station's details on every event.
+      events = Fetch.bay(body).fetch("stations").flat_map do |st|
+        details = { "station" => st["id"] }.merge(st.slice("name", "lat", "lon", "bin", "floodDir", "ebbDir"))
+        st["events"].map { |e| e.merge(details) }
+      end
+      { "events" => mark(events, "prediction", fetched) }
     when "bwtf-surfrider"
       sr = JSON.parse(body)
       site = sr["sites"]&.find { |s| s["key"] == Fetch::BEACH } or return { "samples" => [] }
