@@ -14,14 +14,15 @@ Read `ios/BEHAVIOR.md`. It lists the rules for scrubbing, Back to now, the Bay m
 
 Put logic where a unit test can reach it. For example, the time rules are in `Scrub`, which takes a clock, so tests don't depend on the real time.
 
-## Before you commit
+## Before you push
 
-Run both test suites:
+Run local CI from the root of the repo:
 
 ```sh
-cd api && bin/rspec
-cd ios && xcodegen generate && xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+bin/ci
 ```
+
+It runs the API specs, builds the site from the test data, and runs the iOS unit and UI tests on this Mac's simulator (see `bin/ci`). When everything passes, it signs off the commit on GitHub with `gh signoff`, so the pull request shows a green "signoff" status. Commit and push first: `gh signoff` won't sign off uncommitted or unpushed changes. GitHub Actions only runs the API specs.
 
 The UI tests use the `-clockRate 60` launch argument, which makes a minute of app time pass every second.
 
