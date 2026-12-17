@@ -11,6 +11,13 @@ final class TimeTravelUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    // Close the app when each test ends. Otherwise the next test's launch has to close it first,
+    // and on slow CI simulators that sometimes fails with "Failed to terminate".
+    override func tearDown() {
+        app?.terminate()
+        app = nil
+    }
+
     func launch(_ args: [String] = []) {
         app = XCUIApplication()
         app.launchArguments = ["-dataSource", "api", "-clockRate", "60"] + args
