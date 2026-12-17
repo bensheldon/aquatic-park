@@ -26,4 +26,8 @@ RSpec.describe DataStore do
     expect(raw["bwtf-replay"]).to eq '{"a":1}'
     expect(manifest["errors"]).to eq("bwtf-replay" => "503")
   end
+
+  it "reads a snapshot's fetch time from its folder name, in UTC" do
+    expect(described_class.snapshot_time(dir.join("raw/2026/12/17/0256Z"))).to eq Time.utc(2026, 12, 17, 2, 56)
+  end
 end
