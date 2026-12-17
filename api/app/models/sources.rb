@@ -2,8 +2,11 @@
 
 # Stored data, kept separately for each source in the data branch:
 #
-#   sources/<source>/status.json   when the source last succeeded, and its last error
-#   sources/<source>/YYYY-MM.json  that month's points, as named series
+#   sources/<source>/status.json    when the source last succeeded, and its last error
+#   sources/<source>/YYYY-MM.jsonl  that month's points, one JSON object per line, each naming its
+#                                   series: {"series":"curve","t":"…","v":1.2,"kind":"prediction"}
+#
+# One point per line, so a diff of a month file shows exactly which points changed.
 #
 # A point has a time "t", its values, a "kind" and, for forecasts, "issued":
 #
@@ -62,9 +65,9 @@ module Sources
   # A source's series from the month of `from` onward: { key => points }.
   def read(source, from:)
     month = from.utc.strftime("%Y-%m")
-    files = folder(source).glob("[0-9][0-9][0-9][0-9]-[0-9][0-9].json").select { _1.basename(".json").to_s >= month }.sort
+    files = folder(source).glob("[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl").select { _1.basename(".jsonl").to_s >= month }.sort
     files.each_with_object({}) do |f, out|
-      JSON.parse(f.read).fetch("series").each { |key, points| (out[key] ||= []).concat(points) }
+      read_month(f).each { |key, points| (out[key] ||= []).concat(points) }
     end
   end
 
@@ -77,13 +80,14 @@ module Sources
   def store(source, fresh)
     months = fresh.values.flatten.map { month_of(_1) }.uniq
     months.each do |month|
-      f = folder(source).join("#{month}.json")
-      stored = f.exist? ? JSON.parse(f.read).fetch("series") : {}
+      f = folder(source).join("#{month}.jsonl")
+      stored = f.exist? ? read_month(f) : {}
       fresh.each do |key, points|
         in_month = points.select { month_of(_1) == month }
         stored[key] = merge(stored[key], in_month) if in_month.any?
       end
-      write(f, { "source" => source, "month" => month, "series" => stored })
+      FileUtils.mkdir_p(f.dirname)
+      f.write(stored.sort.flat_map { |key, points| points.map { JSON.generate({ "series" => key }.merge(_1)) + "\n" } }.join)
     end
   end
 
@@ -112,6 +116,12 @@ module Sources
 
   def measured?(point) = point&.dig("kind") == "measured"
   def month_of(point) = point["t"][0, 7]
+
+  # A month file's lines, grouped back into { series => points }.
+  def read_month(file)
+    file.each_line.filter_map { |line| JSON.parse(line) unless line.strip.empty? }
+        .group_by { _1["series"] }.transform_values { |points| points.map { _1.except("series") } }
+  end
 
   def write(file, data)
     FileUtils.mkdir_p(file.dirname)

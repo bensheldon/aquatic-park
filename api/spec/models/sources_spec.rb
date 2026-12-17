@@ -32,7 +32,7 @@ RSpec.describe Sources do
     it "keeps a folder per source with a file per month, and reads from a given month on" do
       described_class.record("datasf-entero", entero("2026-11-24", "<10"), Time.utc(2026, 11, 25))
       described_class.record("datasf-entero", entero("2026-12-08", "130"), Time.utc(2026, 12, 9))
-      expect(dir.join("sources/datasf-entero").children.map { _1.basename.to_s }.sort).to eq %w[2026-11.json 2026-12.json status.json]
+      expect(dir.join("sources/datasf-entero").children.map { _1.basename.to_s }.sort).to eq %w[2026-11.jsonl 2026-12.jsonl status.json]
       expect(described_class.read("datasf-entero", from: Time.utc(2026, 11, 1))["samples"].map { _1["t"] }).to eq %w[2026-11-24 2026-12-08]
       expect(described_class.read("datasf-entero", from: Time.utc(2026, 12, 1))["samples"].last).to include("value" => "130", "over" => true, "kind" => "measured")
     end

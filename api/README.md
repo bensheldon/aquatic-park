@@ -19,7 +19,7 @@ raw/YYYY/MM/DD/HHMMZ/<source>.json      one snapshot per fetch, kept forever
 raw/YYYY/MM/DD/HHMMZ/manifest.json      when it ran, which sources failed
 latest/<source>.json                    the newest good response for each source
 latest/manifest.json
-sources/<source>/YYYY-MM.json           that month's points for the source, kept forever
+sources/<source>/YYYY-MM.jsonl          that month's points for the source, one per line, kept forever
 sources/<source>/status.json            when the source last succeeded, and its last error
 ```
 
