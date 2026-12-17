@@ -4,7 +4,10 @@
 RSpec.describe "v1 API" do
   include Skooma::RSpec[Rails.root.join("docs/api/v1.openapi.yaml")]
 
-  before { allow(DataStore).to receive(:latest).and_return([fixture_raw, fixture_manifest]) }
+  before do
+    allow(DataStore).to receive(:latest).and_return([fixture_raw, fixture_manifest])
+    allow(Series).to receive(:read_all).and_return(Series.from_raw(fixture_raw, Time.zone.parse(fixture_manifest["fetchedAt"])))
+  end
 
   it "is a valid OpenAPI document" do
     expect(skooma_openapi_schema).to be_valid_document

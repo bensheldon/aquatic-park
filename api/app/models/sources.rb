@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+# Turns each source's raw response into its stored series (see Series). Times are ISO 8601 UTC;
+# water quality samples are dated, so their "t" is a date.
+module Sources
+  module_function
+
+  def parse(source, body, fetched_at)
+    fetched = Feeds.iso(fetched_at)
+    case source
+    when "noaa-tide-hilo"
+      { "hilo" => mark(Feeds.tide(JSON.parse(body))["hilo"], "prediction", fetched) }
+    when "noaa-current-curve"
+      cp = JSON.parse(body).dig("current_predictions", "cp")
+      { "curve" => mark(cp.map { |p| { "t" => Feeds.noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } }, "prediction", fetched) }
+    when "noaa-current-events"
+      cp = JSON.parse(body).dig("current_predictions", "cp")
+      { "events" => mark(cp.map { |p| { "t" => Feeds.noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } },
+                         "prediction", fetched) }
+    when "sfbofs-water-temp"
+      d = JSON.parse(body)
+      points = d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } }
+      { "temperatureF" => mark(points, "model", d.fetch("run")) }
+    when "nws-grid"
+      g = JSON.parse(body).fetch("properties")
+      issued = g["updateTime"] ? Feeds.iso(Time.parse(g["updateTime"])) : fetched
+      { "temperatureF" => mark(Feeds.series(g.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 }, "forecast", issued),
+        "rainChance" => mark(Feeds.series(g.dig("probabilityOfPrecipitation", "values")), "forecast", issued),
+        "windMph" => mark(Feeds.series(g.dig("windSpeed", "values")) { |kmh| kmh * 0.621371 }, "forecast", issued),
+        "skyCover" => mark(Feeds.series(g.dig("skyCover", "values")), "forecast", issued) }
+    when "nws-hourly"
+      pr = JSON.parse(body).fetch("properties")
+      issued = pr["updateTime"] ? Feeds.iso(Time.parse(pr["updateTime"])) : fetched
+      hourly = pr.fetch("periods").map do |p|
+        { "t" => Feeds.iso(Time.parse(p["startTime"])), "temp" => p["temperature"], "windDir" => p["windDirection"],
+          "windMph" => p["windSpeed"].to_s[/\d+/]&.to_i, "sky" => p["shortForecast"] }
+      end
+      { "hourly" => mark(hourly, "forecast", issued) }
+    when "nws-observations"
+      observed = JSON.parse(body).fetch("features").filter_map do |f|
+        pr = f["properties"]
+        c = pr.dig("temperature", "value") or next
+        { "t" => Feeds.iso(Time.parse(pr["timestamp"])), "v" => (c * 9.0 / 5 + 32).round(1) }
+      end
+      { "temperatureF" => mark(observed, "measured") }
+    when "datasf-entero"
+      samples = JSON.parse(body).map do |r|
+        value = r["data"].to_s
+        { "t" => r["sample_date"].to_s[0, 10], "value" => value,
+          "over" => !value.start_with?("<") && value.delete("^0-9.").to_f > Feeds::ENTERO_LIMIT }
+      end
+      { "samples" => mark(samples, "measured") }
+    when "bwtf-replay"
+      days = JSON.parse(body).dig("stations", Feeds::BEACH) || {}
+      { "status" => mark(days.map { |date, status| { "t" => date, "status" => status } }, "measured") }
+    when "bwtf-surfrider"
+      sr = JSON.parse(body)
+      site = sr["sites"]&.find { |s| s["key"] == Feeds::BEACH } or return { "samples" => [] }
+      { "samples" => mark([{ "t" => site["date"], "value" => site["value"], "over" => site["over"], "caution" => site["caution"], "stale" => site["stale"],
+                             "limit" => sr["limit"], "cautionAt" => sr["caution"] }], "measured") }
+    end
+  end
+
+  def mark(points, kind, issued = nil)
+    points.map { |p| p.merge("kind" => kind, "issued" => issued).compact }
+  end
+end

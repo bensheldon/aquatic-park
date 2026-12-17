@@ -29,47 +29,6 @@ RSpec.describe Feeds do
       expect(JSON.parse(described_class.trim_grid(grid))["properties"].keys).to contain_exactly("temperature", "updateTime")
     end
   end
-
-  describe ".normalize (captured responses in spec/fixtures)" do
-    subject(:sections) { described_class.normalize(fixture_raw, fetched_at) }
-
-    it "builds every section" do
-      expect(sections.keys).to contain_exactly("current", "quality", "tide", "waterTemp", "weather", "webcam")
-      sections.each { |k, v| expect(v).not_to be_a(Exception), "#{k}: #{v.inspect}" }
-    end
-
-    it "has the shapes the app reads" do
-      expect(sections["current"]["curve"].size).to be > 100
-      expect(sections["current"]["events"].map { _1["type"] }.uniq).to all(be_in(%w[flood ebb slack]))
-      expect(sections["tide"]["hilo"].map { _1["type"] }.uniq).to all(be_in(%w[H L]))
-      expect(sections["tide"]["hilo"].first["t"]).to match(/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/)
-      expect(sections["weather"]["hourly"].size).to eq 72
-      expect(sections["weather"]["hourly"].first["windMph"]).to be_an(Integer)
-      expect(sections["webcam"]["youtubeId"]).to match(/\A[A-Za-z0-9_-]{11}\z/)
-    end
-
-    it "takes the water temperature from the SFBOFS model at Pier 41" do
-      d = JSON.parse(fixture_raw.fetch("sfbofs-water-temp"))
-      wt = described_class.water_temp(d, Time.parse(d["times"][3]) + 1800)
-      expect(wt).to include("name" => "Pier 41 model", "run" => d["run"])
-      expect(wt["latest"]).to eq("t" => d["times"][3], "v" => (d["celsius"][3] * 9 / 5.0 + 32).round(1))
-      expect(wt["history"].size).to eq d["times"].size
-    end
-
-    it "fails only the section whose source is missing" do
-      s = described_class.normalize(fixture_raw.except("nws-grid"), fetched_at)
-      expect(s["weather"]).to be_a(KeyError)
-      expect(s["current"]).not_to be_a(Exception)
-    end
-
-    it "marks city samples over the enterococcus limit" do
-      raw = fixture_raw.merge("datasf-entero" => JSON.generate([{ "sample_date" => "2026-12-07T00:00:00.000", "data" => "130" },
-                                                                { "sample_date" => "2026-11-30T00:00:00.000", "data" => "<10" }]))
-      q = described_class.normalize(raw, fetched_at)["quality"]
-      expect(q["citySample"]).to eq("date" => "2026-12-07", "value" => "130", "over" => true)
-      expect(q["citySamples"].last["over"]).to be false
-    end
-  end
 end
 
 RSpec.describe "Feeds.bay" do

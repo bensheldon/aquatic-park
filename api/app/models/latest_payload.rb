@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
-# The API's v1/latest.json: everything the app shows, built from the data directory's latest
-# raw responses. Sections that can't be built are left out and listed under "failed".
+# The API's v1/latest.json: what the app shows, built from the stored series (see Series), from
+# 48 hours back to the end of the forecasts. Decisions about display live here, not in storage.
+# Sections that can't be built are left out and listed under "failed".
 class LatestPayload
-  def self.build(raw: nil, manifest: nil)
+  PAST = 48.hours
+
+  def self.build(series: nil, raw: nil, manifest: nil)
     raw, manifest = DataStore.latest if raw.nil?
-    fetched_at = manifest["fetchedAt"] ? Time.zone.parse(manifest["fetchedAt"]) : Time.current
-    sections = Feeds.normalize(raw, fetched_at)
+    series ||= Series.read_all
+    now = manifest["fetchedAt"] ? Time.zone.parse(manifest["fetchedAt"]) : Time.current
+    sections = new(series, raw, now).sections
     failed = sections.select { |_, v| v.is_a?(Exception) }.map { |k, v| { "feed" => k, "error" => v.message } }
 
     payload = { "version" => 1, "generatedAt" => Time.current.utc.iso8601, "fetchedAt" => manifest["fetchedAt"],
@@ -15,5 +19,70 @@ class LatestPayload
     sections.each { |k, v| payload[k] = v unless v.is_a?(Exception) }
     payload["failed"] = failed + manifest.fetch("errors", {}).map { |k, v| { "source" => k, "error" => v } }
     payload
+  end
+
+  def initialize(series, raw, now)
+    @series, @raw, @now = series, raw, now
+  end
+
+  def sections
+    {
+      "tide" => -> { tide },
+      "current" => -> { current },
+      "waterTemp" => -> { water_temp },
+      "quality" => -> { quality },
+      "weather" => -> { weather },
+      "webcam" => -> { Feeds.webcam(@raw.fetch("serc-embed")) }
+    }.transform_values { |build| build.call rescue $! }
+  end
+
+  private
+
+  # A stored series from 48 hours back, without the storage fields.
+  def points(source, key, *fields)
+    list = @series.dig(source, key) or raise "no #{source} #{key}"
+    from = (@now - PAST).utc.iso8601
+    list.select { |p| p["t"] >= from }.map { |p| p.slice("t", *fields) }
+  end
+
+  def tide
+    { "station" => "9414305", "name" => "North Point, Pier 41", "datum" => "MLLW", "units" => "ft",
+      "hilo" => points("noaa-tide-hilo", "hilo", "type", "v") }
+  end
+
+  def current
+    { "station" => "SFB1204", "name" => "Alcatraz Island, southwest of", "bin" => 18, "depthFt" => 2, "units" => "kt",
+      "note" => "positive = flood, negative = ebb",
+      "curve" => points("noaa-current-curve", "curve", "v"),
+      "events" => points("noaa-current-events", "events", "type", "v") }
+  end
+
+  # NOAA's SFBOFS model at Pier 41. "latest" is the hour at or before now.
+  def water_temp
+    history = points("sfbofs-water-temp", "temperatureF", "v")
+    latest = history.reverse.find { |p| Time.parse(p["t"]) <= @now } || history.first or raise "no water temperatures"
+    run = @series.dig("sfbofs-water-temp", "temperatureF").filter_map { _1["issued"] }.max
+    { "station" => "9414305", "name" => "Pier 41 model", "source" => "NOAA SFBOFS", "run" => run, "units" => "F",
+      "latest" => latest, "history" => history }
+  end
+
+  def weather
+    { "hourly" => points("nws-hourly", "hourly", "temp", "windDir", "windMph", "sky"),
+      "observedF" => (points("nws-observations", "temperatureF", "v") rescue []),
+      "temperatureF" => points("nws-grid", "temperatureF", "v"),
+      "rainChance" => points("nws-grid", "rainChance", "v"),
+      "windMph" => points("nws-grid", "windMph", "v"),
+      "skyCover" => points("nws-grid", "skyCover", "v") }
+  end
+
+  # Water quality is dated samples; the newest come first, as before.
+  def quality
+    samples = Array(@series.dig("datasf-entero", "samples")).reverse.first(10).map { |p| { "date" => p["t"], "value" => p["value"], "over" => p["over"] } }
+    status = Array(@series.dig("bwtf-replay", "status")).last&.then { |p| { "date" => p["t"], "status" => p["status"] } }
+    sr = Array(@series.dig("bwtf-surfrider", "samples")).last
+    surfrider = sr && { "value" => sr["value"], "date" => sr["t"], "over" => sr["over"], "caution" => sr["caution"],
+                        "stale" => sr["stale"], "limit" => sr["limit"], "cautionAt" => sr["cautionAt"] }.compact
+    { "beach" => Feeds::BEACH, "enteroLimit" => Feeds::ENTERO_LIMIT, "cityStatus" => status,
+      "citySample" => samples.first, "citySamples" => samples, "surfrider" => surfrider }
   end
 end
