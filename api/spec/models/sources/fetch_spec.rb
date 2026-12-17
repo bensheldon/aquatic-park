@@ -69,6 +69,9 @@ RSpec.describe "Sources::Fetch.bay" do
       runs = Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 16, 16, 0))
       expect(runs.first(3)).to eq [Time.utc(2026, 12, 16, 9), Time.utc(2026, 12, 16, 3), Time.utc(2026, 12, 15, 21)]
       expect(Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 16, 16, 31)).first).to eq Time.utc(2026, 12, 16, 15)
+      # Early in the UTC day, the newest run is the previous day's 21 UTC run.
+      expect(Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 17, 2, 56)).first).to eq Time.utc(2026, 12, 16, 21)
+      expect(Sources::Fetch.sfbofs_runs(Time.utc(2026, 12, 17, 0, 10)).first).to eq Time.utc(2026, 12, 16, 21)
     end
   end
 end
