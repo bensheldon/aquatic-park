@@ -16,13 +16,13 @@ Put logic where a unit test can reach it. For example, the time rules are in `Sc
 
 ## Before you push
 
-Run local CI from `api/`:
+Run local CI from the root of the repo:
 
 ```sh
 bin/ci
 ```
 
-It runs the API specs, builds the site from the test data, and runs the iOS unit and UI tests on this Mac's simulator (see `api/config/ci.rb`). When everything passes, it signs off the commit on GitHub with `gh signoff`, so the pull request shows a green "signoff" status. Commit and push first: `gh signoff` won't sign off uncommitted or unpushed changes. GitHub Actions only runs the API specs.
+It runs the API specs, builds the site from the test data, and runs the iOS unit and UI tests on this Mac's simulator (see `bin/ci`). When everything passes, it signs off the commit on GitHub with `gh signoff`, so the pull request shows a green "signoff" status. Commit and push first: `gh signoff` won't sign off uncommitted or unpushed changes. GitHub Actions only runs the API specs.
 
 The UI tests use the `-clockRate 60` launch argument, which makes a minute of app time pass every second.
 

@@ -1,7 +1,7 @@
 name: Test
 
 # Only the API specs run here, on Linux: they're fast and cheap. Everything else, including the
-# iOS tests, runs locally with api/bin/ci, which signs off the commit on GitHub when it passes.
+# iOS tests, runs locally with bin/ci, which signs off the commit on GitHub when it passes.
 #
 # Pull requests, and pushes to main. Not every push to a branch: with a pull request open, that
 # ran every job twice.
