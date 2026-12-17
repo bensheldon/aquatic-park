@@ -72,7 +72,7 @@ struct CurrentDetailView: View {
                     if panel == .water {
                         VStack(spacing: 6) {
                             timePanel.accessibilityLabel("Water temperature chart. Scroll left or right to change the time.")
-                            WaterQualityRow(store: store)
+                            WaterQualityRow(store: store, time: time)
                         }
                     } else {
                         timePanel.accessibilityLabel("\(panel == .tide ? "Tide" : "Weather") chart. Scroll left or right to change the time.")
@@ -350,24 +350,26 @@ struct CurrentDetailView: View {
     }()
 }
 
-/// One line of water quality under the water temperature chart: a colored dot per source.
+/// One line of water quality under the water temperature chart: a colored dot per source. It
+/// follows the scrubbed time: the city sample shown is the one in effect then, and "ago" counts from
+/// that time.
 struct WaterQualityRow: View {
     let store: DashboardStore
+    let time: Date
+
     var body: some View {
-        let q = WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
+        let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
+        let surfrider = store.surfrider.flatMap { s in QualityBand.sample([CitySample(value: "", date: s.date ?? "", over: s.over)], at: time).map { _ in s } }
         HStack(spacing: 14) {
-            item(color: Color(q == .unknown ? .systemGray : cityColor), text: "SFPUC " + (store.citySample?.value ?? "—"),
-                 ago: store.citySample?.date)
-            item(color: surfriderColor, text: "Surfrider " + (store.surfrider?.value.map { "\(Int($0.rounded()))" } ?? "—"),
-                 ago: store.surfrider?.date)
+            item(color: city.map { $0.over ? Palette.red : Palette.green } ?? Palette.secondary,
+                 text: "SFPUC " + (city?.value ?? "—"), ago: city?.date)
+            item(color: surfrider.map { _ in surfriderColor } ?? Palette.secondary,
+                 text: "Surfrider " + (surfrider?.value.map { "\(Int($0.rounded()))" } ?? "—"), ago: surfrider?.date)
             Spacer()
         }
         .font(.system(size: 13))
     }
 
-    private var cityColor: UIColor {
-        WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: nil).uiColor
-    }
     private var surfriderColor: Color {
         guard let s = store.surfrider, s.value != nil, !s.stale else { return .gray }
         return s.over ? Palette.red : s.caution ? Palette.amber : Palette.green
@@ -377,7 +379,7 @@ struct WaterQualityRow: View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(text).foregroundStyle(Palette.primary)
-            if let ago = Parsers.sampledAgo(ago)?.replacingOccurrences(of: "Sampled ", with: "") {
+            if let ago = Parsers.sampledAgo(ago, now: time)?.replacingOccurrences(of: "Sampled ", with: "") {
                 Text(ago).foregroundStyle(Palette.secondary)
             }
         }
