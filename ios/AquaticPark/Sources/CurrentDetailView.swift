@@ -173,7 +173,7 @@ struct CurrentDetailView: View {
                 }
             }
         case .water:
-            // The temperature at the scrubbed time. From the API it is the Pier 41 model, which runs 48
+            // The temperature at the scrubbed time. From the API it is NOAA's model at Pier 41, which runs 48
             // hours ahead; past its end, the last value shows.
             let h = store.waterTempHistory
             if let last = h.last {
