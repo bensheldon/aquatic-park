@@ -7,7 +7,7 @@ Aquatic Park pulls data from NOAA predictions and models, municipal, and nonprof
 * Tidal currents, ebb, flood, and slack times for Aquatic Park, SF and the entire bay.
 * Water temperature and bacteria levels
 * Weather, wind and precipitation forecasts
-* A live webcam from the South End Rowing Club.
+* Live webcam from the South End Rowing Club.
 
 | Folder | What |
 | --- | --- |
