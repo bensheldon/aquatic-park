@@ -1,7 +1,5 @@
 {
-  "fetchedAt": "2026-12-17T02:56:28Z",
-  "snapshot": "raw/2026/12/17/0256Z",
-  "errors": {
-    "noaa-sfbofs-water-temp": "argument out of range"
-  }
+  "fetchedAt": "2026-12-17T03:09:53Z",
+  "snapshot": "raw/2026/12/17/0309Z",
+  "errors": {}
 }
