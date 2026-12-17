@@ -25,6 +25,8 @@ final class DashboardStore {
     var waterTempHistory: [Point] = []
     var cityStatus: String?
     var citySample: CitySample?
+    /// Recent city samples, newest first, for the water chart.
+    var citySamples: [CitySample] = []
     var surfrider: SurfriderSample?
     var waterTempF: Double?
     var waterTempWhere: String?
@@ -124,7 +126,7 @@ final class DashboardStore {
         set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
         set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover)
-        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.surfrider, parsed.surfrider)
+        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
         set(\.streamID, parsed.streamID)
         if let temp = parsed.waterTempF {
             if waterTempF != temp { waterTempF = temp }
@@ -209,7 +211,7 @@ struct RawFeeds: Sendable {
 struct ParsedFeeds: Sendable {
     var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
     var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?
-    var cityStatus: String?, citySample: CitySample?, surfrider: SurfriderSample?, streamID: String?
+    var cityStatus: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
     var sourceFetchedAt: Date?
     var failed: [String] = []

@@ -184,6 +184,8 @@ struct WeatherChart: View {
 /// Water temperature history over `range` with the scrub marker. Readings stop at now.
 struct WaterTempChart: View {
     let history: [Point]
+    /// City water quality samples, drawn as fading color behind the temperature.
+    var samples: [CitySample] = []
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
@@ -219,6 +221,22 @@ struct WaterTempChart: View {
             // Scale hints at the left.
             ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
             ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
+        }
+        // Water quality: a strip along the bottom in each sample's color, from its sample day,
+        // fading as the result gets older.
+        let strip: CGFloat = 5
+        // Only under the temperature line, so the strip is as wide as the chart's data.
+        let drawn = history.filter { axis.contains($0.t) }
+        let from = drawn.first?.t ?? range.lowerBound
+        let to = drawn.last?.t ?? range.upperBound
+        for band in QualityBand.bands(samples, until: range.upperBound) where band.end > from && band.start < to {
+            let a = max(band.start, from), b = min(band.end, to)
+            let color = band.over ? Palette.red : Palette.green
+            let rect = CGRect(x: axis.x(a), y: bottom - strip, width: max(1, axis.x(b) - axis.x(a)), height: strip)
+            ctx.fill(Path(rect), with: .linearGradient(
+                Gradient(colors: [color.opacity(QualityBand.opacity(age: a.timeIntervalSince(band.start))),
+                                  color.opacity(QualityBand.opacity(age: b.timeIntervalSince(band.start)))]),
+                startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
         }
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }

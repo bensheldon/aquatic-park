@@ -31,6 +31,43 @@ struct CitySample: Equatable {
     var over: Bool
 }
 
+/// A water quality sample drawn as a colored strip along the bottom of the water temperature chart:
+/// its color from the sample day until the next sample, fading as the result gets older.
+struct QualityBand: Equatable {
+    var start: Date
+    var end: Date
+    var over: Bool
+
+    /// A result is fully colored on its sample day and fades over this long, to `minOpacity`.
+    static let fadeAfter: TimeInterval = 7 * 86400
+    static let maxOpacity = 1.0
+    static let minOpacity = 0.25
+
+    /// The strip's opacity at a time `age` after its sample day.
+    static func opacity(age: TimeInterval) -> Double {
+        guard age >= 0 else { return 0 }
+        return minOpacity + (maxOpacity - minOpacity) * max(0, 1 - age / fadeAfter)
+    }
+
+    /// The newest sample taken on or before `time` (its sample day has started in San Francisco).
+    static func sample(_ samples: [CitySample], at time: Date) -> CitySample? {
+        let f = DateFormatter()
+        f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return samples.filter { s in f.date(from: String(s.date.prefix(10))).map { $0 <= time } ?? false }.max { $0.date < $1.date }
+    }
+
+    /// One band per sample, from the start of its sample day in San Francisco to the next sample's
+    /// (the newest runs to `until`).
+    static func bands(_ samples: [CitySample], until: Date) -> [QualityBand] {
+        let f = DateFormatter()
+        f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let dated = samples.compactMap { s in f.date(from: String(s.date.prefix(10))).map { ($0, s.over) } }.sorted { $0.0 < $1.0 }
+        return dated.enumerated().map { i, d in
+            QualityBand(start: d.0, end: i + 1 < dated.count ? dated[i + 1].0 : max(until, d.0), over: d.1)
+        }
+    }
+}
+
 struct SurfriderSample: Equatable {
     var value: Double?
     var date: String?
@@ -375,6 +412,10 @@ extension ParsedFeeds {
             cityStatus = (q["cityStatus"] as? [String: Any])?["status"] as? String
             if let c = q["citySample"] as? [String: Any], let value = c["value"] as? String {
                 citySample = CitySample(value: value, date: c["date"] as? String ?? "", over: c["over"] as? Bool ?? false)
+            }
+            citySamples = (q["citySamples"] as? [[String: Any]])?.compactMap { c in
+                guard let value = c["value"] as? String, let date = c["date"] as? String else { return nil }
+                return CitySample(value: value, date: date, over: c["over"] as? Bool ?? false)
             }
             if let s = q["surfrider"] as? [String: Any] {
                 surfrider = SurfriderSample(value: Parsers.double(s["value"]), date: s["date"] as? String,
