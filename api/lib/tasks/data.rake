@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 
 namespace :data do
-  desc "Fetch every source: archive the raw responses and merge each source's points into sources/"
+  desc "Fetch every source and merge each source's points into sources/"
   task fetch: :environment do
     now = Time.current
     raw = Sources::Fetch.fetch_raw(now)
     raw["noaa-bay-currents"] = (Sources::Fetch.fetch_bay(now) rescue $!)
-    manifest = DataStore.write(raw, now)
-    # Each source is stored in its own folder, so they're merged in parallel.
-    raw.map { |name, body| Thread.new { Sources.record(name, body, now) rescue warn("#{name}: #{$!.message}") } }.each(&:join)
-    FileUtils.rm_f(DataStore.path.join("latest/sources.json")) # replaced by sources/<source>/status.json
+    # Each source is stored in its own folder, so they're merged in parallel. A response that
+    # doesn't parse comes back as an error, so it doesn't replace the good copy in latest/.
+    results = raw.to_h { |name, body| [name, Thread.new { Sources.record(name, body, now) }] }.transform_values(&:value)
+    manifest = DataStore.write(results, now)
     manifest["errors"].each { |name, message| warn "#{name}: #{message}" }
-    puts "Fetched into #{DataStore.path.join(manifest["snapshot"])}#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
+    puts "Fetched #{results.size} sources#{" (#{manifest["errors"].size} failed)" if manifest["errors"].any?}"
   end
 
   desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
@@ -24,7 +24,7 @@ namespace :data do
     puts "All sources fresh"
   end
 
-  desc "Rebuild sources/ from every snapshot in raw/ (needs a full checkout of the data branch, not the sparse one)"
+  desc "Rebuild sources/ from the snapshots in raw/, archived until December 2026 (needs a full checkout of the data branch)"
   task backfill: :environment do
     snapshots = DataStore.path.glob("raw/*/*/*/*Z").sort
     snapshots.each do |dir|
@@ -34,7 +34,8 @@ namespace :data do
         name = f.basename.to_s.sub(/\.(json|html)(\.gz)?\z/, "")
         next if name == "manifest"
         body = f.extname == ".gz" ? Zlib::GzipReader.open(f, &:read) : f.read
-        Sources.record(name, body, fetched_at) rescue warn("#{dir.basename} #{name}: #{$!.message}")
+        result = Sources.record(name, body, fetched_at)
+        warn "#{dir.basename} #{name}: #{result.message}" if result.is_a?(Exception)
       end
     end
     puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"

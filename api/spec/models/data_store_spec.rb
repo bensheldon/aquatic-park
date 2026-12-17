@@ -8,11 +8,9 @@ RSpec.describe DataStore do
 
   let(:now) { Time.utc(2026, 12, 13, 19, 55) }
 
-  it "writes a plain snapshot and the latest copy, and reads it back" do
+  it "writes the latest copy and reads it back, without archiving a snapshot" do
     described_class.write({ "bwtf-replay" => '{"a":1}', "serc-embed" => "<html>" }, now)
-    snapshot = described_class.path.join("raw/2026/12/13/1955Z")
-    expect(snapshot.join("bwtf-replay.json").read).to eq '{"a":1}'
-    expect(snapshot.join("serc-embed.html")).to exist
+    expect(dir.join("raw")).not_to exist
 
     raw, manifest = described_class.latest
     expect(raw).to eq("bwtf-replay" => '{"a":1}', "serc-embed" => "<html>")

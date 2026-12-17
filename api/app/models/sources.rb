@@ -36,17 +36,26 @@ module Sources
   def dir = DataStore.path.join("sources")
   def folder(source) = dir.join(source)
 
-  # Records one fetch of a source: the response (a String) or the error (an Exception).
+  # Records one fetch of a source: the response (a String) or the error (an Exception). A
+  # response that doesn't parse counts as a failure too: NOAA, for one, sometimes answers 200 with
+  # an error message instead of data. Returns the body, or the Exception if the fetch failed.
   def record(source, body, fetched_at)
+    unless body.is_a?(Exception)
+      begin
+        fresh = Parse.parse(source, body, fetched_at)
+        store(source, fresh) if fresh
+      rescue StandardError => e
+        body = e
+      end
+    end
     status = status(source)
     if body.is_a?(Exception)
       status["lastError"] = { "at" => fetched_at.utc.iso8601, "message" => body.message }
     else
-      fresh = Parse.parse(source, body, fetched_at)
-      store(source, fresh) if fresh
       status["lastSuccess"] = fetched_at.utc.iso8601
     end
     write(folder(source).join("status.json"), status)
+    body
   end
 
   def status(source)

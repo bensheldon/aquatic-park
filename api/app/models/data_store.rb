@@ -1,29 +1,22 @@
 # frozen_string_literal: true
 
-# Raw source responses in the data directory, a checkout of the `data` branch (see bin/data).
+# The newest response from each source, in the data directory, a checkout of the `data` branch
+# (see bin/data). The data itself is kept in sources/ (see Sources).
 #
-#   raw/YYYY/MM/DD/HHMMZ/<source>.json      one snapshot per fetch, kept forever. Plain, not
-#                                           gzipped, so git can store each as a small difference
-#                                           from the similar snapshot an hour before.
-#   raw/YYYY/MM/DD/HHMMZ/manifest.json      when it ran, which sources failed
 #   latest/<source>.json                    the newest good response for each source
-#   latest/manifest.json
+#   latest/manifest.json                    when the last fetch ran, which sources failed
+#   raw/YYYY/MM/DD/HHMMZ/<source>.json      snapshots until December 2026, no longer written
+#                                           (data:backfill can still read them)
 class DataStore
   def self.path = Rails.configuration.data_path
 
-  # Writes one fetch. A failed source (an Exception) keeps its previous file in latest/.
+  # Writes one fetch to latest/. A failed source (an Exception) keeps its previous file.
   def self.write(raw, fetched_at)
-    snapshot = path.join("raw", fetched_at.utc.strftime("%Y/%m/%d/%H%MZ"))
     latest = path.join("latest")
-    FileUtils.mkdir_p([snapshot, latest])
+    FileUtils.mkdir_p(latest)
     errors = raw.select { |_, body| body.is_a?(Exception) }.transform_values(&:message)
-    raw.except(*errors.keys).each do |name, body|
-      file = "#{name}.#{extension(name)}"
-      File.write(snapshot.join(file), body)
-      File.write(latest.join(file), body)
-    end
-    manifest = { "fetchedAt" => fetched_at.utc.iso8601, "snapshot" => snapshot.relative_path_from(path).to_s, "errors" => errors }
-    File.write(snapshot.join("manifest.json"), JSON.pretty_generate(manifest))
+    raw.except(*errors.keys).each { |name, body| File.write(latest.join("#{name}.#{extension(name)}"), body) }
+    manifest = { "fetchedAt" => fetched_at.utc.iso8601, "errors" => errors }
     File.write(latest.join("manifest.json"), JSON.pretty_generate(manifest))
     manifest
   end

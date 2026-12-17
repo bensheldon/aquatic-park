@@ -44,6 +44,13 @@ RSpec.describe Sources do
                                                                   "lastError" => { "at" => "2026-12-09T01:00:00Z", "message" => "503" })
     end
 
+    it "counts a response that doesn't parse as a failure" do
+      result = described_class.record("noaa-tide-hilo", '{"error":{"message":"No data was found"}}', Time.utc(2026, 12, 9))
+      expect(result).to be_a(KeyError)
+      expect(described_class.status("noaa-tide-hilo")).to include("lastError" => include("message" => /predictions/))
+      expect(described_class.status("noaa-tide-hilo")).not_to have_key("lastSuccess")
+    end
+
     it "flags sources that haven't succeeded within their window" do
       now = Time.utc(2026, 12, 13, 19, 55)
       ok = ->(source, at) { described_class.write(described_class.folder(source).join("status.json"), { "lastSuccess" => at.iso8601 }) }
