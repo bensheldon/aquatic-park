@@ -23,12 +23,43 @@ jobs:
         with:
           working-directory: api
           bundler-cache: true
+      - name: Run tests
+        run: bin/rspec
+      - name: Build website from fake data
+        env:
+          DATA_PATH: tmp/fake-data
+        run: |
+          bin/rails data:fake
+          bin/parklife build
+          test -s build/v1/latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-build
+          path: api/build/v1/
+
+  ios:
+    # Runs the app's parser tests against the JSON the API builds right now, not a hand-kept fixture.
+    needs: api
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-build
+          path: api-build
+      - run: cp ../api-build/latest.json AquaticParkTests/Fixtures/latest.json
+      - run: brew install xcodegen && xcodegen generate
       - name: Pick a simulator
         run: echo "SIM=$(xcrun simctl list devices available -j | ruby -rjson -e 'puts JSON.parse($stdin.read)["devices"].select { _1.include?("iOS") }.values.flatten.find { _1["name"].start_with?("iPhone") }["udid"]')" >> "$GITHUB_ENV"
       - name: Unit tests
         run: |
+          set +e  # grep finding nothing must not end the step; xcodebuild's result decides
           xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -only-testing:AquaticParkTests -resultBundlePath UnitTests.xcresult | grep -E "error:|Test Case .*failed|Executed|TEST"
-          test "${PIPESTATUS[0]}" -eq 0
+          exit "${PIPESTATUS[0]}"
       # GitHub's macOS simulators are often 5 to 10 times slower than a Mac, and sometimes time out
       # launching or relaunching the app. So on pull requests the UI tests report but don't block
       # merging; on main they must pass. Run them locally before a release build (see CLAUDE.md).
@@ -36,8 +67,9 @@ jobs:
         id: ui
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         run: |
+          set +e  # grep finding nothing must not end the step; xcodebuild's result decides
           xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO -only-testing:AquaticParkUITests -resultBundlePath UITests.xcresult | grep -E "error:|Test Case .*(failed|passed)|Executed|TEST"
-          test "${PIPESTATUS[0]}" -eq 0
+          exit "${PIPESTATUS[0]}"
       - name: Upload test results
         if: failure() || steps.ui.outcome == 'failure'
         uses: actions/upload-artifact@v4
