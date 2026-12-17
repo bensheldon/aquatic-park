@@ -15,8 +15,9 @@
 #         "prediction" a tide or current prediction
 #         "model"      NOAA's bay model
 #
-# Nothing is ever dropped. Sources are fetched with Sources::Fetch and turned into points with
-# Sources::Parse. What the app sees is decided separately, in LatestPayload.
+# This is the only copy of the data. Nothing is ever dropped. Sources are fetched with
+# Sources::Fetch and turned into points with Sources::Parse. What the app sees is decided
+# separately, in LatestPayload and BayPayload.
 #
 # Each source is updated on its own, so sources can be updated in parallel. A fetch only rewrites
 # the months its points fall in; older months never change, so git stores them once.
@@ -33,25 +34,45 @@ module Sources
 
   module_function
 
-  def dir = DataStore.path.join("sources")
+  # The data directory, a checkout of the data branch (see bin/data).
+  def path = Rails.configuration.data_path
+  def dir = path.join("sources")
   def folder(source) = dir.join(source)
 
-  # Records one fetch of a source: the response (a String) or the error (an Exception).
+  # Records one fetch of a source: the response (a String) or the error (an Exception). A
+  # response that doesn't parse counts as a failure too: NOAA, for one, sometimes answers 200 with
+  # an error message instead of data. Returns the body, or the Exception if the fetch failed.
   def record(source, body, fetched_at)
+    unless body.is_a?(Exception)
+      begin
+        fresh = Parse.parse(source, body, fetched_at)
+        store(source, fresh) if fresh
+      rescue StandardError => e
+        body = e
+      end
+    end
     status = status(source)
     if body.is_a?(Exception)
       status["lastError"] = { "at" => fetched_at.utc.iso8601, "message" => body.message }
     else
-      fresh = Parse.parse(source, body, fetched_at)
-      store(source, fresh) if fresh
       status["lastSuccess"] = fetched_at.utc.iso8601
     end
     write(folder(source).join("status.json"), status)
+    body
   end
 
   def status(source)
     f = folder(source).join("status.json")
     f.exist? ? JSON.parse(f.read) : { "source" => source }
+  end
+
+  # When the data was last fetched (the newest success of any source), and the sources whose
+  # last fetch failed: { "fetchedAt" => time, "errors" => { source => message } }.
+  def summary
+    statuses = dir.exist? ? dir.children.select(&:directory?).map { status(_1.basename.to_s) } : []
+    errors = statuses.select { |s| s["lastError"] && s["lastError"]["at"] > s["lastSuccess"].to_s }
+                     .to_h { [_1["source"], _1["lastError"]["message"]] }
+    { "fetchedAt" => statuses.filter_map { _1["lastSuccess"] }.max, "errors" => errors }
   end
 
   # Sources that haven't succeeded within STALE_AFTER: { name => last success or nil }.
@@ -100,9 +121,19 @@ module Sources
     end.to_h
   end
 
+  # Points that name a "station" (the Bay map's) are merged separately for each station.
   def merge(stored, fresh)
     stored = Array(stored)
     fresh = Array(fresh)
+    if (stored + fresh).any? { _1.key?("station") }
+      stations = (stored + fresh).map { _1["station"] }.uniq
+      return stations.flat_map { |id| merge_points(stored.select { _1["station"] == id }, fresh.select { _1["station"] == id }) }
+                     .sort_by { [_1["t"], _1["station"].to_s] }
+    end
+    merge_points(stored, fresh)
+  end
+
+  def merge_points(stored, fresh)
     unmeasured = fresh.reject { measured?(_1) }.map { _1["t"] }
     from, to = unmeasured.min, unmeasured.max
     # Keep measurements, and forecasts outside the fresh forecast's span.
@@ -112,6 +143,12 @@ module Sources
       by_time[p["t"]] = p
     end
     by_time.values.sort_by { _1["t"] }
+  end
+
+  # When a raw/YYYY/MM/DD/HHMMZ snapshot (archived until December 2026) was fetched. The folder
+  # name is in UTC (the Z).
+  def snapshot_time(dir)
+    Time.strptime("#{dir.relative_path_from(path.join("raw"))} UTC", "%Y/%m/%d/%H%MZ %Z").utc
   end
 
   def measured?(point) = point&.dig("kind") == "measured"

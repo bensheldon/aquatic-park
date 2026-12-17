@@ -206,8 +206,8 @@ module Sources
     end
   end
 
-  def webcam(html)
-    id = html[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] || FALLBACK_STREAM
+  def webcam(id)
+    id ||= FALLBACK_STREAM
     { "youtubeId" => id, "still" => "https://i.ytimg.com/vi/#{id}/hqdefault_live.jpg" }
   end
 end

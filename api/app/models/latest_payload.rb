@@ -9,23 +9,24 @@ class LatestPayload
   QUALITY_PAST = 120.days
   QUALITY_SOURCES = %w[datasf-entero bwtf-replay bwtf-surfrider].freeze
 
-  def self.build(series: nil, raw: nil, manifest: nil)
-    raw, manifest = DataStore.latest if raw.nil?
-    now = manifest["fetchedAt"] ? Time.zone.parse(manifest["fetchedAt"]) : Time.current
+  # `series` and `summary` default to what's stored (see Sources).
+  def self.build(series: nil, summary: nil)
+    summary ||= Sources.summary
+    now = summary["fetchedAt"] ? Time.zone.parse(summary["fetchedAt"]) : Time.current
     series ||= Sources.read_all(from: now - PAST).merge(QUALITY_SOURCES.to_h { [_1, Sources.read(_1, from: now - QUALITY_PAST)] })
-    sections = new(series, raw, now).sections
+    sections = new(series, now).sections
     failed = sections.select { |_, v| v.is_a?(Exception) }.map { |k, v| { "feed" => k, "error" => v.message } }
 
-    payload = { "version" => 1, "generatedAt" => Time.current.utc.iso8601, "fetchedAt" => manifest["fetchedAt"],
+    payload = { "version" => 1, "generatedAt" => Time.current.utc.iso8601, "fetchedAt" => summary["fetchedAt"],
                 "location" => { "name" => "Aquatic Park, San Francisco", "lat" => 37.8065, "lon" => -122.4233,
                                 "timeZone" => "America/Los_Angeles" } }
     sections.each { |k, v| payload[k] = v unless v.is_a?(Exception) }
-    payload["failed"] = failed + manifest.fetch("errors", {}).map { |k, v| { "source" => k, "error" => v } }
+    payload["failed"] = failed + summary.fetch("errors", {}).map { |k, v| { "source" => k, "error" => v } }
     payload
   end
 
-  def initialize(series, raw, now)
-    @series, @raw, @now = series, raw, now
+  def initialize(series, now)
+    @series, @now = series, now
   end
 
   def sections
@@ -35,7 +36,7 @@ class LatestPayload
       "waterTemp" => -> { water_temp },
       "quality" => -> { quality },
       "weather" => -> { weather },
-      "webcam" => -> { Sources::Fetch.webcam(@raw.fetch("serc-embed")) }
+      "webcam" => -> { Sources::Fetch.webcam(Array(@series.dig("serc-embed", "stream")).last&.dig("youtubeId")) }
     }.transform_values { |build| build.call rescue $! }
   end
 
