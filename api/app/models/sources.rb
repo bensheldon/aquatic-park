@@ -1,0 +1,130 @@
+# frozen_string_literal: true
+
+# Stored data, kept separately for each source in the data branch:
+#
+#   sources/<source>/status.json    when the source last succeeded, and its last error
+#   sources/<source>/YYYY-MM.jsonl  that month's points, one JSON object per line, each naming its
+#                                   series: {"series":"curve","t":"…","v":1.2,"kind":"prediction"}
+#
+# One point per line, so a diff of a month file shows exactly which points changed.
+#
+# A point has a time "t", its values, a "kind" and, for forecasts, "issued":
+#
+#   kind: "measured"   something a sensor or lab reported
+#         "forecast"   a weather forecast
+#         "prediction" a tide or current prediction
+#         "model"      NOAA's bay model
+#
+# Nothing is ever dropped. Sources are fetched with Sources::Fetch and turned into points with
+# Sources::Parse. What the app sees is decided separately, in LatestPayload.
+#
+# Each source is updated on its own, so sources can be updated in parallel. A fetch only rewrites
+# the months its points fall in; older months never change, so git stores them once.
+#
+# Merging fresh points into stored ones:
+# - A measurement is never replaced by anything that isn't a measurement.
+# - A newer forecast replaces the stored forecasts over the span it covers, so predicted times
+#   that shift (a high tide at 4:12 becoming 4:13) don't leave stale copies behind.
+# - A newer measurement for the same time replaces the stored one (corrections win).
+module Sources
+  # How long a source can go without succeeding before `data:check` fails. Every source is
+  # fetched hourly; NOAA's bay model only runs every 6 hours.
+  STALE_AFTER = Hash.new(3.hours).merge("noaa-sfbofs-water-temp" => 9.hours)
+
+  module_function
+
+  def dir = DataStore.path.join("sources")
+  def folder(source) = dir.join(source)
+
+  # Records one fetch of a source: the response (a String) or the error (an Exception).
+  def record(source, body, fetched_at)
+    status = status(source)
+    if body.is_a?(Exception)
+      status["lastError"] = { "at" => fetched_at.utc.iso8601, "message" => body.message }
+    else
+      fresh = Parse.parse(source, body, fetched_at)
+      store(source, fresh) if fresh
+      status["lastSuccess"] = fetched_at.utc.iso8601
+    end
+    write(folder(source).join("status.json"), status)
+  end
+
+  def status(source)
+    f = folder(source).join("status.json")
+    f.exist? ? JSON.parse(f.read) : { "source" => source }
+  end
+
+  # Sources that haven't succeeded within STALE_AFTER: { name => last success or nil }.
+  def stale(now = Time.current)
+    (Fetch.source_names + ["noaa-bay-currents"]).each_with_object({}) do |source, out|
+      at = status(source)["lastSuccess"]&.then { Time.zone.parse(_1) }
+      out[source] = at if at.nil? || now - at > STALE_AFTER[source]
+    end
+  end
+
+  # A source's series from the month of `from` onward: { key => points }.
+  def read(source, from:)
+    month = from.utc.strftime("%Y-%m")
+    files = folder(source).glob("[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl").select { _1.basename(".jsonl").to_s >= month }.sort
+    files.each_with_object({}) do |f, out|
+      read_month(f).each { |key, points| (out[key] ||= []).concat(points) }
+    end
+  end
+
+  def read_all(from:)
+    return {} unless dir.exist?
+    dir.children.select(&:directory?).to_h { [_1.basename.to_s, read(_1.basename.to_s, from: from)] }.compact_blank
+  end
+
+  # Merges fresh points ({ key => points }) into the month files they fall in.
+  def store(source, fresh)
+    months = fresh.values.flatten.map { month_of(_1) }.uniq
+    months.each do |month|
+      f = folder(source).join("#{month}.jsonl")
+      stored = f.exist? ? read_month(f) : {}
+      fresh.each do |key, points|
+        in_month = points.select { month_of(_1) == month }
+        stored[key] = merge(stored[key], in_month) if in_month.any?
+      end
+      FileUtils.mkdir_p(f.dirname)
+      f.write(stored.sort.flat_map { |key, points| points.map { JSON.generate({ "series" => key }.merge(_1)) + "\n" } }.join)
+    end
+  end
+
+  # Series built from raw responses alone, without anything stored (for specs and local builds).
+  def from_raw(raw, fetched_at)
+    raw.filter_map do |source, body|
+      next if body.is_a?(Exception)
+      fresh = Parse.parse(source, body, fetched_at) or next
+      [source, fresh.transform_values { |points| merge([], points) }]
+    end.to_h
+  end
+
+  def merge(stored, fresh)
+    stored = Array(stored)
+    fresh = Array(fresh)
+    unmeasured = fresh.reject { measured?(_1) }.map { _1["t"] }
+    from, to = unmeasured.min, unmeasured.max
+    # Keep measurements, and forecasts outside the fresh forecast's span.
+    by_time = stored.reject { |p| !measured?(p) && from && p["t"] >= from && p["t"] <= to }.to_h { [_1["t"], _1] }
+    fresh.each do |p|
+      next if measured?(by_time[p["t"]]) && !measured?(p)
+      by_time[p["t"]] = p
+    end
+    by_time.values.sort_by { _1["t"] }
+  end
+
+  def measured?(point) = point&.dig("kind") == "measured"
+  def month_of(point) = point["t"][0, 7]
+
+  # A month file's lines, grouped back into { series => points }.
+  def read_month(file)
+    file.each_line.filter_map { |line| JSON.parse(line) unless line.strip.empty? }
+        .group_by { _1["series"] }.transform_values { |points| points.map { _1.except("series") } }
+  end
+
+  def write(file, data)
+    FileUtils.mkdir_p(file.dirname)
+    file.write(JSON.pretty_generate(data))
+  end
+end

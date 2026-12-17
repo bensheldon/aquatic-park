@@ -19,7 +19,7 @@ if [ -e data/.git ]; then
 else
   rmdir data 2>/dev/null || true
   git worktree add --quiet --no-checkout --detach data "$sha"
-  git -C data sparse-checkout set --no-cone /latest/
+  git -C data sparse-checkout set --no-cone /latest/ /sources/
   git -C data checkout --quiet --detach "$sha"
 fi
 

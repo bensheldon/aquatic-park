@@ -5,13 +5,13 @@ require "net/http"
 require "time"
 require "uri"
 
-# Third-party feeds, in two steps:
-#
-#   Feeds.fetch_raw(now)        -> { "name" => body } raw responses (trimmed where huge), for the data branch
-#   Feeds.normalize(raw, now)   -> the API's sections, built from those raw bodies
+# Fetching the third-party sources: Sources::Fetch.fetch_raw(now) returns { "name" => body },
+# the raw responses (trimmed where huge), for the data branch's raw archive. Sources::Parse turns
+# each into points, Sources stores them, and LatestPayload builds the API from the stored points.
 #
 # Stdlib only. NOAA is queried with time_zone=gmt; every output time is ISO-8601 UTC.
-module Feeds
+module Sources
+  module Fetch
   USER_AGENT = "AquaticParkSwim/1.0 (github.com aquatic-park)"
   NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
   NWS_POINT = "https://api.weather.gov/gridpoints/MTR/85,107"
@@ -49,9 +49,9 @@ module Feeds
 
   # --- Raw fetch ---
 
-  def fetch_raw_names
+  def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed sfbofs-water-temp]
+       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -69,7 +69,7 @@ module Feeds
       "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
       "datasf-entero" => -> { get(DATASF) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
-      "sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
+      "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
     }
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
@@ -182,39 +182,11 @@ module Feeds
     { "version" => 1, "fetchedAt" => d["fetchedAt"], "stations" => stations }
   end
 
-  # --- Normalize raw -> API sections ---
-
-  def normalize(raw, now)
-    {
-      "tide" => -> { tide(JSON.parse(raw.fetch("noaa-tide-hilo"))) },
-      "current" => -> { current(JSON.parse(raw.fetch("noaa-current-curve")), JSON.parse(raw.fetch("noaa-current-events"))) },
-      "waterTemp" => -> { water_temp(JSON.parse(raw.fetch("sfbofs-water-temp")), now) },
-      "quality" => -> { quality(raw) },
-      "weather" => -> { weather(raw) },
-      "webcam" => -> { webcam(raw.fetch("serc-embed")) }
-    }.transform_values { |build| build.call rescue $! }
-  end
+  # --- Parsing helpers ---
 
   def tide(d)
     { "station" => "9414305", "name" => "North Point, Pier 41", "datum" => "MLLW", "units" => "ft",
       "hilo" => d.fetch("predictions").map { |p| { "t" => noaa_time(p["t"]), "type" => p["type"], "v" => p["v"].to_f } } }
-  end
-
-  def current(curve, events)
-    { "station" => "SFB1204", "name" => "Alcatraz Island, southwest of", "bin" => 18, "depthFt" => 2, "units" => "kt",
-      "note" => "positive = flood, negative = ebb",
-      "curve" => curve.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "v" => p["Velocity_Major"].to_f } },
-      "events" => events.dig("current_predictions", "cp").map { |p| { "t" => noaa_time(p["Time"]), "type" => p["Type"], "v" => p["Velocity_Major"].to_f } } }
-  end
-
-  # Water temperature at North Point, Pier 41, from NOAA's SFBOFS model: a forecast, not a
-  # measurement. No sensor near Aquatic Park reports one. "latest" is the hour at or before now;
-  # "history" runs from the model run's start to 48 hours later.
-  def water_temp(d, now)
-    points = d.fetch("times").zip(d.fetch("celsius")).map { |t, c| { "t" => t, "v" => (c * 9 / 5.0 + 32).round(1) } }
-    latest = points.reverse.find { |p| Time.parse(p["t"]) <= now } || points.first or raise "no SFBOFS water temperatures"
-    { "station" => "9414305", "name" => "Pier 41 model", "source" => "NOAA SFBOFS", "run" => d.fetch("run"), "units" => "F",
-      "latest" => latest, "history" => points }
   end
 
   def duration_hours(d)
@@ -232,42 +204,9 @@ module Feeds
     end
   end
 
-  def weather(raw)
-    hourly = JSON.parse(raw.fetch("nws-hourly")).dig("properties", "periods").first(72).map do |p|
-      { "t" => iso(Time.parse(p["startTime"])), "temp" => p["temperature"], "windDir" => p["windDirection"],
-        "windMph" => p["windSpeed"].to_s[/\d+/]&.to_i, "sky" => p["shortForecast"] }
-    end
-    g = JSON.parse(raw.fetch("nws-grid")).fetch("properties")
-    observed = (JSON.parse(raw["nws-observations"]).fetch("features").reverse.filter_map do |f|
-      pr = f["properties"]
-      c = pr.dig("temperature", "value") or next
-      { "t" => iso(Time.parse(pr["timestamp"])), "v" => (c * 9.0 / 5 + 32).round(1) }
-    end rescue [])
-    { "hourly" => hourly, "observedF" => observed,
-      "temperatureF" => series(g.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 },
-      "rainChance" => series(g.dig("probabilityOfPrecipitation", "values")),
-      "windMph" => series(g.dig("windSpeed", "values")) { |kmh| kmh * 0.621371 },
-      "skyCover" => series(g.dig("skyCover", "values")) }
-  end
-
-  def quality(raw)
-    samples = JSON.parse(raw.fetch("datasf-entero")).map do |r|
-      value = r["data"].to_s
-      { "date" => r["sample_date"].to_s[0, 10], "value" => value,
-        "over" => !value.start_with?("<") && value.delete("^0-9.").to_f > ENTERO_LIMIT }
-    end
-    days = (JSON.parse(raw["bwtf-replay"]).dig("stations", BEACH) rescue nil) || {}
-    status = days.keys.max&.then { |d| { "date" => d, "status" => days[d] } }
-    sr = JSON.parse(raw["bwtf-surfrider"]) rescue nil
-    site = sr && sr["sites"]&.find { |s| s["key"] == BEACH }
-    surfrider = site && { "value" => site["value"], "date" => site["date"], "over" => site["over"], "caution" => site["caution"],
-                          "stale" => site["stale"], "limit" => sr["limit"], "cautionAt" => sr["caution"] }
-    { "beach" => BEACH, "enteroLimit" => ENTERO_LIMIT, "cityStatus" => status,
-      "citySample" => samples.first, "citySamples" => samples, "surfrider" => surfrider }
-  end
-
   def webcam(html)
     id = html[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] || FALLBACK_STREAM
     { "youtubeId" => id, "still" => "https://i.ytimg.com/vi/#{id}/hqdefault_live.jpg" }
   end
+end
 end

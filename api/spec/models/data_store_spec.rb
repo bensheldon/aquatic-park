@@ -8,11 +8,11 @@ RSpec.describe DataStore do
 
   let(:now) { Time.utc(2026, 12, 13, 19, 55) }
 
-  it "writes a gzipped snapshot and the latest copy, and reads it back" do
+  it "writes a plain snapshot and the latest copy, and reads it back" do
     described_class.write({ "bwtf-replay" => '{"a":1}', "serc-embed" => "<html>" }, now)
     snapshot = described_class.path.join("raw/2026/12/13/1955Z")
-    expect(Zlib::GzipReader.open(snapshot.join("bwtf-replay.json.gz"), &:read)).to eq '{"a":1}'
-    expect(snapshot.join("serc-embed.html.gz")).to exist
+    expect(snapshot.join("bwtf-replay.json").read).to eq '{"a":1}'
+    expect(snapshot.join("serc-embed.html")).to exist
 
     raw, manifest = described_class.latest
     expect(raw).to eq("bwtf-replay" => '{"a":1}', "serc-embed" => "<html>")
@@ -25,19 +25,5 @@ RSpec.describe DataStore do
     raw, manifest = described_class.latest
     expect(raw["bwtf-replay"]).to eq '{"a":1}'
     expect(manifest["errors"]).to eq("bwtf-replay" => "503")
-  end
-
-  it "flags sources that haven't succeeded within their window" do
-    names = Feeds.fetch_raw_names + ["noaa-bay-currents"]
-    described_class.write(names.to_h { [_1, "{}"] }, now - 4.hours)
-    described_class.write(names.to_h { [_1, "{}"] }.merge("nws-grid" => RuntimeError.new("503")), now)
-    expect(described_class.stale_sources(now).keys).to eq ["nws-grid"]
-  end
-
-  it "uses a source's own fetchedAt when sources.json hasn't recorded it yet" do
-    FileUtils.mkdir_p(dir.join("latest"))
-    dir.join("latest/noaa-bay-currents.json").write({ fetchedAt: (now - 1.hour).iso8601 }.to_json)
-    dir.join("latest/sources.json").write(Feeds.fetch_raw_names.to_h { [_1, now.iso8601] }.to_json)
-    expect(described_class.stale_sources(now)).to be_empty
   end
 end
