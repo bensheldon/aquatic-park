@@ -211,35 +211,46 @@ struct DashboardView: View {
     }
     private static var arrowCache: [Int: UIImage] = [:]
 
-    /// A thin sine-wave shaft with a filled triangle head. `direction`: 1 right, -1 left, 0 no head.
-    /// Drawn `.alwaysOriginal` so the tab bar keeps its color.
+    /// A wavy shaft, the same wave as the Water icon's, with a filled triangle head. `direction`: 1 right, -1 left,
+    /// 0 no head. The wave runs up to the head's base, so the head doesn't swallow it. Drawn `.alwaysOriginal` so the tab bar keeps its color.
     static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
-            let midY = size / 2, left = IconWave.inset, right = size - IconWave.inset
+            let midY = size / 2, inset = size * 0.08
+            let headLength = direction == 0 ? 0 : size * 0.26, headHalf = size * 0.18
+            // The shaft runs from the tail to just inside the head's base.
+            let tail = direction < 0 ? size - inset : inset
+            let base = direction < 0 ? inset + headLength : size - inset - headLength
+            let from = min(tail, base), to = max(tail, base)
+            // The same wave as the Water icon's water line (see IconWave), starting at the tail.
             let shaft = UIBezierPath()
-            var x = left
-            shaft.move(to: CGPoint(x: x, y: midY))
-            while x <= right {
-                shaft.addLine(to: CGPoint(x: x, y: midY + IconWave.offset(x: x, size: size)))
-                x += 0.5
+            func y(_ x: CGFloat) -> CGFloat { midY + IconWave.offset(abs(x - tail), size: size) }
+            var x = from
+            shaft.move(to: CGPoint(x: x, y: y(x)))
+            while x <= to {
+                shaft.addLine(to: CGPoint(x: x, y: y(x)))
+                x += 0.25
             }
-            shaft.lineWidth = 1.75
+            shaft.lineWidth = IconWave.lineWidth
             shaft.lineCapStyle = .round
             shaft.lineJoinStyle = .round
             color.setStroke()
             shaft.stroke()
             if direction != 0 {
-                // Filled triangle head.
-                let tip = CGPoint(x: direction > 0 ? right : left, y: midY), back = CGFloat(-direction) * size * 0.28
+                // Filled triangle head, corners slightly rounded.
+                let tipX = direction > 0 ? size - inset : inset
+                let backX = tipX - CGFloat(direction) * headLength
                 let head = UIBezierPath()
-                head.move(to: tip)
-                head.addLine(to: CGPoint(x: tip.x + back, y: tip.y - size * 0.18))
-                head.addLine(to: CGPoint(x: tip.x + back, y: tip.y + size * 0.18))
+                head.move(to: CGPoint(x: tipX, y: midY))
+                head.addLine(to: CGPoint(x: backX, y: midY - headHalf))
+                head.addLine(to: CGPoint(x: backX, y: midY + headHalf))
                 head.close()
+                head.lineWidth = size * 0.04
+                head.lineJoinStyle = .round
                 color.setFill()
                 head.fill()
+                head.stroke()
             }
         }
         return img.withRenderingMode(.alwaysOriginal)
