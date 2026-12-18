@@ -92,6 +92,7 @@ RSpec.describe LatestPayload do
     expect(payload["tide"]["hilo"].first.keys).to eq %w[t type v]
     expect(payload["weather"]["hourly"].first["windMph"]).to be_an(Integer)
     expect(payload["waterTemp"]).to include("name" => "Pier 41")
+    expect(payload["weather"]["airQuality"].first).to include("t" => /Z\z/, "v" => a_kind_of(Integer))
   end
 
   it "shows 48 hours of the past, however much is stored" do

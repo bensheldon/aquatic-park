@@ -28,6 +28,18 @@ enum Palette {
     static let divider = Color.white.opacity(60.0 / 255)
     static let grid = Color.white.opacity(28.0 / 255)
     static let card = Color.white.opacity(0.06)
+
+    /// The EPA's color for each AQI category, softened for a dark background.
+    static func aqi(_ c: AirQualityCategory) -> Color {
+        switch c {
+        case .good: green
+        case .moderate: rgb(0xF2, 0xD3, 0x3B)
+        case .sensitive: amber
+        case .unhealthy: red
+        case .veryUnhealthy: rgb(0xB0, 0x6B, 0xD9)
+        case .hazardous: rgb(0xA0, 0x3A, 0x4E)
+        }
+    }
 }
 
 /// Maps times in the chart window to x positions.

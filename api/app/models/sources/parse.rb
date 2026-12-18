@@ -54,6 +54,10 @@ module Sources
     when "bwtf-replay"
       days = JSON.parse(body).dig("stations", Fetch::BEACH) || {}
       { "status" => mark(days.map { |date, status| { "t" => date, "status" => status } }, "measured") }
+    when "open-meteo-air-quality"
+      h = JSON.parse(body).fetch("hourly")
+      points = h.fetch("time").zip(h.fetch("us_aqi")).filter_map { |t, v| { "t" => "#{t}:00Z", "v" => v } unless v.nil? }
+      { "usAqi" => mark(points, "model", fetched) }
     when "serc-embed"
       id = body[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] or raise "no YouTube ID in SERC's embed"
       { "stream" => mark([{ "t" => fetched, "youtubeId" => id }], "measured") }

@@ -48,7 +48,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 - `app/models/latest_payload.rb` and `bay_payload.rb`: build `v1/latest.json` and `v1/bay.json` from the stored points. Decisions about what the app shows live here.
 - `app/controllers/api/v1/latest_controller.rb`, `config/routes.rb`, `Parkfile`.
 
-Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed. None needs a key.
+Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed and Open-Meteo's air quality forecast. None needs a key.
 
 ## Development
 
