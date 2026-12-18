@@ -127,21 +127,22 @@ enum WaterQuality {
             let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
             let r = rect.width / 2, c = CGPoint(x: rect.midX, y: rect.midY)
             // Water surface a third of the way down: 3.5 shallow waves (four small crests).
-            let base = rect.minY + rect.height * 0.33, amp = rect.height * 0.03, periods: CGFloat = 3.5
+            let base = rect.minY + rect.height * 0.33
             let half = sqrt(max(0, r * r - (base - c.y) * (base - c.y)))
             let wave = UIBezierPath()
             let steps = 60
             for k in 0...steps {
                 let f = CGFloat(k) / CGFloat(steps)
-                let p = CGPoint(x: c.x - half + 2 * half * f, y: base + amp * cos((f - 0.5) * periods * 2 * .pi))
+                // Centered on a crest, like before: offset measured from the middle of the line.
+                let p = CGPoint(x: c.x - half + 2 * half * f, y: base + IconWave.offset((f - 0.5) * 2 * half, size: size))
                 if k == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
             }
             // Line art in the quality color: the circle's outline and the wavy water line.
             color.setStroke()
             let circle = UIBezierPath(ovalIn: rect)
-            circle.lineWidth = 1.8
+            circle.lineWidth = IconWave.lineWidth
             circle.stroke()
-            wave.lineWidth = 1.8
+            wave.lineWidth = IconWave.lineWidth
             wave.lineCapStyle = .round
             wave.stroke()
             _ = filled
@@ -152,14 +153,19 @@ enum WaterQuality {
 
 /// The shared wave for the tab icons (current arrow and water circle), so both use the same
 /// shape: two full waves across the icon, starting upward.
+/// The wave drawn in the tab bar icons: the water line in the Water circle and the shaft of the
+/// Current arrow. One definition, so both icons draw the same wave.
 enum IconWave {
-    static let inset: CGFloat = 2
-    /// `symmetric`: a cosine, mirror-symmetric about the icon's center (crests at both edges
-    /// and the middle), for the water circle. Otherwise a sine starting at the midline, so the
-    /// arrow's shaft meets its head.
-    static func offset(x: CGFloat, size: CGFloat, symmetric: Bool = false) -> CGFloat {
-        let amp = size * 0.07
-        let u = (x - inset) / (size - 2 * inset) * 4 * .pi
-        return symmetric ? -amp * cos(u) : -amp * sin(u)
+    static let lineWidth: CGFloat = 1.8
+    /// Crest height, for an icon `size` points square.
+    static func amplitude(size: CGFloat) -> CGFloat { (size - 3) * 0.03 }
+    /// Length of one wave: the circle's water line holds 3.5 of them.
+    static func wavelength(size: CGFloat) -> CGFloat {
+        let r = (size - 3) / 2, drop = r - (size - 3) * 0.33
+        return 2 * sqrt(r * r - drop * drop) / 3.5
+    }
+    /// Height above or below the midline at `distance` along the wave, starting at a crest.
+    static func offset(_ distance: CGFloat, size: CGFloat) -> CGFloat {
+        amplitude(size: size) * cos(distance / wavelength(size: size) * 2 * .pi)
     }
 }
