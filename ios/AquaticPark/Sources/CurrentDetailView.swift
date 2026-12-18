@@ -64,6 +64,12 @@ struct CurrentDetailView: View {
                 // Same header row and height for every panel, so switching tabs moves nothing.
                 HStack {
                     SectionLabel(panel == .tide ? "Tide · Pier 41" : panel == .weather ? "Weather" : "Water quality")
+                    if panel == .weather, let aqi = airQuality(time) {
+                        Text("AQI \(Int(aqi.rounded()))")
+                            .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(Palette.aqi(AirQualityCategory(aqi: aqi)))
+                            .accessibilityLabel("Air quality index \(Int(aqi.rounded())), \(AirQualityCategory(aqi: aqi).name)")
+                    }
                     Spacer()
                     panelReadout
                 }
@@ -336,6 +342,12 @@ struct CurrentDetailView: View {
 
     /// Fixed knot scale over all loaded data, so the chart doesn't rescale while scrubbing.
     private var maxKt: Int { max(1, Int(ceil(store.current.map { abs($0.v) }.max() ?? 0))) }
+
+    /// The AQI at a time, if the forecast covers it.
+    private func airQuality(_ t: Date) -> Double? {
+        guard let first = store.airQuality.first, let last = store.airQuality.last, t >= first.t, t <= last.t else { return nil }
+        return Parsers.interp(store.airQuality, at: t)
+    }
 
     private func tideFeet(_ selected: Date) -> Double? {
         guard let first = store.tide.first, let last = store.tide.last, selected >= first.t, selected <= last.t else { return nil }

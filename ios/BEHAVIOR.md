@@ -57,3 +57,5 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: manual.
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
    Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.
+6. The Weather tab shows the US Air Quality Index at the scrubbed time next to its label, colored by EPA category (good, moderate, unhealthy for sensitive groups and so on). It's modeled by Open-Meteo, not measured, and only shows where the forecast covers the time.
+   Tests: `AirQualityTests`.

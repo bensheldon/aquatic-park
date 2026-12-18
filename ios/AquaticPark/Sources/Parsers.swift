@@ -31,6 +31,33 @@ struct CitySample: Equatable {
     var over: Bool
 }
 
+/// The EPA's US Air Quality Index categories.
+enum AirQualityCategory: Equatable {
+    case good, moderate, sensitive, unhealthy, veryUnhealthy, hazardous
+
+    init(aqi: Double) {
+        switch aqi {
+        case ..<51: self = .good
+        case ..<101: self = .moderate
+        case ..<151: self = .sensitive
+        case ..<201: self = .unhealthy
+        case ..<301: self = .veryUnhealthy
+        default: self = .hazardous
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .good: "Good"
+        case .moderate: "Moderate"
+        case .sensitive: "Unhealthy for sensitive groups"
+        case .unhealthy: "Unhealthy"
+        case .veryUnhealthy: "Very unhealthy"
+        case .hazardous: "Hazardous"
+        }
+    }
+}
+
 /// A water quality sample drawn as a colored strip along the bottom of the water temperature chart:
 /// its color from the sample day until the next sample, fading as the result gets older.
 struct QualityBand: Equatable {
@@ -407,6 +434,7 @@ extension ParsedFeeds {
             rainPct = points(w["rainChance"])
             windMph = points(w["windMph"])
             skyCover = points(w["skyCover"])
+            airQuality = points(w["airQuality"])
         }
         if let q = o["quality"] as? [String: Any] {
             cityStatus = (q["cityStatus"] as? [String: Any])?["status"] as? String
