@@ -21,6 +21,8 @@ final class DashboardStore {
     var rainPct: [Point] = []
     var windMph: [Point] = []
     var skyCover: [Point] = []
+    /// Hourly US AQI at Aquatic Park, modeled (Open-Meteo). API mode only.
+    var airQuality: [Point] = []
     /// Water temperature history (°F) at `waterTempWhere`.
     var waterTempHistory: [Point] = []
     var cityStatus: String?
@@ -125,7 +127,7 @@ final class DashboardStore {
         }
         set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
-        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover)
+        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover); set(\.airQuality, parsed.airQuality)
         set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
         set(\.streamID, parsed.streamID)
         if let temp = parsed.waterTempF {
@@ -210,7 +212,7 @@ struct RawFeeds: Sendable {
 /// Every feed parsed; nil where a feed failed (its old data is kept).
 struct ParsedFeeds: Sendable {
     var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
-    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?
+    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
     var cityStatus: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
     var sourceFetchedAt: Date?

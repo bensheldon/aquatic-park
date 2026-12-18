@@ -160,6 +160,9 @@ components:
             rainChance: { $ref: "#/components/schemas/Points" }
             windMph: { $ref: "#/components/schemas/Points" }
             skyCover: { $ref: "#/components/schemas/Points" }
+            airQuality:
+              $ref: "#/components/schemas/Points"
+              description: Hourly US Air Quality Index at Aquatic Park, modeled (Open-Meteo, from the CAMS model). Optional.
         webcam:
           type: object
           required: [youtubeId]

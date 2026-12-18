@@ -76,7 +76,9 @@ class LatestPayload
       "temperatureF" => points("nws-grid", "temperatureF", "v"),
       "rainChance" => points("nws-grid", "rainChance", "v"),
       "windMph" => points("nws-grid", "windMph", "v"),
-      "skyCover" => points("nws-grid", "skyCover", "v") }
+      "skyCover" => points("nws-grid", "skyCover", "v"),
+      # Modeled, from Open-Meteo; left out if that source has no data, without failing the section.
+      "airQuality" => (points("open-meteo-air-quality", "usAqi", "v") rescue nil) }.compact
   end
 
   # Water quality is dated samples; the newest come first, as before.

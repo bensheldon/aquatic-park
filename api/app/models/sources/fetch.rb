@@ -25,6 +25,10 @@ module Sources
   # just the values we ask for as plain text.
   SFBOFS = "https://opendap.co-ops.nos.noaa.gov/thredds/dodsC/NOAA/SFBOFS/MODELS"
   SFBOFS_STATION = "941-4305" # North Point, Pier 41
+  # Open-Meteo's air quality forecast (from the CAMS model) at Aquatic Park: hourly US AQI, a day
+  # back and 3 days ahead. No key needed.
+  AIR_QUALITY = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.8065&longitude=-122.4233" \
+                "&hourly=us_aqi&past_days=1&forecast_days=3&timezone=UTC"
   FALLBACK_STREAM = "pIcWHvl_1SE"
   GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed skyCover].freeze
 
@@ -51,7 +55,7 @@ module Sources
 
   def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp]
+       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -69,7 +73,8 @@ module Sources
       "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
       "datasf-entero" => -> { get(DATASF) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
-      "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) }
+      "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) },
+      "open-meteo-air-quality" => -> { get(AIR_QUALITY) }
     }
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
