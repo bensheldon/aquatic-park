@@ -2,7 +2,7 @@
 
 A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 18+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
-- **Webcam**: the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
+- **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
 - **Current** southwest of Alcatraz Island (NOAA SFB1204, 2 ft deep, 1.1 km from the cove): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
@@ -59,14 +59,11 @@ xcodebuild -exportArchive -archivePath build/AquaticPark.xcarchive \
 
 ## Data sources
 
-The app has two interchangeable data sources that fill the same model:
+The app reads all its data from the API (see `../api`): `v1/latest.json` for the Live, Current, Water and Weather tabs, and `v1/bay.json` for the Bay map. Every build uses the published API at `APIBaseURL` in `project.yml`. The API fetches each third-party feed, saves the raw response, parses it and serves the result, so every feed works the same way. To add a feed, add it to the API, then read the new field in `ParsedFeeds(api:)`.
 
-- **Direct**: fetches every third-party feed itself. Debug builds use this, so a new feed can be prototyped in the app without touching the API.
-- **API**: one request to the published `v1/latest.json` (see `../api`). Release (TestFlight) builds use this once `APIBaseURL` is set in `project.yml`; while it's empty they fall back to Direct.
-
-Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`. To try API mode against the local Rails app:
+To run the app against the local Rails app, launch with `-apiBaseURL`:
 
 ```sh
 cd api && bin/data && bin/rails server
-# then launch with: -dataSource api -apiBaseURL http://localhost:3000
+# then launch with: -apiBaseURL http://localhost:3000
 ```

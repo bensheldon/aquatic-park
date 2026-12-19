@@ -1,0 +1,72 @@
+// The website's summary (public/summary.js) gives the same text as the app's
+// (ios/AquaticParkTests/ConditionsSummaryTests.swift). Run with: node --test spec/javascript
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { summary, currentText, skyText, waterTempText, qualityText } from "../../public/summary.js";
+
+// A San Francisco time on 2026-12-xx (PST, UTC-8).
+const at = (day, hour, minute = 0) => new Date(Date.UTC(2026, 11, day, hour + 8, minute));
+const p = (t, v) => ({ t, v });
+// The text with non-breaking spaces as plain spaces, so the expected text is easy to read.
+const plain = (s) => s?.replaceAll("\u00A0", " ");
+
+function inputs() {
+  return {
+    current: [p(at(19, 9), 0.5), p(at(19, 11), 2.5), p(at(19, 12, 35), 3.1), p(at(19, 15), 0)],
+    events: [{ t: at(19, 12, 35), type: "flood", v: 3.1 }, { t: at(19, 15), type: "slack", v: 0 }, { t: at(19, 17, 55), type: "ebb", v: -3.0 }],
+    hours: [{ t: at(19, 11), temp: 56, sky: "Clear" }],
+    rainPct: [p(at(19, 11), 0), p(at(20, 2), 60), p(at(20, 4), 10)],
+    windMph: [p(at(19, 11), 2.3), p(at(19, 16), 12.7)],
+    tempF: [p(at(19, 0), 56), p(at(20, 0), 56)],
+    waterTemp: [p(at(19, 0), 58.5), p(at(19, 10), 58.5)],
+    citySamples: [{ value: "10", date: "2026-12-14", over: false }],
+    airQuality: [p(at(19, 0), 56), p(at(20, 0), 56)],
+  };
+}
+
+test("describes now and what changes next", () => {
+  assert.deepEqual(summary(inputs(), at(19, 11)).map(plain), [
+    "Current is a 2.5 kt flood, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
+    "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
+    "Water temperature is 58.5°. Air temperature is 56°.",
+    "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
+  ]);
+});
+
+test("numbers stay with their units", () => {
+  const text = summary(inputs(), at(19, 11)).join(" ");
+  for (const unit of ["kt", "pm", "am", "MPN", "days"]) {
+    assert.doesNotMatch(text, new RegExp(`[0-9] ${unit}\\b`), `a plain space before ${unit}`);
+    assert.match(text, new RegExp(`[0-9]\u00A0${unit}\\b`), `a non-breaking space before ${unit}`);
+  }
+  assert.ok(text.includes("AQI\u00A056"), "AQI stays with its number");
+});
+
+test("after the peak the current dies to slack", () => {
+  assert.equal(plain(currentText(inputs(), at(19, 13))), "Current is a 2.6 kt flood, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.");
+});
+
+test("water temperature is not forecast", () => {
+  assert.equal(waterTempText(inputs(), at(19, 18)), null);
+});
+
+test("rain looks through the whole forecast", () => {
+  const d = inputs();
+  d.rainPct = [p(at(19, 11), 0), p(at(21, 14), 70), p(at(21, 18), 10)];
+  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with rain expected Monday at 2:00 pm through 6:00 pm.");
+  d.rainPct = [p(at(19, 11), 0), p(at(20, 14), 70), p(at(21, 10), 10)];
+  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.");
+  d.rainPct = [p(at(19, 11), 0), p(at(22, 18), 10)];
+  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with no rain expected through Tuesday.");
+});
+
+test("a below-limit sample says under", () => {
+  const d = inputs();
+  d.citySamples = [{ value: "<10", date: "2026-12-14", over: false }];
+  assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is good at under 10 MPN, tested 5 days ago by SFPUC.");
+});
+
+test("leaves out what the data does not cover", () => {
+  const empty = { current: [], events: [], hours: [], rainPct: [], windMph: [], tempF: [], waterTemp: [], citySamples: [], airQuality: [] };
+  assert.deepEqual(summary(empty, at(19, 11)), []);
+});

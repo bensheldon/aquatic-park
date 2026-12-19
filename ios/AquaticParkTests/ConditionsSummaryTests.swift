@@ -1,0 +1,75 @@
+import XCTest
+@testable import AquaticPark
+
+/// The summary under the webcam (ios/BEHAVIOR.md, "Webcam").
+final class ConditionsSummaryTests: XCTestCase {
+    private var cal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = sfTimeZone; return c }()
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    private func inputs() -> ConditionsSummary.Inputs {
+        var d = ConditionsSummary.Inputs()
+        d.current = [Point(t: at(19, 9), v: 0.5), Point(t: at(19, 11), v: 2.5), Point(t: at(19, 12, 35), v: 3.1), Point(t: at(19, 15), v: 0)]
+        d.currentEvents = [Event(t: at(19, 12, 35), type: "flood", v: 3.1), Event(t: at(19, 15), type: "slack", v: 0), Event(t: at(19, 17, 55), type: "ebb", v: -3.0)]
+        d.hours = [HourForecast(t: at(19, 11), temp: 56, wind: "W 2", sky: "Clear")]
+        d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(20, 2), v: 60), Point(t: at(20, 4), v: 10)]
+        d.windMph = [Point(t: at(19, 11), v: 2.3), Point(t: at(19, 16), v: 12.7)]
+        d.tempF = [Point(t: at(19, 0), v: 56), Point(t: at(20, 0), v: 56)]
+        d.waterTempHistory = [Point(t: at(19, 0), v: 58.5), Point(t: at(19, 10), v: 58.5)]
+        d.citySamples = [CitySample(value: "10", date: "2026-12-14", over: false)]
+        d.airQuality = [Point(t: at(19, 0), v: 56), Point(t: at(20, 0), v: 56)]
+        return d
+    }
+
+    /// The text with non-breaking spaces as plain spaces, so the expected text is easy to read.
+    private func plain(_ s: String?) -> String? { s?.replacingOccurrences(of: "\u{00A0}", with: " ") }
+    private func plain(_ s: String) -> String { s.replacingOccurrences(of: "\u{00A0}", with: " ") }
+
+    func testNumbersStayWithTheirUnits() {
+        let text = ConditionsSummary(inputs(), at: at(19, 11)).paragraphs.joined(separator: " ")
+        for unit in ["kt", "pm", "am", "MPN", "days"] {
+            XCTAssertNil(text.range(of: "[0-9] \(unit)\\b", options: .regularExpression), "a plain space before \(unit)")
+            XCTAssertNotNil(text.range(of: "[0-9]\u{00A0}\(unit)\\b", options: .regularExpression), "a non-breaking space before \(unit)")
+        }
+        XCTAssertTrue(text.contains("AQI\u{00A0}56"), "AQI stays with its number")
+    }
+
+    func testDescribesNowAndWhatChangesNext() {
+        let s = ConditionsSummary(inputs(), at: at(19, 11))
+        XCTAssertEqual(s.paragraphs.map(plain), [
+            "Current is a 2.5 kt flood, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
+            "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
+            "Water temperature is 58.5°. Air temperature is 56°.",
+            "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
+        ])
+    }
+
+    func testAfterThePeakTheCurrentDiesToSlack() {
+        XCTAssertEqual(plain(ConditionsSummary.currentText(inputs(), at(19, 13))), "Current is a 2.6 kt flood, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.")
+    }
+
+    func testWaterTemperatureIsNotForecast() {
+        XCTAssertNil(ConditionsSummary.waterTempText(inputs(), at(19, 18)), "more than 3 hours after the last reading")
+    }
+
+    func testRainLooksThroughTheWholeForecast() {
+        var d = inputs()
+        d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(21, 14), v: 70), Point(t: at(21, 18), v: 10)]
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with rain expected Monday at 2:00 pm through 6:00 pm.")
+        d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(20, 14), v: 70), Point(t: at(21, 10), v: 10)]
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.", "an end on another day says its day")
+        d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(22, 18), v: 10)]
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with no rain expected through Tuesday.")
+    }
+
+    func testABelowLimitSampleSaysUnder() {
+        var d = inputs()
+        d.citySamples = [CitySample(value: "<10", date: "2026-12-14", over: false)]
+        XCTAssertEqual(plain(ConditionsSummary.qualityText(d, at(19, 11))), "Water quality is good at under 10 MPN, tested 5 days ago by SFPUC.")
+    }
+
+    func testLeavesOutWhatTheDataDoesNotCover() {
+        XCTAssertEqual(ConditionsSummary(.init(), at: at(19, 11)).paragraphs, [])
+    }
+}

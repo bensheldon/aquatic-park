@@ -18,7 +18,7 @@ final class ChartLogicTests: XCTestCase {
     }
 
     func testSixHourTicksAreSFHours() {
-        let now = Parsers.noaaTime("2026-12-12 10:30")!
+        let now = sfTime("2026-12-12 10:30")
         let ticks = TimeAxis(now: now, left: 0, right: 1).hours { $0 % 6 == 0 }
         XCTAssertEqual(ticks.map(\.1), [0, 6, 12, 18, 0, 6, 12, 18])
         XCTAssertEqual(hourTickLabel(ticks[0].0, 0), "Sat")
@@ -26,14 +26,8 @@ final class ChartLogicTests: XCTestCase {
         XCTAssertEqual(hourTickLabel(ticks[3].0, 18), "6p")
     }
 
-    func testNOAABeginDateAcrossDST() {
-        // 2026-11-01 is the fall-back day in SF; 12 h before 10:00 PST is 23:00 PDT the day before.
-        let now = Parsers.noaaTime("2026-11-01 10:00")!
-        XCTAssertEqual(Parsers.noaaBeginDate(hoursBack: 12, now: now), "20261031 23:00")
-    }
-
     func testSkySymbols() {
-        let noon = Parsers.noaaTime("2026-12-12 12:00")!, night = Parsers.noaaTime("2026-12-12 22:00")!
+        let noon = sfTime("2026-12-12 12:00"), night = sfTime("2026-12-12 22:00")
         XCTAssertEqual(symbol(for: "Chance Light Rain", at: noon), "cloud.rain.fill")
         XCTAssertEqual(symbol(for: "Partly Cloudy", at: night), "cloud.moon.fill")
         XCTAssertEqual(symbol(for: "Patchy Fog", at: noon), "cloud.fog.fill")
@@ -59,19 +53,14 @@ final class ChartLogicTests: XCTestCase {
 
     func testSunTimesForAquaticPark() {
         // Dec 13, 2026 in SF: sunrise ~7:17 AM, sunset ~4:52 PM, nautical dawn ~6:12 AM (PST).
-        let day = Parsers.noaaTime("2026-12-13 00:00")!
+        let day = sfTime("2026-12-13 00:00")
         let c = Sun.crossings(from: day, to: day.addingTimeInterval(86400))
         func at(_ k: Sun.Kind) -> Date? { c.first { $0.kind == k }?.t }
-        XCTAssertEqual(at(.sunrise)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 07:17")!), 0, accuracy: 300)
-        XCTAssertEqual(at(.sunset)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 16:52")!), 0, accuracy: 300)
-        XCTAssertEqual(at(.nauticalDawn)!.timeIntervalSince(Parsers.noaaTime("2026-12-13 06:12")!), 0, accuracy: 300)
-        XCTAssertGreaterThan(Sun.altitude(at: Parsers.noaaTime("2026-12-13 12:00")!), 25)
-        XCTAssertLessThan(Sun.altitude(at: Parsers.noaaTime("2026-12-13 00:00")!), -50)
-    }
-
-    func testWaterTempSeriesSkipsBlanks() throws {
-        let json = #"{"data":[{"t":"2026-12-12 09:00","v":"54.3"},{"t":"2026-12-12 09:06","v":""},{"t":"2026-12-12 09:12","v":"54.4"}]}"#
-        XCTAssertEqual(try Parsers.waterTempSeries(Data(json.utf8)).map(\.v), [54.3, 54.4])
+        XCTAssertEqual(at(.sunrise)!.timeIntervalSince(sfTime("2026-12-13 07:17")), 0, accuracy: 300)
+        XCTAssertEqual(at(.sunset)!.timeIntervalSince(sfTime("2026-12-13 16:52")), 0, accuracy: 300)
+        XCTAssertEqual(at(.nauticalDawn)!.timeIntervalSince(sfTime("2026-12-13 06:12")), 0, accuracy: 300)
+        XCTAssertGreaterThan(Sun.altitude(at: sfTime("2026-12-13 12:00")), 25)
+        XCTAssertLessThan(Sun.altitude(at: sfTime("2026-12-13 00:00")), -50)
     }
 
     func testCompassDegrees() {

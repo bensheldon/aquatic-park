@@ -105,65 +105,16 @@ struct SurfriderSample: Equatable {
 
 enum ParseError: Error { case shape(String) }
 
-/// Pure parsers for every feed in docs/data-feeds.md. No networking here, so they're unit-testable.
+/// Reads the API's JSON, plus helpers for times and series. No networking here, so they're unit-testable.
+/// The API fetches and parses each third-party feed (api/app/models/sources); the app only reads the API.
 enum Parsers {
-    static let enteroLimit = 104.0
-    static let beachStation = "BAY#211_SL"
-
     // MARK: - Time
-
-    private static let noaaFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = sfTimeZone
-        f.dateFormat = "yyyy-MM-dd HH:mm"
-        return f
-    }()
-
-    static func noaaTime(_ s: String) -> Date? { noaaFormatter.date(from: s) }
-
-    /// NOAA times requested with time_zone=gmt.
-    static func gmtTime(_ s: String) -> Date? { gmtFormatter.date(from: s) }
-
-    private static let gmtFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyy-MM-dd HH:mm"
-        return f
-    }()
 
     static func isoTime(_ s: String) -> Date? {
         let f = ISO8601DateFormatter()
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: s)
-    }
-
-    /// NOAA begin_date for `hoursBack` before `now`, on the hour ("yyyyMMdd HH:00", SF time).
-    static func noaaBeginDate(hoursBack: Int, now: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = sfTimeZone
-        f.dateFormat = "yyyyMMdd HH:00"
-        return f.string(from: now.addingTimeInterval(-Double(hoursBack) * 3600))
-    }
-
-    // MARK: - JSON helpers
-
-    private static func object(_ data: Data) throws -> [String: Any] {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ParseError.shape("not an object") }
-        return o
-    }
-
-    private static func array(_ o: [String: Any], path: String) throws -> [[String: Any]] {
-        var cur: Any = o
-        for part in path.split(separator: ".") {
-            guard let d = cur as? [String: Any], let next = d[String(part)] else { throw ParseError.shape("missing \(path)") }
-            cur = next
-        }
-        guard let a = cur as? [[String: Any]] else { throw ParseError.shape("\(path) not an array") }
-        return a
     }
 
     /// NOAA sends numbers as strings ("5.12") for tides and as numbers for currents.
@@ -176,33 +127,6 @@ enum Parsers {
     }
 
     // MARK: - NOAA
-
-    static func noaaPoints(_ data: Data, path: String, timeKey: String, valueKey: String) throws -> [Point] {
-        try array(object(data), path: path).compactMap { p in
-            guard let ts = p[timeKey] as? String, let t = noaaTime(ts), let v = double(p[valueKey]) else { return nil }
-            return Point(t: t, v: v)
-        }
-    }
-
-    static func noaaEvents(_ data: Data, path: String, timeKey: String, typeKey: String, valueKey: String) throws -> [Event] {
-        try array(object(data), path: path).compactMap { p in
-            guard let ts = p[timeKey] as? String, let t = noaaTime(ts),
-                  let type = p[typeKey] as? String, let v = double(p[valueKey]) else { return nil }
-            return Event(t: t, type: type, v: v)
-        }
-    }
-
-    static func tideHiLo(_ data: Data) throws -> [Event] {
-        try noaaEvents(data, path: "predictions", timeKey: "t", typeKey: "type", valueKey: "v")
-    }
-
-    static func currentCurve(_ data: Data) throws -> [Point] {
-        try noaaPoints(data, path: "current_predictions.cp", timeKey: "Time", valueKey: "Velocity_Major")
-    }
-
-    static func currentEvents(_ data: Data) throws -> [Event] {
-        try noaaEvents(data, path: "current_predictions.cp", timeKey: "Time", typeKey: "Type", valueKey: "Velocity_Major")
-    }
 
     /// Smooth tide curve (every 10 min) by cosine interpolation between highs and lows.
     static func curveFromHiLo(_ hl: [Event]) -> [Point] {
@@ -222,85 +146,7 @@ enum Parsers {
         return out
     }
 
-    /// Latest water temperature (°F) if it's from the last 3 hours.
-    static func waterTemp(_ data: Data, now: Date = Date()) throws -> Double? {
-        guard let last = try array(object(data), path: "data").last,
-              let ts = last["t"] as? String, let t = noaaTime(ts),
-              let v = double(last["v"]) else { return nil }
-        return now.timeIntervalSince(t) < 3 * 3600 ? v : nil
-    }
-
     // MARK: - NWS
-
-    static func hourly(_ data: Data, limit: Int = 48) throws -> [HourForecast] {
-        let periods = try array(try object(data), path: "properties.periods")
-        return periods.prefix(limit).compactMap { p in
-            guard let st = p["startTime"] as? String, let t = isoTime(st),
-                  let temp = double(p["temperature"]) else { return nil }
-            let speed = (p["windSpeed"] as? String ?? "").replacingOccurrences(of: " mph", with: "")
-            let dir = p["windDirection"] as? String ?? ""
-            return HourForecast(t: t, temp: Int(temp.rounded()), wind: "\(dir) \(speed)".trimmingCharacters(in: .whitespaces),
-                                sky: p["shortForecast"] as? String ?? "")
-        }
-    }
-
-    /// Expands gridpoint values ("2026-11-15T16:00:00+00:00/PT2H") into hourly points. °C → °F if `celsius`.
-    static func gridSeries(_ values: [[String: Any]], celsius: Bool) -> [Point] {
-        var out: [Point] = []
-        for o in values {
-            guard let v0 = double(o["value"]), let vt = o["validTime"] as? String else { continue }
-            let parts = vt.split(separator: "/").map(String.init)
-            guard let start = isoTime(parts[0]) else { continue }
-            let hours = durationHours(parts.count > 1 ? parts[1] : "PT1H")
-            let v = celsius ? v0 * 9 / 5 + 32 : v0
-            for k in 0..<hours { out.append(Point(t: start + Double(k) * 3600, v: v)) }
-        }
-        return out
-    }
-
-    /// Returns (temperature °F, chance of rain %) from the raw gridpoint response.
-    /// Cloud cover (%) from the raw gridpoint response; empty if missing.
-    static func skyCover(_ data: Data) -> [Point] {
-        guard let o = try? object(data), let v = try? array(o, path: "properties.skyCover.values") else { return [] }
-        return gridSeries(v, celsius: false)
-    }
-
-    /// Water temperature readings (°F) over a range, oldest first. Blank readings are skipped.
-    static func waterTempSeries(_ data: Data) throws -> [Point] {
-        try noaaPoints(data, path: "data", timeKey: "t", valueKey: "v")
-    }
-
-    static func grid(_ data: Data) throws -> (temps: [Point], rain: [Point], windMph: [Point]) {
-        let o = try object(data)
-        let temps = try array(o, path: "properties.temperature.values")
-        let rain = try array(o, path: "properties.probabilityOfPrecipitation.values")
-        // Wind is optional; NWS sends km/h.
-        let wind = (try? array(o, path: "properties.windSpeed.values")) ?? []
-        let mph = gridSeries(wind, celsius: false).map { Point(t: $0.t, v: $0.v * 0.621371) }
-        return (gridSeries(temps, celsius: true), gridSeries(rain, celsius: false), mph)
-    }
-
-    /// ISO-8601 duration like P1DT6H or PT3H, in whole hours (min 1).
-    static func durationHours(_ d: String) -> Int {
-        guard let re = try? NSRegularExpression(pattern: #"P(?:(\d+)D)?(?:T(?:(\d+)H)?)?"#),
-              let m = re.firstMatch(in: d, range: NSRange(d.startIndex..., in: d)) else { return 1 }
-        func group(_ i: Int) -> Int {
-            guard let r = Range(m.range(at: i), in: d) else { return 0 }
-            return Int(d[r]) ?? 0
-        }
-        return max(1, group(1) * 24 + group(2))
-    }
-
-    /// Observed temperatures (°F), oldest first.
-    static func observations(_ data: Data) throws -> [Point] {
-        let features = try array(try object(data), path: "features")
-        return features.reversed().compactMap { f in
-            guard let p = f["properties"] as? [String: Any],
-                  let ts = p["timestamp"] as? String, let t = isoTime(ts),
-                  let temp = p["temperature"] as? [String: Any], let c = double(temp["value"]) else { return nil }
-            return Point(t: t, v: c * 9 / 5 + 32)
-        }
-    }
 
     /// Observations before the first forecast hour, followed by the forecast.
     static func mergeTemps(observed: [Point], forecast: [Point]) -> [Point] {
@@ -308,43 +154,9 @@ enum Parsers {
         return observed.filter { $0.t < first } + forecast
     }
 
-    // MARK: - Water quality
-
-    static func dataSF(_ data: Data) throws -> CitySample? {
-        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw ParseError.shape("not an array") }
-        guard let r = rows.first, let value = r["data"] as? String else { return nil }
-        let date = String((r["sample_date"] as? String ?? "").prefix(10))
-        let numeric = Double(value.filter { $0.isNumber || $0 == "." })
-        let over = !value.hasPrefix("<") && (numeric ?? 0) > enteroLimit
-        return CitySample(value: value, date: date, over: over)
-    }
-
-    /// SFPUC map status for the latest date: "safe" | "posted" | "discharge".
-    static func replayStatus(_ data: Data) throws -> String? {
-        guard let stations = try object(data)["stations"] as? [String: Any],
-              let days = stations[beachStation] as? [String: Any] else { throw ParseError.shape("no station") }
-        guard let latest = days.keys.sorted().last else { return nil }
-        return days[latest] as? String
-    }
-
-    static func surfrider(_ data: Data) throws -> SurfriderSample? {
-        let sites = try array(try object(data), path: "sites")
-        guard let o = sites.first(where: { $0["key"] as? String == beachStation }) else { return nil }
-        return SurfriderSample(value: double(o["value"]), date: o["date"] as? String,
-                               over: o["over"] as? Bool ?? false, caution: o["caution"] as? Bool ?? false,
-                               stale: o["stale"] as? Bool ?? false)
-    }
-
     // MARK: - Webcam
 
     static let fallbackStreamID = "pIcWHvl_1SE"
-
-    static func streamID(fromHTML html: String) -> String? {
-        guard let re = try? NSRegularExpression(pattern: #"youtube\.com/embed/([A-Za-z0-9_-]{11})"#),
-              let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-              let r = Range(m.range(at: 1), in: html) else { return nil }
-        return String(html[r])
-    }
 
     /// Degrees clockwise from north for a 16-point compass name ("NNE" -> 22.5).
     static func compassDegrees(_ name: String) -> Double? {

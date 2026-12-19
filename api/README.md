@@ -63,4 +63,4 @@ bin/parklife build       # static site into ./build
 
 To build offline from the captured responses in `spec/fixtures`: `DATA_PATH=tmp/fake-data bin/rails data:fake && DATA_PATH=tmp/fake-data bin/parklife build`.
 
-The iOS app's Debug builds can read `http://localhost:3000` with `-dataSource api -apiBaseURL http://localhost:3000`.
+The iOS app can read `http://localhost:3000` with `-apiBaseURL http://localhost:3000`.

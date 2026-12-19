@@ -56,13 +56,6 @@ final class ResponseCacheTests: XCTestCase {
         XCTAssertNil(r)
         XCTAssertEqual(text(ResponseCache.lastGood(url)), "saved")
     }
-
-    func testAFreshCopyIsUsedWithoutARequest() async throws {
-        ResponseCache.store(url, Data("saved".utf8))
-        let d = try await ResponseCache.data(request, maxAge: 60, session: session)
-        XCTAssertEqual(text(d), "saved")
-        XCTAssertNil(StubServer.lastRequest)
-    }
 }
 
 /// Answers every request with one canned response, and remembers the last request.

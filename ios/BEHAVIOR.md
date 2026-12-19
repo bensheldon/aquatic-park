@@ -47,9 +47,9 @@ These are the rules for how the app should act. Each rule names the test that ch
 
 ## Data
 
-1. The app doesn't download data that hasn't changed. It saves each response with the ETag and Last-Modified that the server sent. When it asks again, it sends both, as If-None-Match and If-Modified-Since. If the data hasn't changed, the server answers 304 Not Modified with no body, and the app uses the saved copy. If a saved copy is less than 15 minutes old, the app uses it without asking. This applies to every request: the API, the Bay map and the direct feeds.
+1. The app doesn't download data that hasn't changed. It saves each response with the ETag and Last-Modified that the server sent. When it asks again, it sends both, as If-None-Match and If-Modified-Since. If the data hasn't changed, the server answers 304 Not Modified with no body, and the app uses the saved copy. This applies to every request: `v1/latest.json` and the Bay map's `v1/bay.json`.
    Tests: `ResponseCacheTests`.
-2. In API mode, the app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
+2. The app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
    Test: manual.
 3. The water temperature chart shows each city water quality sample as a colored strip along its bottom: green if it passed, red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full color on the sample day and fades over 7 days to 25%, so an old result still shows. The row under the chart follows the scrubbed time too: it shows the city sample in effect at that time, and "ago" counts from that time.
    Tests: `QualityBandTests`.
@@ -58,4 +58,11 @@ These are the rules for how the app should act. Each rule names the test that ch
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
    Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.
 6. The Weather tab shows the US Air Quality Index at the scrubbed time next to its label, colored by EPA category (good, moderate, unhealthy for sensitive groups and so on). It's modeled by Open-Meteo, not measured, and only shows where the forecast covers the time.
-   Tests: `AirQualityTests`.
+   Tests: `AirQualityTests`
+
+## Live tab
+
+1. Under the webcam, a written summary describes the conditions and what changes next: the current, its next peak or slack and the event after that, the sky and the next rain anywhere in the forecast (a chance of 40% or more), the wind and its next change of 5 kt or more within a day, the water and air temperatures, the latest city water quality sample, and the AQI. Each part shows only where the data covers the time. The water temperature is measured, not forecast, so it shows only up to 3 hours after the last reading.
+   Tests: `ConditionsSummaryTests`.
+2. A small time dial under the summary, like the Bay tab's, moves it from 12 hours back to 36 hours ahead. It's the Live tab's own, so it doesn't change the charts' selected time or show the Back to now bar. During time travel, the time shows in amber with its own "Back to now" button. Double-tapping the dial goes back to now. While at now, the dial follows the clock.
+   Test: manual.

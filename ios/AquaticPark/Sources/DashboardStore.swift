@@ -41,16 +41,6 @@ final class DashboardStore {
     var failed: [String] = []
     var isLoading = false
 
-    private static let noaa = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
-    private static let nwsHourly = "https://api.weather.gov/gridpoints/MTR/85,107/forecast/hourly"
-    private static let nwsGrid = "https://api.weather.gov/gridpoints/MTR/85,107"
-    private static let nwsObs = "https://api.weather.gov/stations/SFOC1/observations?limit=100"
-    private static let bwtf = "https://bwtf-sf.vercel.app/api/today/"
-    private static let dataSF = "https://data.sf.gov/resource/v3fv-x3ux.json?source=BAY%23211_SL&analyte=ENTERO&$order=sample_date%20DESC&$limit=1"
-    private static let streamLookup = "https://serc-live-webcam.ps-07f.workers.dev/embed"
-    /// Direct mode only. The API uses NOAA's model at Pier 41 instead (see api/).
-    private static let waterTempStations = [("9414290", "Golden Gate")]
-
     /// Generic UA: NWS asks every client to send one.
     static let userAgent = "AquaticParkSwim/1.0 (iOS)"
 
@@ -61,24 +51,12 @@ final class DashboardStore {
         return URLSession(configuration: c)
     }()
 
-    /// Every direct feed goes through the on-disk cache: a copy saved in the last 15 minutes is
-    /// reused, and otherwise the app sends a conditional request. The app fetches hourly anyway,
-    /// and this keeps relaunches from requesting everything again.
-    private func get(_ url: String) async throws -> Data {
-        try await ResponseCache.data(request(url), maxAge: 15 * 60, session: session)
-    }
-
     private func request(_ url: String) throws -> URLRequest {
         guard let u = URL(string: url) else { throw URLError(.badURL) }
         var r = URLRequest(url: u)
         r.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/geo+json, application/json", forHTTPHeaderField: "Accept")
         return r
-    }
-
-    private func noaaGet(_ query: String) async throws -> Data {
-        let q = query.replacingOccurrences(of: " ", with: "%20")
-        return try await get("\(Self.noaa)?\(q)&units=english&time_zone=lst_ldt&format=json&application=aquatic_park_ios")
     }
 
     /// What the tab bar shows after the user taps the selected tab again.
@@ -117,10 +95,7 @@ final class DashboardStore {
         defer { isLoading = false }
 
         var parsed: ParsedFeeds
-        switch DataSource.current {
-        case .direct: parsed = await fetchDirect(now: Date())
-        case .api(let url): parsed = await fetchAPI(url)
-        }
+        if let url = Self.apiURL { parsed = await fetchAPI(url) } else { parsed = ParsedFeeds(); parsed.failed = ["api"] }
 
         func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
             if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
@@ -160,53 +135,6 @@ final class DashboardStore {
         var f = ParsedFeeds(); f.failed = ["api"]; return f
     }
 
-    /// Every third-party feed, fetched in parallel by the app itself. Handy while prototyping a
-    /// new feed before it's added to the API (api/build.rb).
-    private func fetchDirect(now: Date) async -> ParsedFeeds {
-        // Highs/lows with 12h of margin each side so the cosine curve covers the whole window.
-        let tideWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 36, now: now))&range=120"
-        // Currents load a wider span (24 h back, 60 h ahead) so the detail view can scrub past the chart window.
-        let curWin = "&begin_date=\(Parsers.noaaBeginDate(hoursBack: 24, now: now))&range=86"
-        let cb = "station=SFB1204&bin=18&product=currents_predictions\(curWin)"
-
-        async let hiloD = try? noaaGet("station=9414305&product=predictions&datum=MLLW&interval=hilo\(tideWin)")
-        async let curD = try? noaaGet(cb + "&interval=30")
-        async let ceD = try? noaaGet(cb + "&interval=max_slack")
-        async let hourlyD = try? get(Self.nwsHourly)
-        async let gridD = try? get(Self.nwsGrid)
-        async let obsD = try? get(Self.nwsObs)
-        async let replayD = try? get(Self.bwtf + "replay")
-        async let srD = try? get(Self.bwtf + "surfrider")
-        async let sfD = try? get(Self.dataSF)
-        async let streamD = try? get(Self.streamLookup)
-        async let wt = waterTemperature(now: now)
-
-        // Parse off the main thread so a refresh never stalls scrolling.
-        let raw = RawFeeds(hilo: await hiloD, cur: await curD, ce: await ceD, hourly: await hourlyD, grid: await gridD,
-                           obs: await obsD, replay: await replayD, sr: await srD, sf: await sfD, stream: await streamD)
-        var parsed = await Task.detached(priority: .utility) { ParsedFeeds(raw) }.value
-        let (temp, where_, history) = await wt
-        parsed.waterTempF = temp; parsed.waterTempWhere = where_; parsed.waterTempHistory = history
-        return parsed
-    }
-
-    /// First station with a reading in the last 3 h, plus its last 48 h of readings.
-    private func waterTemperature(now: Date) async -> (Double?, String?, [Point]) {
-        for (id, name) in Self.waterTempStations {
-            let q = "station=\(id)&product=water_temperature&begin_date=\(Parsers.noaaBeginDate(hoursBack: 48, now: now))&range=50"
-            guard let d = try? await noaaGet(q) else { continue }
-            let series = await Task.detached(priority: .utility) { (try? Parsers.waterTempSeries(d)) ?? [] }.value
-            if let last = series.last, now.timeIntervalSince(last.t) < 3 * 3600 {
-                return (last.v, name, series)
-            }
-        }
-        return (nil, nil, [])
-    }
-}
-
-/// Downloaded feed bodies, handed to a background task for parsing.
-struct RawFeeds: Sendable {
-    var hilo, cur, ce, hourly, grid, obs, replay, sr, sf, stream: Data?
 }
 
 /// Every feed parsed; nil where a feed failed (its old data is kept).
@@ -219,51 +147,12 @@ struct ParsedFeeds: Sendable {
     var failed: [String] = []
 
     init() {}
-
-    init(_ r: RawFeeds) {
-        func mark(_ s: String) { if !failed.contains(s) { failed.append(s) } }
-        if let d = r.hilo, let hl = try? Parsers.tideHiLo(d), !hl.isEmpty {
-            tideHiLo = hl
-            tide = Parsers.curveFromHiLo(hl)
-        } else { mark("tides") }
-        if let d = r.cur, let c = try? Parsers.currentCurve(d) { current = c } else { mark("currents") }
-        if let d = r.ce, let e = try? Parsers.currentEvents(d) { currentEvents = e } else { mark("currents") }
-        if let d = r.hourly, let h = try? Parsers.hourly(d) { hours = h } else { mark("weather") }
-        if let d = r.grid, let g = try? Parsers.grid(d) {
-            var temps = g.temps
-            if let od = r.obs, let obs = try? Parsers.observations(od) {
-                temps = Parsers.mergeTemps(observed: obs, forecast: temps)
-            }
-            tempF = temps; rainPct = g.rain; windMph = g.windMph
-            skyCover = Parsers.skyCover(d)
-        } else { mark("weather") }
-        if let d = r.replay, let s = try? Parsers.replayStatus(d) { cityStatus = s } else { mark("water") }
-        if let d = r.sf, let s = try? Parsers.dataSF(d) { citySample = s } else { mark("water") }
-        if let d = r.sr, let s = try? Parsers.surfrider(d) { surfrider = s } else { mark("water") }
-        if let d = r.stream, let html = String(data: d, encoding: .utf8) { streamID = Parsers.streamID(fromHTML: html) }
-    }
 }
 
-/// Where the app gets its data. Debug builds hit the feeds directly (so new data can be
-/// prototyped without deploying the API); Release builds use the API once `APIBaseURL` is set
-/// in Info.plist. Override at launch with `-dataSource direct|api` and `-apiBaseURL <url>`.
-enum DataSource {
-    case direct
-    case api(URL)
-
-    static var current: DataSource {
-        let d = UserDefaults.standard
-        let base = d.string(forKey: "apiBaseURL") ?? (Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String) ?? ""
-        let api = URL(string: base).map { $0.appendingPathComponent("v1/latest.json") }
-        switch d.string(forKey: "dataSource") {
-        case "direct": return .direct
-        case "api": return api.map { .api($0) } ?? .direct
-        default:
-            #if DEBUG
-            return .direct
-            #else
-            return api.map { .api($0) } ?? .direct
-            #endif
-        }
+extension DashboardStore {
+    /// The app reads all its data from the published API (see api/): the Info.plist's
+    /// `APIBaseURL`, or `-apiBaseURL <url>` at launch, for example a local Rails app.
+    nonisolated static var apiURL: URL? {
+        BayCurrentsStore.apiBase.map { $0.appendingPathComponent("v1/latest.json") }
     }
 }

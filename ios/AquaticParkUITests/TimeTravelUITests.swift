@@ -3,7 +3,7 @@ import XCTest
 /// Interaction rules from ios/BEHAVIOR.md that only show up in the running app.
 /// `-clockRate 60` makes a minute of app time pass every second.
 final class TimeTravelUITests: XCTestCase {
-    enum TabIndex: Int { case current = 0, water, weather, camera, bay }
+    enum TabIndex: Int { case live = 0, current, water, weather, bay }
 
     var app: XCUIApplication!
 
@@ -20,7 +20,7 @@ final class TimeTravelUITests: XCTestCase {
 
     func launch(_ args: [String] = []) {
         app = XCUIApplication()
-        app.launchArguments = ["-dataSource", "api", "-clockRate", "60"] + args
+        app.launchArguments = ["-startTab", "current", "-clockRate", "60"] + args
         app.launch()
         // The tab bar shows at now; during time travel the Back to now bar shows instead.
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20) || backToNow.exists)
@@ -36,7 +36,7 @@ final class TimeTravelUITests: XCTestCase {
     func testSwitchingTabsLaterStaysAtNow() {
         launch()
         assertAtNow("launch")
-        for (away, back) in [(TabIndex.bay, TabIndex.current), (.camera, .water), (.current, .bay)] {
+        for (away, back) in [(TabIndex.bay, TabIndex.current), (.live, .water), (.current, .bay)] {
             tab(away)
             sleep(4) // 4 minutes of app time
             tab(back)

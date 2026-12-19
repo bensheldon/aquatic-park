@@ -11,6 +11,7 @@ Dir.chdir(root)
 
 ActiveSupport::ContinuousIntegration.run do
   step "API: specs", "cd api && bin/rspec"
+  step "Website: summary tests", "node --test api/spec/javascript"
   step "API: build the site from the test data",
        "cd api && rm -rf tmp/ci-data build && DATA_PATH=tmp/ci-data bin/rails data:fake && " \
        "DATA_PATH=tmp/ci-data bin/parklife build && test -s build/v1/latest.json"

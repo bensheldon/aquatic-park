@@ -1,0 +1,295 @@
+import SwiftUI
+
+/// The written summary under the webcam: the conditions at a time, and what changes next.
+/// Pure, so tests can give it any data and time.
+struct ConditionsSummary: Equatable {
+    struct Inputs {
+        var current: [Point] = []
+        var currentEvents: [Event] = []
+        var hours: [HourForecast] = []
+        var tempF: [Point] = []
+        var rainPct: [Point] = []
+        var windMph: [Point] = []
+        var airQuality: [Point] = []
+        var waterTempHistory: [Point] = []
+        var citySamples: [CitySample] = []
+    }
+
+    /// One paragraph per topic: current, sky and wind, temperatures, quality. Empty topics are left out.
+    var paragraphs: [String]
+
+    /// Below this speed the current counts as slack, as in the tab bar.
+    static let slack = 0.2
+    /// A chance of rain at or above this counts as rain expected.
+    static let rainChance = 40.0
+    /// How far ahead the summary looks for the next change.
+    static let lookAhead: TimeInterval = 24 * 3600
+    /// The wind counts as changed when it differs by this many knots.
+    static let windChange = 5.0
+    static let ktPerMph = 0.868976
+
+    init(_ d: Inputs, at time: Date) {
+        paragraphs = [
+            Self.currentText(d, time),
+            [Self.skyText(d, time), Self.windText(d, time)].compactMap { $0 }.joined(separator: " "),
+            [Self.waterTempText(d, time), Self.airTempText(d, time)].compactMap { $0 }.joined(separator: " "),
+            [Self.qualityText(d, time), Self.aqiText(d, time)].compactMap { $0 }.joined(separator: " "),
+        ].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+
+    // MARK: - Current
+
+    static func currentText(_ d: Inputs, _ time: Date) -> String? {
+        guard let first = d.current.first, let last = d.current.last, time >= first.t, time <= last.t else { return nil }
+        let v = Parsers.interp(d.current, at: time)
+        let next = d.currentEvents.filter { $0.t > time }.sorted { $0.t < $1.t }
+        if abs(v) < slack {
+            guard let e = next.first(where: { $0.type != "slack" }) else { return "Current is slack." }
+            return "Current is slack, turning to \(e.type) with a peak of \(kt(e.v)) at \(when(e.t, from: time))."
+        }
+        let dir = v >= 0 ? "flood" : "ebb"
+        var s = "Current is a \(kt(v)) \(dir)"
+        // The next event, then the one after it: a peak then a slack, or a slack then a peak.
+        guard let e = next.first else { return s + "." }
+        s += e.type == "slack" ? ", dying to slack at \(when(e.t, from: time))."
+                               : ", building to max \(e.type) of \(kt(e.v)) at \(when(e.t, from: time))."
+        if next.count > 1 {
+            let f = next[1]
+            s += f.type == "slack" ? " Next slack is at \(when(f.t, from: time))."
+                                   : " Next max \(f.type) is \(kt(f.v)) at \(when(f.t, from: time))."
+        }
+        return s
+    }
+
+    // MARK: - Sky and wind
+
+    static func skyText(_ d: Inputs, _ time: Date) -> String? {
+        guard let hour = d.hours.last(where: { $0.t <= time }), time.timeIntervalSince(hour.t) <= 3600 else { return nil }
+        let sky = hour.sky.lowercased()
+        let raining = isRain(sky) || chance(d.rainPct, at: time).map { $0 >= rainChance } == true
+        // The whole forecast, not just the next day: rain is worth knowing about days ahead.
+        let future = d.rainPct.filter { $0.t > time }.sorted { $0.t < $1.t }
+        if raining {
+            // When the rain stops.
+            if let stop = future.first(where: { $0.v < rainChance }) {
+                return "It's \(sky), with rain until \(when(stop.t, from: time))."
+            }
+            return "It's \(sky)."
+        }
+        guard let start = future.firstIndex(where: { $0.v >= rainChance }) else {
+            guard let last = future.last else { return "Conditions are \(sky)." }
+            return "Conditions are \(sky), with no rain expected through \(day(last.t, from: time))."
+        }
+        let end = future[start...].first(where: { $0.v < rainChance })
+        let from = when(future[start].t, from: time)
+        if let end {
+            return "Conditions are \(sky), with rain expected \(from) through \(day(end.t, from: future[start].t) == "today" ? clock(end.t) : when(end.t, from: time))."
+        }
+        return "Conditions are \(sky), with rain expected from \(from)."
+    }
+
+    private static func isRain(_ sky: String) -> Bool {
+        ["rain", "shower", "drizzle", "thunder"].contains { sky.contains($0) }
+    }
+
+    /// The value at a time, only if the series covers it.
+    private static func chance(_ pts: [Point], at time: Date) -> Double? {
+        guard let first = pts.first, let last = pts.last, time >= first.t, time <= last.t else { return nil }
+        return Parsers.interp(pts, at: time)
+    }
+
+    static func windText(_ d: Inputs, _ time: Date) -> String? {
+        guard let mph = chance(d.windMph, at: time) else { return nil }
+        let now = mph * ktPerMph
+        let change = d.windMph
+            .filter { $0.t > time && $0.t <= time + lookAhead }
+            .sorted { $0.t < $1.t }
+            .first { abs($0.v * ktPerMph - now) >= windChange }
+        guard let change else { return "Wind is \(knots(now)) for the next day." }
+        let then = change.v * ktPerMph
+        let verb = then > now ? "build" : "ease"
+        return "Wind is \(knots(now)) until \(when(change.t, from: time)), when it will \(verb) to \(knots(then))."
+    }
+
+    // MARK: - Temperatures
+
+    static func waterTempText(_ d: Inputs, _ time: Date) -> String? {
+        // Measured, not forecast: only up to 3 hours after the last reading.
+        guard let first = d.waterTempHistory.first, let last = d.waterTempHistory.last,
+              time >= first.t, time <= last.t + 3 * 3600 else { return nil }
+        return String(format: "Water temperature is %.1f°.", Parsers.interp(d.waterTempHistory, at: time))
+    }
+
+    static func airTempText(_ d: Inputs, _ time: Date) -> String? {
+        guard let t = chance(d.tempF, at: time) else { return nil }
+        return "Air temperature is \(Int(t.rounded()))°."
+    }
+
+    // MARK: - Quality
+
+    static func qualityText(_ d: Inputs, _ time: Date) -> String? {
+        guard let s = QualityBand.sample(d.citySamples, at: time) else { return nil }
+        let ago = Parsers.sampledAgo(s.date, now: time).map { $0.replacingOccurrences(of: "Sampled ", with: "tested ").replacingOccurrences(of: "d ago", with: "\(nbsp)days ago").replacingOccurrences(of: " 1\(nbsp)days", with: " 1\(nbsp)day") } ?? "tested"
+        let quality = s.over ? "poor" : "good"
+        // "<10" is below what the test can measure: "under 10".
+        let value = s.value.hasPrefix("<") ? "under " + s.value.dropFirst().trimmingCharacters(in: .whitespaces) : s.value
+        return "Water quality is \(quality) at \(value)\(nbsp)MPN, \(ago) by SFPUC."
+    }
+
+    static func aqiText(_ d: Inputs, _ time: Date) -> String? {
+        guard let aqi = chance(d.airQuality, at: time) else { return nil }
+        let name = AirQualityCategory(aqi: aqi).name.lowercased()
+        return "Air quality is \(name) at AQI\(nbsp)\(Int(aqi.rounded()))."
+    }
+
+    // MARK: - Formatting
+
+    /// A non-breaking space, between a number and its unit so they stay on one line.
+    static let nbsp = "\u{00A0}"
+    static func kt(_ v: Double) -> String { String(format: "%.1f", abs(v)) + nbsp + "kt" }
+    static func knots(_ v: Double) -> String { "\(Int(v.rounded()))\(nbsp)kt" }
+
+    /// "12:35 pm", in San Francisco.
+    static func clock(_ t: Date) -> String {
+        clockFormatter.string(from: t).replacingOccurrences(of: " AM", with: nbsp + "am").replacingOccurrences(of: " PM", with: nbsp + "pm")
+    }
+
+    /// "12:35 pm" on the same day as `from`, "tomorrow at 2:00 am" on the next, "Sunday at 2:00 am" after that.
+    static func when(_ t: Date, from: Date) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: from), to: cal.startOfDay(for: t)).day ?? 0
+        switch days {
+        case ...0: return clock(t)
+        case 1: return "tomorrow at \(clock(t))"
+        default: return "\(weekdayFormatter.string(from: t)) at \(clock(t))"
+        }
+    }
+
+    /// "today", "tomorrow" or "Monday".
+    static func day(_ t: Date, from: Date) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: from), to: cal.startOfDay(for: t)).day ?? 0
+        switch days {
+        case ...0: return "today"
+        case 1: return "tomorrow"
+        default: return weekdayFormatter.string(from: t)
+        }
+    }
+
+    private static let clockFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "h:mm a"; return f
+    }()
+    private static let weekdayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "EEEE"; return f
+    }()
+}
+
+extension ConditionsSummary.Inputs {
+    @MainActor init(_ s: DashboardStore) {
+        self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct,
+                  windMph: s.windMph, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
+                  citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples)
+    }
+}
+
+
+/// The summary under the webcam, with a small time dial under it to see the summary at another
+/// time. The dial works like the Bay tab's, but it's the Live tab's own: it doesn't move the
+/// charts' selected time.
+struct ConditionsSummaryView: View {
+    let store: DashboardStore
+    let now: Date
+    /// The selected time, or nil to follow now.
+    @State private var picked: Date?
+    @State private var scroll = ScrollPosition(edge: .leading)
+    @State private var scrolling = false
+    @State private var pph: CGFloat = 0
+    /// The dial covers 12 h back to 36 h ahead of when the view appeared.
+    @State private var opened = AppClock.now()
+    private var bounds: ClosedRange<Date> {
+        opened.addingTimeInterval(-Double(Window.pastHours) * 3600)...opened.addingTimeInterval(Double(Window.futureHours) * 3600)
+    }
+    private static let hoursOnScreen = 8.0
+
+    var body: some View {
+        let time = picked ?? now
+        let traveling = Scrub.isTraveling(time, now: now)
+        let summary = ConditionsSummary(.init(store), at: time)
+        VStack(alignment: .leading, spacing: 10) {
+            if summary.paragraphs.isEmpty {
+                Text("Waiting for data").foregroundStyle(Palette.secondary)
+            }
+            ForEach(summary.paragraphs, id: \.self) { p in
+                Text(p).foregroundStyle(Palette.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text(Self.timeFormatter.string(from: time))
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(traveling ? Palette.travel : Palette.primary)
+                Spacer()
+                if traveling {
+                    // A small version of the app's Back to now bar.
+                    Button { scrollDial(to: AppClock.now(), follow: true) } label: {
+                        Label("Back to now", systemImage: "arrow.uturn.backward")
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .foregroundStyle(Palette.primary)
+                }
+            }
+            .padding(.top, 4)
+            dial(time: time, traveling: traveling)
+        }
+        .font(.system(size: 15))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("conditionsSummary")
+        // Keep the dial on now as the clock moves.
+        .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
+    }
+
+    private func dial(time: Date, traveling: Bool) -> some View {
+        GeometryReader { geo in
+            // Whole points, as on the Bay tab: a size change moves the scroll view and stops a fling.
+            let pph = geo.size.width.rounded() / Self.hoursOnScreen
+            let half = Self.hoursOnScreen / 2 * 3600
+            ZStack {
+                TimeDial(marker: time, range: time.addingTimeInterval(-half)...time.addingTimeInterval(half),
+                         markerColor: traveling ? Palette.travel : .white)
+                    .allowsHitTesting(false)
+                ScrollView(.horizontal) {
+                    Color.clear.contentShape(Rectangle())
+                        .frame(width: CGFloat(bounds.upperBound.timeIntervalSince(bounds.lowerBound) / 3600) * pph + geo.size.width,
+                               height: geo.size.height)
+                        .onTapGesture(count: 2) { scrollDial(to: AppClock.now(), follow: true) }
+                }
+                .scrollIndicators(.hidden)
+                .scrollPosition($scroll)
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
+                    guard scrolling, pph > 0 else { return }
+                    let t = bounds.lowerBound.addingTimeInterval(Double(x / pph) * 3600)
+                    picked = Scrub.isTraveling(t, now: AppClock.now()) ? t : nil
+                }
+                .onScrollPhaseChange { _, phase in scrolling = phase == .interacting || phase == .decelerating }
+            }
+            .onAppear { self.pph = pph; scrollDial(to: picked ?? AppClock.now(), follow: picked == nil) }
+            .onChange(of: pph) { self.pph = pph; scrollDial(to: picked ?? AppClock.now(), follow: picked == nil) }
+        }
+        .frame(height: 40)
+        .sensoryFeedback(.selection, trigger: Int(time.timeIntervalSince1970 / 3600))
+    }
+
+    private func scrollDial(to t: Date, follow: Bool) {
+        scrolling = false
+        let clamped = min(max(t, bounds.lowerBound), bounds.upperBound)
+        picked = follow ? nil : clamped
+        guard pph > 0 else { return }
+        scroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * pph)
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE h:mm a"; return f
+    }()
+}

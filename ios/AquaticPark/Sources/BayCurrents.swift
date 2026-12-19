@@ -38,37 +38,6 @@ struct BayPrediction: Equatable {
 }
 
 enum BayParsers {
-    /// SF Bay: the Golden Gate out to Point Bonita, down to Dumbarton, up to Carquinez.
-    static let latRange = 37.45...38.15, lonRange = -122.65 ... -122.1
-
-    /// NOAA metadata station list (type=currentpredictions or currents) inside the bay, one per
-    /// station (the shallowest bin).
-    static func stations(_ data: Data, live: Bool) throws -> [BayStation] {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let list = o["stations"] as? [[String: Any]] else { throw ParseError.shape("no stations") }
-        var seen = Set<String>()
-        return list.compactMap { s in
-            guard let id = s["id"] as? String, let lat = Parsers.double(s["lat"]), let lon = Parsers.double(s["lng"]),
-                  latRange.contains(lat), lonRange.contains(lon), seen.insert(id).inserted else { return nil }
-            return BayStation(id: id, name: s["name"] as? String ?? id, lat: lat, lon: lon,
-                              bin: (s["currbin"] as? Int).map(String.init) ?? (s["currbin"] as? String), live: live)
-        }
-    }
-
-    static func prediction(_ data: Data) throws -> BayPrediction {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let cp = (o["current_predictions"] as? [String: Any])?["cp"] as? [[String: Any]], let first = cp.first else {
-            throw ParseError.shape("no predictions")
-        }
-        let events: [Event] = cp.compactMap { p in
-            guard let ts = p["Time"] as? String, let t = Parsers.gmtTime(ts), let type = p["Type"] as? String,
-                  let v = Parsers.double(p["Velocity_Major"]) else { return nil }
-            return Event(t: t, type: type, v: v)
-        }
-        return BayPrediction(events: events, floodDir: Parsers.double(first["meanFloodDir"]) ?? 0,
-                             ebbDir: Parsers.double(first["meanEbbDir"]) ?? 180)
-    }
-
     /// The API's v1/bay.json.
     static func api(_ data: Data) throws -> (stations: [BayStation], predictions: [String: BayPrediction]) {
         guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -90,13 +59,6 @@ enum BayParsers {
         return (stations, predictions)
     }
 
-    /// PORTS real-time reading: speed (knots) and direction (degrees true, toward).
-    static func observed(_ data: Data) throws -> (Date, BayCurrent) {
-        guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let d = (o["data"] as? [[String: Any]])?.last, let ts = d["t"] as? String, let t = Parsers.gmtTime(ts),
-              let s = Parsers.double(d["s"]), let dir = Parsers.double(d["d"]) else { throw ParseError.shape("no data") }
-        return (t, BayCurrent(knots: s, toward: dir, flood: true))
-    }
 }
 
 /// Every current station in the bay, from the API's v1/bay.json (built hourly from NOAA;

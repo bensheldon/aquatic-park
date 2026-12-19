@@ -41,14 +41,6 @@ enum ResponseCache {
 
     private static func validatorsFile(_ url: String) -> URL { file(url).appendingPathExtension("validators") }
 
-    /// The saved copy, if it was saved (or confirmed unchanged) less than `maxAge` ago.
-    static func fresh(_ url: String, maxAge: TimeInterval) -> Data? {
-        let f = file(url)
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: f.path),
-              let modified = attrs[.modificationDate] as? Date, Date().timeIntervalSince(modified) < maxAge else { return nil }
-        return try? Data(contentsOf: f)
-    }
-
     /// The saved copy, however old.
     static func lastGood(_ url: String) -> Data? { try? Data(contentsOf: file(url)) }
 
@@ -87,15 +79,5 @@ enum ResponseCache {
         guard http.statusCode == 200 else { return nil }
         let new = Validators(etag: http.value(forHTTPHeaderField: "ETag"), lastModified: http.value(forHTTPHeaderField: "Last-Modified"))
         return Response(data: body, validators: new, notModified: false)
-    }
-
-    /// For responses that are saved as they arrive (the direct feeds): the saved copy if it's
-    /// fresh, otherwise a conditional request, saved on success.
-    static func data(_ request: URLRequest, maxAge: TimeInterval, session: URLSession) async throws -> Data {
-        guard let url = request.url?.absoluteString else { throw URLError(.badURL) }
-        if let d = fresh(url, maxAge: maxAge) { return d }
-        guard let r = await conditionalGet(request, session: session) else { throw URLError(.badServerResponse) }
-        store(url, r.data, validators: r.validators)
-        return r.data
     }
 }

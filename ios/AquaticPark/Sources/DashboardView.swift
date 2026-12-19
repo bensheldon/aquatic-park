@@ -11,19 +11,19 @@ struct AquaticParkApp: App {
 }
 
 /// The tabs at the bottom of the screen.
-enum Tab: Hashable { case current, water, weather, camera, bay }
+enum Tab: Hashable { case live, current, water, weather, bay }
 
 struct DashboardView: View {
     let store: DashboardStore
     @Environment(\.scenePhase) private var scenePhase
-    /// `-startTab water|weather|camera` on launch picks a tab (for screenshots).
+    /// The app opens on the Live tab. `-startTab current|water|weather|bay` on launch picks another (for tests and screenshots).
     @State private var tab: Tab = {
         switch UserDefaults.standard.string(forKey: "startTab") {
+        case "current": .current
         case "water": .water
         case "weather": .weather
-        case "camera": .camera
         case "bay": .bay
-        default: .current
+        default: .live
         }
     }()
     /// Ticks every minute so the tab previews stay current. A plain timer, not a TimelineView
@@ -59,11 +59,22 @@ struct DashboardView: View {
                 // Tapping the selected tab again checks for new data,
                 Task { await store.refreshForUser() }
                 // and goes back to now.
-                if new != .camera { scrub.reselectedTab = new; scrub.reselect += 1 }
+                if new != .live { scrub.reselectedTab = new; scrub.reselect += 1 }
             }
             tab = new
         })
         return TabView(selection: selection) {
+            page("Live", tab: .live) { date in
+                WebcamView(streamID: store.streamID)
+                ConditionsSummaryView(store: store, now: date)
+            }
+            .tabItem {
+                // A smaller camera than the default tab icon size, to sit with the custom icons.
+                Label { Text(title(.live, "Live")) } icon: {
+                    icon(.live, Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
+                        .withRenderingMode(.alwaysTemplate)))
+                }
+            }
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
                 .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
                 .tag(Tab.current)
@@ -73,16 +84,6 @@ struct DashboardView: View {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
             .tag(Tab.weather)
             .tabItem { Label { Text(title(.weather, preview.weather)) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
-            page("SERC webcam", tab: .camera) { _ in
-                WebcamView(streamID: store.streamID)
-            }
-            .tabItem {
-                // A smaller camera than the default tab icon size, to sit with the custom icons.
-                Label { Text(title(.camera, "Webcam")) } icon: {
-                    icon(.camera, Image(uiImage: UIImage(systemName: "video", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))!
-                        .withRenderingMode(.alwaysTemplate)))
-                }
-            }
             // Prototype: currents at every NOAA station in the bay.
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
