@@ -53,6 +53,24 @@ module Sources
 
   # --- Raw fetch ---
 
+  # What each source is, for people: the name the app shows, who provides it, what the provider calls
+  # it, and what the app uses it for. Published in v1/latest.json's "sources".
+  INFO = {
+    "noaa-tide-hilo" => ["NOAA tide predictions", "NOAA CO-OPS", "Tide Predictions, 9414305 North Point, Pier 41", "High and low tide times"],
+    "noaa-current-curve" => ["NOAA current predictions", "NOAA CO-OPS", "Current Predictions, SFB1204 Alcatraz Island, southwest of", "The current's speed through the day"],
+    "noaa-current-events" => ["NOAA current events", "NOAA CO-OPS", "Current Predictions (max/slack), SFB1204", "Max flood, max ebb and slack times"],
+    "noaa-sfbofs-water-temp" => ["NOAA water temperature", "NOAA", "SFBOFS, Pier 41", "Water temperature"],
+    "nws-hourly" => ["NWS hourly forecast", "National Weather Service", "Hourly forecast, MTR 85,107", "Sky, temperature and wind each hour"],
+    "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover"],
+    "nws-observations" => ["NWS observations", "National Weather Service", "Observations, SFOC1", "Measured air temperature"],
+    "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples"],
+    "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The beach's posted status"],
+    "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample"],
+    "open-meteo-air-quality" => ["Open-Meteo air quality", "Open-Meteo", "Air Quality API (CAMS)", "Hourly AQI"],
+    "serc-embed" => ["SERC webcam", "South End Rowing Club", "Webcam page", "The YouTube stream for the webcam"],
+    "noaa-bay-currents" => ["NOAA Bay currents", "NOAA CO-OPS", "Current Predictions, Bay stations", "The Bay map"]
+  }.freeze
+
   def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
        bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality]

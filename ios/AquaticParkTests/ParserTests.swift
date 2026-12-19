@@ -56,6 +56,14 @@ final class APIParserTests: XCTestCase {
         XCTAssertEqual(f.failed, [])
     }
 
+    func testReadsTheSources() throws {
+        let json = #"{"version":1,"sources":[{"name":"nws-grid","displayName":"NWS forecast details","provider":"National Weather Service","source":"x","usage":"Rain chance","fetchedAt":"2026-12-19T17:55:00Z"},{"name":"serc-embed","displayName":"SERC webcam","provider":"SERC","source":"y","usage":"Webcam","fetchedAt":null}]}"#
+        let f = try ParsedFeeds(api: Data(json.utf8))
+        XCTAssertEqual(f.sources?.map(\.displayName), ["NWS forecast details", "SERC webcam"])
+        XCTAssertEqual(f.sources?.first?.fetchedAt, Parsers.isoTime("2026-12-19T17:55:00Z"))
+        XCTAssertNil(f.sources?.last?.fetchedAt, "never fetched")
+    }
+
     func testMissingSectionsAreNil() throws {
         let f = try ParsedFeeds(api: Data(#"{"version":1,"generatedAt":"2026-12-13T19:00:00Z","futureThing":{}}"#.utf8))
         XCTAssertNil(f.current)

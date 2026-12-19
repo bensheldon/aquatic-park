@@ -33,11 +33,13 @@ final class DashboardStore {
     var waterTempF: Double?
     var waterTempWhere: String?
     var streamID: String = Parsers.fallbackStreamID
-    var fetchedAt: Date?
-    /// When the data itself was fetched from the sources (the API's fetchedAt); nil in direct mode.
-    var dataFetchedAt: Date?
+    /// Updated at: when the app last refreshed its copy of data from its API.
+    var updatedAt: Date?
+    /// The last check couldn't reach the API, so the app shows its saved copy.
+    var offline: Bool { failed.contains("api") }
+    /// Every third-party source, with when our API last fetched it.
+    var sources: [ProviderSource] = []
     /// The data is over 2 hours old (the API hasn't updated, or can't be reached).
-    var isStale: Bool { dataFetchedAt.map { Date().timeIntervalSince($0) > 2 * 3600 } ?? false }
     var failed: [String] = []
     var isLoading = false
 
@@ -111,14 +113,14 @@ final class DashboardStore {
             set(\.waterTempHistory, parsed.waterTempHistory)
         }
         if self.failed != parsed.failed { self.failed = parsed.failed }
-        if dataFetchedAt != parsed.sourceFetchedAt { dataFetchedAt = parsed.sourceFetchedAt }
-        fetchedAt = Date()
+        set(\.sources, parsed.sources)
+        if updatedAt != parsed.updatedAt { updatedAt = parsed.updatedAt }
     }
 
     /// The published API: one request, already normalized.
     /// The API, with a last-good copy on disk: a response only counts if it's a 200 that parses.
     /// If GitHub Pages is down (or serves an error page), the app keeps showing the last good data,
-    /// which `dataFetchedAt` marks as old.
+    /// and `updatedAt` is when that copy was saved.
     private func fetchAPI(_ url: URL) async -> ParsedFeeds {
         let key = url.absoluteString
         func parse(_ d: Data) async -> ParsedFeeds? { await Task.detached(priority: .utility) { try? ParsedFeeds(api: d) }.value }
@@ -126,15 +128,40 @@ final class DashboardStore {
         // server answers 304 and the app reuses its saved copy.
         if let r = try? request(key), let resp = await ResponseCache.conditionalGet(r, session: session), let f = await parse(resp.data) {
             ResponseCache.store(key, resp.data, validators: resp.validators)
-            return f
+            var updated = f; updated.updatedAt = Date()
+            return updated
         }
         if let d = ResponseCache.lastGood(key), var f = await parse(d) {
             f.failed.append("api")
+            f.updatedAt = ResponseCache.savedAt(key)
             return f
         }
         var f = ParsedFeeds(); f.failed = ["api"]; return f
     }
 
+}
+
+/// When the app checks the API again. A check that couldn't reach the API ("api" in `failed`) is
+/// retried soon, so the "No data" note doesn't stay up for an hour.
+enum Refresh {
+    /// Whether to check when the app becomes active.
+    static func onActive(now: Date, updatedAt: Date?, offline: Bool) -> Bool {
+        guard let updatedAt else { return true }
+        return offline || now.timeIntervalSince(updatedAt) > 3600
+    }
+
+    /// Seconds until the next check while the app is open.
+    static func next(offline: Bool) -> TimeInterval { offline ? 60 : 3600 }
+}
+
+/// A third-party source our API fetches, from v1/latest.json's "sources".
+struct ProviderSource: Equatable, Sendable, Identifiable {
+    var name: String
+    var displayName: String
+    var usage: String
+    /// Fetched at: when our API last refreshed its copy of this source's data. Nil if it never has.
+    var fetchedAt: Date?
+    var id: String { name }
 }
 
 /// Every feed parsed; nil where a feed failed (its old data is kept).
@@ -143,7 +170,9 @@ struct ParsedFeeds: Sendable {
     var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
     var cityStatus: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
-    var sourceFetchedAt: Date?
+    var sources: [ProviderSource]?
+    /// Set by the app, not the API: see `DashboardStore.updatedAt`.
+    var updatedAt: Date?
     var failed: [String] = []
 
     init() {}

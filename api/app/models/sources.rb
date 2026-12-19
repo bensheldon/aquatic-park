@@ -75,6 +75,15 @@ module Sources
     { "fetchedAt" => statuses.filter_map { _1["lastSuccess"] }.max, "errors" => errors }
   end
 
+  # Every source, with what it is and its fetched at: when the API last refreshed its copy of
+  # that source's data (its last successful fetch; nil if it never succeeded).
+  def catalog
+    Fetch::INFO.map do |name, (display_name, provider, source, usage)|
+      { "name" => name, "displayName" => display_name, "provider" => provider, "source" => source, "usage" => usage,
+        "fetchedAt" => status(name)["lastSuccess"] }
+    end
+  end
+
   # Sources that haven't succeeded within STALE_AFTER: { name => last success or nil }.
   def stale(now = Time.current)
     (Fetch.source_names + ["noaa-bay-currents"]).each_with_object({}) do |source, out|

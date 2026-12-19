@@ -28,6 +28,18 @@ RSpec.describe "v1 API" do
       expect(response.parsed_body.keys).to include("current", "tide", "waterTemp", "quality", "weather", "webcam")
     end
 
+    it "lists every source with its fetched at, the last successful fetch" do
+      allow(Sources).to receive(:status) { |name| { "source" => name, "lastSuccess" => (fixture_manifest["fetchedAt"] unless name == "nws-grid"),
+                                                     "lastError" => { "at" => fixture_manifest["fetchedAt"], "message" => "503" } } }
+      get "/v1/latest.json"
+      expect(response).to conform_schema(200)
+      sources = response.parsed_body["sources"].index_by { _1["name"] }
+      expect(sources.keys).to match_array(Sources::Fetch.source_names + ["noaa-bay-currents"])
+      expect(sources["noaa-current-curve"]).to include("displayName" => "NOAA current predictions", "provider" => "NOAA CO-OPS",
+                                                       "usage" => "The current's speed through the day", "fetchedAt" => fixture_manifest["fetchedAt"])
+      expect(sources["nws-grid"]["fetchedAt"]).to be_nil
+    end
+
     it "conforms when sources fail" do
       store(fixture_raw.except("nws-grid"), errors: { "nws-grid" => "503" })
       get "/v1/latest.json"

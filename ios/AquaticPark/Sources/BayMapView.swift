@@ -70,7 +70,7 @@ struct BayMapView: View {
         .onAppear { if store.predictions.isEmpty { Task { await store.load() } } }
         // Check the bay data again whenever the other data refreshes: every hour, on returning
         // to the app after an hour, and when a tab is tapped again.
-        .onChange(of: dash.fetchedAt) { Task { await store.load() } }
+        .onChange(of: dash.updatedAt) { Task { await store.load() } }
         .onChange(of: scrub.reselect) {
             guard scrub.reselectedTab == .bay else { return }
             withAnimation(.smooth(duration: 0.5)) { camera = Self.home }

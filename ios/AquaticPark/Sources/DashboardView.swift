@@ -38,15 +38,15 @@ struct DashboardView: View {
     var body: some View {
         tabs(now: now)
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in now = AppClock.now() }
-        // Hourly refresh while the app is on screen.
+        // Hourly refresh while the app is on screen, or in a minute after a check that failed.
         .task {
             while !Task.isCancelled {
                 await store.refresh()
-                try? await Task.sleep(for: .seconds(3600))
+                try? await Task.sleep(for: .seconds(Refresh.next(offline: store.offline)))
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, let at = store.fetchedAt, Date().timeIntervalSince(at) > 3600 {
+            if phase == .active, Refresh.onActive(now: Date(), updatedAt: store.updatedAt, offline: store.offline) {
                 Task { await store.refresh() }
             }
         }
@@ -58,7 +58,8 @@ struct DashboardView: View {
         // which would put the charts out of step. Instead it refreshes and goes back to now.
         let selection = Binding<Tab>(get: { tab }, set: { new in
             if new == tab {
-                // Tapping the selected tab again checks for new data,
+                // Tapping the selected tab again checks for new data, with a light tap to say so,
+                reloadTaps += 1
                 Task { await store.refreshForUser() }
                 // and goes back to now.
                 if new != .live { scrub.reselectedTab = new; scrub.reselect += 1 }
@@ -91,6 +92,7 @@ struct DashboardView: View {
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: reloadTaps)
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
         // Gray while the selected tab shows "Loading" or "Offline", to match its gray icon.
         .tint(store.userRefresh == .idle ? preview.currentColor : Color(uiColor: Palette.secondaryUIColor))
@@ -119,6 +121,9 @@ struct DashboardView: View {
         .withTintColor(Palette.secondaryUIColor, renderingMode: .alwaysOriginal)
 
     @State private var spinFrame = 0
+    @State private var showSources = false
+    /// Goes up each time the user taps the selected tab to reload, for the haptic.
+    @State private var reloadTaps = 0
 
     /// The tab's label, or "Loading" or "Offline" during a refresh that the user asked for.
     private func title(_ t: Tab, _ normal: String) -> String {
@@ -165,20 +170,26 @@ struct DashboardView: View {
         .tag(tab)
     }
 
+    /// "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API.
+    /// Tapping it lists the sources.
     private var footer: some View {
-        VStack(spacing: 4) {
-            if !store.failed.isEmpty {
-                Text("No data: " + store.failed.joined(separator: " ")).foregroundStyle(Palette.amber)
+        Button { showSources = true } label: {
+            HStack(spacing: 4) {
+                if let at = store.updatedAt {
+                    Text(FooterText.text(updatedAt: at, offline: store.offline, now: AppClock.now()))
+                } else if store.isLoading {
+                    ProgressView().tint(.white)
+                } else if store.offline {
+                    Text("Offline")
+                }
+                Image(systemName: "info.circle")
             }
-            if let at = store.fetchedAt {
-                Text("Updated \(at.formatted(date: .omitted, time: .shortened))")
-            } else if store.isLoading {
-                ProgressView().tint(.white)
-            }
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.secondary)
+            .frame(maxWidth: .infinity)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Palette.secondary)
-        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("dataFooter")
+        .sheet(isPresented: $showSources) { SourcesView(store: store) }
     }
 }
 

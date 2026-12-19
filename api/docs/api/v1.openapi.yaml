@@ -72,7 +72,7 @@ components:
         generatedAt: { $ref: "#/components/schemas/Time" }
         fetchedAt:
           $ref: "#/components/schemas/Time"
-          description: When the sources were fetched; the app shows a stale banner when this is over 2 hours old.
+          description: The newest fetched at of any source. Each source's own is in `sources`.
         location:
           type: object
           properties:
@@ -169,6 +169,23 @@ components:
           properties:
             youtubeId: { type: string }
             still: { type: string, format: uri }
+        sources:
+          type: array
+          description: |
+            Every third-party source the API fetches, with its fetched at: when the API last refreshed
+            its copy of that source's data. Added within v1, so older payloads may not have it.
+          items:
+            type: object
+            required: [name, displayName, provider, source, usage, fetchedAt]
+            properties:
+              name: { type: string, description: "The API's internal name, e.g. noaa-current-curve." }
+              displayName: { type: string, description: "What the app shows, e.g. NOAA current predictions." }
+              provider: { type: string, description: "Who provides it, e.g. NOAA CO-OPS." }
+              source: { type: string, description: "The provider's name for it." }
+              usage: { type: string, description: "What the app uses it for." }
+              fetchedAt:
+                description: The last successful fetch, or null if it never succeeded.
+                oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
         failed:
           type: array
           description: Sections that failed to parse (`feed`) or sources that failed to fetch (`source`).

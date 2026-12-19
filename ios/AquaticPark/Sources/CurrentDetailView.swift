@@ -321,10 +321,6 @@ struct CurrentDetailView: View {
         let slack = abs(v) < 0.2
         let color = slack ? Color.white : v >= 0 ? Palette.flood : Palette.ebb
         return VStack(alignment: .leading, spacing: 4) {
-            if store.isStale, let at = store.dataFetchedAt {
-                Label("Data from \(at.formatted(.relative(presentation: .named)))", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.amber)
-            }
             HStack {
                 Text(Self.dayFormatter.string(from: selected))
                 Spacer()

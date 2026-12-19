@@ -10,8 +10,9 @@ class LatestPayload
   QUALITY_SOURCES = %w[datasf-entero bwtf-replay bwtf-surfrider].freeze
 
   # `series` and `summary` default to what's stored (see Sources).
-  def self.build(series: nil, summary: nil)
+  def self.build(series: nil, summary: nil, catalog: nil)
     summary ||= Sources.summary
+    catalog ||= Sources.catalog
     now = summary["fetchedAt"] ? Time.zone.parse(summary["fetchedAt"]) : Time.current
     series ||= Sources.read_all(from: now - PAST).merge(QUALITY_SOURCES.to_h { [_1, Sources.read(_1, from: now - QUALITY_PAST)] })
     sections = new(series, now).sections
@@ -21,6 +22,7 @@ class LatestPayload
                 "location" => { "name" => "Aquatic Park, San Francisco", "lat" => 37.8065, "lon" => -122.4233,
                                 "timeZone" => "America/Los_Angeles" } }
     sections.each { |k, v| payload[k] = v unless v.is_a?(Exception) }
+    payload["sources"] = catalog
     payload["failed"] = failed + summary.fetch("errors", {}).map { |k, v| { "source" => k, "error" => v } }
     payload
   end

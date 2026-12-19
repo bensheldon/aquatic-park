@@ -8,6 +8,8 @@ These are the rules for how the app should act. Each rule names the test that ch
 - **Scrubbing** means scrolling a chart or the Bay time dial to look at another time.
 - **Time travel** means the charts show a time more than 2 minutes from now. The time marker turns amber and dashed.
 - **The Back to now bar** is the button that takes the place of the tab bar during time travel.
+- **Updated at** is when the app last refreshed its copy of data from its API.
+- **Fetched at** is when our API last refreshed its copy of third-party provider data.
 
 ## Time and Back to now
 
@@ -24,7 +26,7 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: `TimeTravelUITests.testScrubbedTimeShowsBackToNowUntilTapped`.
 6. Double-tapping a chart jumps to now. Double-tapping again, without scrolling in between, goes back to the time you were at.
    Test: manual.
-7. Tapping the tab that's already selected checks for new data and goes back to now. While it checks, that tab's icon in the tab bar becomes a gray, turning refresh arrow, and its label says "Loading" in gray, for at least 0.8 seconds. On the Bay tab, it also moves the map back to the whole bay with north up.
+7. Tapping the tab that's already selected checks for new data, with a light haptic tap, and goes back to now. While it checks, that tab's icon in the tab bar becomes a gray, turning refresh arrow, and its label says "Loading" in gray, for at least 0.8 seconds. On the Bay tab, it also moves the map back to the whole bay with north up.
    Test: manual. XCUITest waits for animations to finish before it returns from a tap, so a UI test can't see the turning arrow.
 9. If that check can't reach the API, the tab shows a gray crossed-out wifi symbol and "Offline" for 3 seconds, then its usual icon and label. The app keeps showing its saved data.
    Test: `TimeTravelUITests.testRefreshingWhileOfflineSaysOffline`.
@@ -51,10 +53,12 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `ResponseCacheTests`.
 2. The app keeps the last good response on disk. If the API is down or sends something that doesn't parse, the app shows the last good data.
    Test: manual.
+7. If a check can't reach the API, the app tries again a minute later, and again as soon as it becomes active. A check that worked waits an hour. Before, a failed check counted as a check, so "No data: api" could stay up for an hour, often after the app came back from the background before the network was ready.
+   Tests: `RefreshTests`.
 3. The water temperature chart shows each city water quality sample as a colored strip along its bottom: green if it passed, red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full color on the sample day and fades over 7 days to 25%, so an old result still shows. The row under the chart follows the scrubbed time too: it shows the city sample in effect at that time, and "ago" counts from that time.
    Tests: `QualityBandTests`.
-4. If the data is more than 2 hours old, the Current tab shows a warning with its age.
-   Test: manual.
+4. The Live tab's footer says the updated at: "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API. Offline, the time is when the saved copy was saved, not when the app last tried. Tapping it lists every third-party source our API fetches, with its usage and its fetched at. The app doesn't show which sources failed, or a warning about old data: an old fetched at shows that.
+   Tests: `RefreshTests.testTheFooterSaysWhenTheAppLastUpdated`, `APIParserTests.testReadsTheSources`, `api/spec/requests/latest_spec.rb`.
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
    Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.
 6. The Weather tab shows the US Air Quality Index at the scrubbed time next to its label, colored by EPA category (good, moderate, unhealthy for sensitive groups and so on). It's modeled by Open-Meteo, not measured, and only shows where the forecast covers the time.

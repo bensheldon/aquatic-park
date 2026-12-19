@@ -44,6 +44,11 @@ enum ResponseCache {
     /// The saved copy, however old.
     static func lastGood(_ url: String) -> Data? { try? Data(contentsOf: file(url)) }
 
+    /// When the saved copy was last saved or confirmed unchanged.
+    static func savedAt(_ url: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: file(url).path))?[.modificationDate] as? Date
+    }
+
     static func validators(_ url: String) -> Validators {
         (try? Data(contentsOf: validatorsFile(url))).flatMap { try? JSONDecoder().decode(Validators.self, from: $0) } ?? Validators()
     }
