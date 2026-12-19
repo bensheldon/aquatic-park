@@ -29,7 +29,7 @@ struct SourcesView: View {
                             Text(s.usage).font(.system(size: 13)).foregroundStyle(Palette.secondary)
                         }
                     }
-                } footer: {
+                } header: {
                     if let at = store.updatedAt {
                         Text(FooterText.text(updatedAt: at, offline: store.offline, now: AppClock.now()) + " from the Aquatic Park API.")
                     }

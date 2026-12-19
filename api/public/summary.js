@@ -234,6 +234,7 @@ export async function mount(el, url = "v1/latest.json") {
     label.textContent = labelFmt.format(time);
     el.classList.toggle("cs-traveling", traveling);
     nowButton.hidden = !traveling;
+    unitButton.hidden = traveling; // Back to now takes its place during time travel
   };
   slider.addEventListener("input", render);
   unitButton.addEventListener("click", () => {

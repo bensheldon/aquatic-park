@@ -5,6 +5,8 @@ import SwiftUI
 struct WaterCard: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
+    /// Reading it here, in the view, is what makes the view redraw when it changes.
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
     let tempF: Double?
     let tempWhere: String?
     let cityStatus: String?
@@ -30,7 +32,7 @@ struct WaterCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 SectionLabel("Water")
                 if let tempF {
-                    Text(Temperature.degrees(tempF)).font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
+                    Text(Temperature.degrees(tempF, fahrenheit: fahrenheit)).font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
                     if let tempWhere { Text(tempWhere).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                 } else {
                     Text("—").foregroundStyle(Palette.secondary)

@@ -53,7 +53,8 @@ struct DashboardView: View {
     }
 
     private func tabs(now: Date) -> some View {
-        let preview = TabPreview(store: store, now: now)
+        // The unit is passed in, so changing it redraws the tab bar labels.
+        let preview = TabPreview(store: store, now: now, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
         // Tapping the tab that's already selected. iOS would scroll its scroll view to the top,
         // which would put the charts out of step. Instead it refreshes and goes back to now.
         let selection = Binding<Tab>(get: { tab }, set: { new in
@@ -197,6 +198,8 @@ struct DashboardView: View {
 @MainActor struct TabPreview {
     let store: DashboardStore
     let now: Date
+    /// The temperature unit, from the °F/°C toggle or the phone's setting.
+    var fahrenheit: Bool = Temperature.fahrenheit
 
     /// "1.3 kt ebb"
     var current: String {
@@ -278,7 +281,7 @@ struct DashboardView: View {
     /// how old the city's (weekly) sample is.
     var water: String {
         let age = sampleAge.map { $0 == 0 ? "today" : "\($0)d" }
-        let parts = [store.waterTempF.map { Temperature.degrees($0) }, age].compactMap { $0 }
+        let parts = [store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) }, age].compactMap { $0 }
         return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
     }
 
@@ -294,7 +297,7 @@ struct DashboardView: View {
     var weather: String {
         guard let h = hour else { return "Weather" }
         let mph = h.wind.split(separator: " ").last.map(String.init) ?? ""
-        let temp = Temperature.degrees(Double(h.temp))
+        let temp = Temperature.degrees(Double(h.temp), fahrenheit: fahrenheit)
         return mph.isEmpty ? temp : "\(temp) · \(mph) mph"
     }
 

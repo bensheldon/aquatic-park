@@ -54,11 +54,11 @@ enum Temperature {
     static var fahrenheit: Bool { fahrenheit(saved: UserDefaults.standard.string(forKey: key) ?? "") }
 
     /// A °F value in the app's unit.
-    static func value(_ f: Double) -> Double { fahrenheit ? f : (f - 32) * 5 / 9 }
+    static func value(_ f: Double, fahrenheit: Bool = Temperature.fahrenheit) -> Double { fahrenheit ? f : (f - 32) * 5 / 9 }
 
     /// "54°F" or "12°C", in the app's unit. The unit always shows.
-    static func degrees(_ f: Double, digits: Int = 0) -> String {
-        String(format: "%.\(digits)f", value(f)) + (fahrenheit ? "°F" : "°C")
+    static func degrees(_ f: Double, digits: Int = 0, fahrenheit: Bool = Temperature.fahrenheit) -> String {
+        String(format: "%.\(digits)f", value(f, fahrenheit: fahrenheit)) + (fahrenheit ? "°F" : "°C")
     }
 }
 

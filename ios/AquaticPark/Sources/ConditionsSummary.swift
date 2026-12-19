@@ -259,8 +259,10 @@ struct ConditionsSummaryView: View {
                             .background(.ultraThinMaterial, in: Capsule())
                     }
                     .foregroundStyle(Palette.primary)
+                } else {
+                    // Back to now takes its place during time travel.
+                    unitToggle
                 }
-                unitToggle
             }
             .padding(.top, 4)
             dial(time: time, traveling: traveling)

@@ -66,6 +66,17 @@ final class ConditionsSummaryTests: XCTestCase {
         XCTAssertNil(ConditionsSummary.toggledUnit(saved: true, system: false))
     }
 
+    @MainActor func testTheTabBarLabelsUseTheUnitTheyAreGiven() {
+        let store = DashboardStore()
+        store.waterTempF = 59
+        store.hours = [HourForecast(t: at(19, 10), temp: 50, wind: "W 7", sky: "Sunny")]
+        let f = TabPreview(store: store, now: at(19, 11), fahrenheit: true), c = TabPreview(store: store, now: at(19, 11), fahrenheit: false)
+        XCTAssertEqual(f.water, "59°F")
+        XCTAssertEqual(c.water, "15°C")
+        XCTAssertEqual(f.weather, "50°F · 7 mph")
+        XCTAssertEqual(c.weather, "10°C · 7 mph")
+    }
+
     func testWaterTemperatureIsNotForecast() {
         XCTAssertNil(ConditionsSummary.waterTempText(inputs(), at(19, 18)), "more than 3 hours after the last reading")
     }

@@ -185,6 +185,8 @@ struct WeatherChart: View {
 struct WaterTempChart: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
+    /// Reading it here, in the view, is what makes the view redraw when it changes.
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
     let history: [Point]
     /// City water quality samples, drawn as fading color behind the temperature.
     var samples: [CitySample] = []
@@ -192,7 +194,10 @@ struct WaterTempChart: View {
     let range: ClosedRange<Date>
     var markerColor: Color = .white
 
-    var body: some View { Canvas { ctx, size in draw(ctx, size) } }
+    var body: some View {
+        let f = fahrenheit // read in the view, so a unit change redraws the chart
+        Canvas { ctx, size in _ = f; draw(ctx, size) }
+    }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let top: CGFloat = 12, bottom = size.height - 20
@@ -221,8 +226,8 @@ struct WaterTempChart: View {
                 }
             }
             // Scale hints at the left.
-            ctx.haloText(Temperature.degrees(hi - pad, digits: Temperature.fahrenheit ? 0 : 1), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
-            ctx.haloText(Temperature.degrees(lo + pad, digits: Temperature.fahrenheit ? 0 : 1), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
+            ctx.haloText(Temperature.degrees(hi - pad, digits: fahrenheit ? 0 : 1, fahrenheit: fahrenheit), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
+            ctx.haloText(Temperature.degrees(lo + pad, digits: fahrenheit ? 0 : 1, fahrenheit: fahrenheit), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
         }
         // Water quality: a strip along the bottom in each sample's color, from its sample day,
         // fading as the result gets older.
@@ -405,6 +410,8 @@ struct CurrentChart: View {
 struct WeatherCard: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
+    /// Reading it here, in the view, is what makes the view redraw when it changes.
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
     let hours: [HourForecast]
     let tempF: [Point]
     let rainPct: [Point]
@@ -488,7 +495,7 @@ struct WeatherCard: View {
             }
             if let h = hourAtTime {
                 let temp = tempF.isEmpty ? Double(h.temp) : Parsers.interp(tempF, at: time)
-                Text(Temperature.degrees(temp)).font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.primary)
+                Text(Temperature.degrees(temp, fahrenheit: fahrenheit)).font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.primary)
                 Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.primary).lineLimit(1)
                 Spacer()
                 if traveling {
@@ -597,7 +604,7 @@ struct WeatherCard: View {
                 for (p, isHi) in [(hiP, true), (loP, false)] {
                     let x = min(max(axis.x(p.t), 14), size.width - 14)
                     let ly = isHi ? max(y(p.v) - 10, top + 4) : min(y(p.v) + 10, bottom - 4)
-                    labels.append((Temperature.degrees(p.v), CGPoint(x: x, y: ly), Palette.tempLabel))
+                    labels.append((Temperature.degrees(p.v, fahrenheit: fahrenheit), CGPoint(x: x, y: ly), Palette.tempLabel))
                 }
             }
         }
@@ -632,13 +639,15 @@ struct WeatherCard: View {
 struct HourCell: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
+    /// Reading it here, in the view, is what makes the view redraw when it changes.
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
     let hour: HourForecast
 
     var body: some View {
         VStack(spacing: 4) {
             Text(Self.label(hour.t)).font(.system(size: 12)).foregroundStyle(Palette.secondary)
             Image(systemName: symbol(for: hour.sky, at: hour.t)).symbolRenderingMode(.multicolor).font(.system(size: 18)).frame(height: 22)
-            Text(Temperature.degrees(Double(hour.temp))).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary)
+            Text(Temperature.degrees(Double(hour.temp), fahrenheit: fahrenheit)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary)
             Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.primary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
