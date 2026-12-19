@@ -8,13 +8,10 @@
     <link rel="icon" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
     <style>
-      /* min-height, not height: a page taller than the window grows and scrolls, instead of
-         spilling above the top where it can't be scrolled to. */
-      html, body { min-height: 100%; margin: 0; }
-      html { height: 100%; }
+      /* A plain page in normal flow: no set heights, so the browser scrolls it as usual. */
       body {
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 12px; padding: 24px; box-sizing: border-box; text-align: center;
+        margin: 0; display: flex; flex-direction: column; align-items: center;
+        gap: 12px; padding: 24px; text-align: center;
         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
         background: #fff; color: #111;
       }
