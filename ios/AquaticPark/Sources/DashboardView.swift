@@ -14,6 +14,8 @@ struct AquaticParkApp: App {
 enum Tab: Hashable { case live, current, water, weather, bay }
 
 struct DashboardView: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let store: DashboardStore
     @Environment(\.scenePhase) private var scenePhase
     /// The app opens on the Live tab. `-startTab current|water|weather|bay` on launch picks another (for tests and screenshots).
@@ -265,7 +267,7 @@ struct DashboardView: View {
     /// how old the city's (weekly) sample is.
     var water: String {
         let age = sampleAge.map { $0 == 0 ? "today" : "\($0)d" }
-        let parts = [store.waterTempF.map { "\(Int($0.rounded()))°" }, age].compactMap { $0 }
+        let parts = [store.waterTempF.map { Temperature.degrees($0) }, age].compactMap { $0 }
         return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
     }
 
@@ -281,7 +283,8 @@ struct DashboardView: View {
     var weather: String {
         guard let h = hour else { return "Weather" }
         let mph = h.wind.split(separator: " ").last.map(String.init) ?? ""
-        return mph.isEmpty ? "\(h.temp)°" : "\(h.temp)° · \(mph) mph"
+        let temp = Temperature.degrees(Double(h.temp))
+        return mph.isEmpty ? temp : "\(temp) · \(mph) mph"
     }
 
     var weatherSymbol: String { hour.map { symbol(for: $0.sky, at: $0.t) } ?? "cloud.sun" }

@@ -13,6 +13,8 @@ struct ConditionsSummary: Equatable {
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
         var citySamples: [CitySample] = []
+        /// Temperatures in °F, as the phone's measurement setting asks; otherwise °C.
+        var fahrenheit = Temperature.fahrenheit
     }
 
     /// One paragraph per topic: current, sky and wind, temperatures, quality. Empty topics are left out.
@@ -117,12 +119,25 @@ struct ConditionsSummary: Equatable {
         // Measured, not forecast: only up to 3 hours after the last reading.
         guard let first = d.waterTempHistory.first, let last = d.waterTempHistory.last,
               time >= first.t, time <= last.t + 3 * 3600 else { return nil }
-        return String(format: "Water temperature is %.1f°.", Parsers.interp(d.waterTempHistory, at: time))
+        return "Water temperature is \(temperature(Parsers.interp(d.waterTempHistory, at: time), d, digits: 1))."
     }
 
     static func airTempText(_ d: Inputs, _ time: Date) -> String? {
         guard let t = chance(d.tempF, at: time) else { return nil }
-        return "Air temperature is \(Int(t.rounded()))°."
+        return "Air temperature is \(temperature(t, d, digits: 0))."
+    }
+
+    /// The saved unit after tapping the °F/°C toggle: the other unit, or nil (follow the system)
+    /// when the other unit is the system's own.
+    static func toggledUnit(saved: Bool?, system: Bool) -> Bool? {
+        let shown = saved ?? system
+        return !shown == system ? nil : !shown
+    }
+
+    /// "59.5°F", or "15.3°C" when the phone uses metric. The data is in °F.
+    static func temperature(_ f: Double, _ d: Inputs, digits: Int) -> String {
+        let v = d.fahrenheit ? f : (f - 32) * 5 / 9
+        return String(format: "%.\(digits)f", v) + (d.fahrenheit ? "°F" : "°C")
     }
 
     // MARK: - Quality
@@ -201,6 +216,14 @@ struct ConditionsSummaryView: View {
     let now: Date
     /// The selected time, or nil to follow now.
     @State private var picked: Date?
+    /// The °F/°C toggle's saved choice for the whole app: "F", "C", or empty to follow the phone's setting.
+    @AppStorage(Temperature.key) private var savedUnit = ""
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: savedUnit) }
+    private var inputs: ConditionsSummary.Inputs {
+        var d = ConditionsSummary.Inputs(store)
+        d.fahrenheit = fahrenheit
+        return d
+    }
     @State private var scroll = ScrollPosition(edge: .leading)
     @State private var scrolling = false
     @State private var pph: CGFloat = 0
@@ -214,7 +237,7 @@ struct ConditionsSummaryView: View {
     var body: some View {
         let time = picked ?? now
         let traveling = Scrub.isTraveling(time, now: now)
-        let summary = ConditionsSummary(.init(store), at: time)
+        let summary = ConditionsSummary(inputs, at: time)
         VStack(alignment: .leading, spacing: 10) {
             if summary.paragraphs.isEmpty {
                 Text("Waiting for data").foregroundStyle(Palette.secondary)
@@ -237,6 +260,7 @@ struct ConditionsSummaryView: View {
                     }
                     .foregroundStyle(Palette.primary)
                 }
+                unitToggle
             }
             .padding(.top, 4)
             dial(time: time, traveling: traveling)
@@ -248,6 +272,24 @@ struct ConditionsSummaryView: View {
         .accessibilityIdentifier("conditionsSummary")
         // Keep the dial on now as the clock moves.
         .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
+    }
+
+    /// "°F °C", the unit in use in white. Tapping switches, and saves the choice unless it's the phone's own.
+    private var unitToggle: some View {
+        Button {
+            let saved: Bool? = savedUnit.isEmpty ? nil : savedUnit == "F"
+            savedUnit = ConditionsSummary.toggledUnit(saved: saved, system: Temperature.systemFahrenheit).map { $0 ? "F" : "C" } ?? ""
+        } label: {
+            HStack(spacing: 6) {
+                Text("°F").foregroundStyle(fahrenheit ? Palette.primary : Palette.secondary)
+                Text("°C").foregroundStyle(fahrenheit ? Palette.secondary : Palette.primary)
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityLabel("Temperature unit")
+        .accessibilityValue(fahrenheit ? "Fahrenheit" : "Celsius")
     }
 
     private func dial(time: Date, traveling: Bool) -> some View {

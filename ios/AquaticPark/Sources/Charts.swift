@@ -183,6 +183,8 @@ struct WeatherChart: View {
 
 /// Water temperature history over `range` with the scrub marker. Readings stop at now.
 struct WaterTempChart: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let history: [Point]
     /// City water quality samples, drawn as fading color behind the temperature.
     var samples: [CitySample] = []
@@ -219,8 +221,8 @@ struct WaterTempChart: View {
                 }
             }
             // Scale hints at the left.
-            ctx.haloText(String(format: "%.0f°", hi - pad), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
-            ctx.haloText(String(format: "%.0f°", lo + pad), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
+            ctx.haloText(Temperature.degrees(hi - pad, digits: Temperature.fahrenheit ? 0 : 1), at: CGPoint(x: 4, y: y(hi - pad)), anchor: .leading, color: Palette.secondary, size: 10)
+            ctx.haloText(Temperature.degrees(lo + pad, digits: Temperature.fahrenheit ? 0 : 1), at: CGPoint(x: 4, y: y(lo + pad)), anchor: .leading, color: Palette.secondary, size: 10)
         }
         // Water quality: a strip along the bottom in each sample's color, from its sample day,
         // fading as the result gets older.
@@ -401,6 +403,8 @@ struct CurrentChart: View {
 
 /// Air temperature line (°F) and chance-of-rain bars over the window, plus an hourly wind/sky strip.
 struct WeatherCard: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let hours: [HourForecast]
     let tempF: [Point]
     let rainPct: [Point]
@@ -484,7 +488,7 @@ struct WeatherCard: View {
             }
             if let h = hourAtTime {
                 let temp = tempF.isEmpty ? Double(h.temp) : Parsers.interp(tempF, at: time)
-                Text("\(Int(temp.rounded()))°").font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.primary)
+                Text(Temperature.degrees(temp)).font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(Palette.primary)
                 Text(h.sky).font(.system(size: 15)).foregroundStyle(Palette.primary).lineLimit(1)
                 Spacer()
                 if traveling {
@@ -593,7 +597,7 @@ struct WeatherCard: View {
                 for (p, isHi) in [(hiP, true), (loP, false)] {
                     let x = min(max(axis.x(p.t), 14), size.width - 14)
                     let ly = isHi ? max(y(p.v) - 10, top + 4) : min(y(p.v) + 10, bottom - 4)
-                    labels.append(("\(Int(p.v.rounded()))°", CGPoint(x: x, y: ly), Palette.tempLabel))
+                    labels.append((Temperature.degrees(p.v), CGPoint(x: x, y: ly), Palette.tempLabel))
                 }
             }
         }
@@ -626,13 +630,15 @@ struct WeatherCard: View {
 
 /// One hour of the forecast strip under the weather chart.
 struct HourCell: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let hour: HourForecast
 
     var body: some View {
         VStack(spacing: 4) {
             Text(Self.label(hour.t)).font(.system(size: 12)).foregroundStyle(Palette.secondary)
             Image(systemName: symbol(for: hour.sky, at: hour.t)).symbolRenderingMode(.multicolor).font(.system(size: 18)).frame(height: 22)
-            Text("\(hour.temp)°").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary)
+            Text(Temperature.degrees(Double(hour.temp))).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.primary)
             Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.primary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)

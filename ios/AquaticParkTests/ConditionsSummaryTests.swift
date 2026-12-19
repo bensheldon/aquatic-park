@@ -19,6 +19,7 @@ final class ConditionsSummaryTests: XCTestCase {
         d.waterTempHistory = [Point(t: at(19, 0), v: 58.5), Point(t: at(19, 10), v: 58.5)]
         d.citySamples = [CitySample(value: "10", date: "2026-12-14", over: false)]
         d.airQuality = [Point(t: at(19, 0), v: 56), Point(t: at(20, 0), v: 56)]
+        d.fahrenheit = true
         return d
     }
 
@@ -40,13 +41,29 @@ final class ConditionsSummaryTests: XCTestCase {
         XCTAssertEqual(s.paragraphs.map(plain), [
             "Current is a 2.5 kt flood, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
             "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
-            "Water temperature is 58.5°. Air temperature is 56°.",
+            "Water temperature is 58.5°F. Air temperature is 56°F.",
             "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
         ])
     }
 
     func testAfterThePeakTheCurrentDiesToSlack() {
         XCTAssertEqual(plain(ConditionsSummary.currentText(inputs(), at(19, 13))), "Current is a 2.6 kt flood, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.")
+    }
+
+    func testTemperaturesInCelsiusWhenThePhoneIsMetric() {
+        var d = inputs()
+        d.fahrenheit = false
+        XCTAssertEqual(ConditionsSummary.waterTempText(d, at(19, 9)), "Water temperature is 14.7°C.")
+        XCTAssertEqual(ConditionsSummary.airTempText(d, at(19, 11)), "Air temperature is 13°C.")
+    }
+
+    func testTheUnitToggleSavesOnlyAChoiceThatDiffersFromThePhone() {
+        // A US phone: the first tap saves °C, the next goes back to following the phone.
+        XCTAssertEqual(ConditionsSummary.toggledUnit(saved: nil, system: true), false)
+        XCTAssertNil(ConditionsSummary.toggledUnit(saved: false, system: true))
+        // A metric phone: the first tap saves °F.
+        XCTAssertEqual(ConditionsSummary.toggledUnit(saved: nil, system: false), true)
+        XCTAssertNil(ConditionsSummary.toggledUnit(saved: true, system: false))
     }
 
     func testWaterTemperatureIsNotForecast() {

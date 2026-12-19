@@ -2,7 +2,7 @@
 // (ios/AquaticParkTests/ConditionsSummaryTests.swift). Run with: node --test spec/javascript
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summary, currentText, skyText, waterTempText, qualityText } from "../../public/summary.js";
+import { summary, currentText, skyText, waterTempText, airTempText, qualityText, usesFahrenheit, toggledUnit } from "../../public/summary.js";
 
 // A San Francisco time on 2026-12-xx (PST, UTC-8).
 const at = (day, hour, minute = 0) => new Date(Date.UTC(2026, 11, day, hour + 8, minute));
@@ -21,6 +21,7 @@ function inputs() {
     waterTemp: [p(at(19, 0), 58.5), p(at(19, 10), 58.5)],
     citySamples: [{ value: "10", date: "2026-12-14", over: false }],
     airQuality: [p(at(19, 0), 56), p(at(20, 0), 56)],
+    fahrenheit: true,
   };
 }
 
@@ -28,7 +29,7 @@ test("describes now and what changes next", () => {
   assert.deepEqual(summary(inputs(), at(19, 11)).map(plain), [
     "Current is a 2.5 kt flood, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
     "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
-    "Water temperature is 58.5°. Air temperature is 56°.",
+    "Water temperature is 58.5°F. Air temperature is 56°F.",
     "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
   ]);
 });
@@ -44,6 +45,23 @@ test("numbers stay with their units", () => {
 
 test("after the peak the current dies to slack", () => {
   assert.equal(plain(currentText(inputs(), at(19, 13))), "Current is a 2.6 kt flood, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.");
+});
+
+test("temperatures in Celsius outside the countries that use Fahrenheit", () => {
+  const d = { ...inputs(), fahrenheit: false };
+  assert.equal(waterTempText(d, at(19, 9)), "Water temperature is 14.7°C.");
+  assert.equal(airTempText(d, at(19, 11)), "Air temperature is 13°C.");
+  assert.equal(usesFahrenheit("en-US"), true);
+  assert.equal(usesFahrenheit("en"), true, "English with no region is taken as the US");
+  assert.equal(usesFahrenheit("en-GB"), false);
+  assert.equal(usesFahrenheit("fr-CA"), false);
+});
+
+test("the unit toggle saves only a choice that differs from the browser", () => {
+  assert.equal(toggledUnit(null, true), false);
+  assert.equal(toggledUnit(false, true), null);
+  assert.equal(toggledUnit(null, false), true);
+  assert.equal(toggledUnit(true, false), null);
 });
 
 test("water temperature is not forecast", () => {

@@ -83,6 +83,7 @@ export function inputs(api) {
     airQuality: toPoints(w.airQuality),
     waterTemp: toPoints(api.waterTemp?.history),
     citySamples: q.citySamples || (q.citySample ? [q.citySample] : []),
+    fahrenheit: usesFahrenheit(),
   };
 }
 
@@ -150,12 +151,31 @@ export function waterTempText(d, time) {
   // Measured, not forecast: only up to 3 hours after the last reading.
   const h = d.waterTemp;
   if (!h.length || time < h[0].t || time - h[h.length - 1].t > 3 * HOUR) return null;
-  return `Water temperature is ${interp(h, time).toFixed(1)}°.`;
+  return `Water temperature is ${temperature(interp(h, time), d, 1)}.`;
 }
 
 export function airTempText(d, time) {
   const t = valueAt(d.tempF, time);
-  return t === null ? null : `Air temperature is ${Math.round(t)}°.`;
+  return t === null ? null : `Air temperature is ${temperature(t, d, 0)}.`;
+}
+
+/** "59.5°F", or "15.3°C" outside the countries that use Fahrenheit. The data is in °F. */
+function temperature(f, d, digits) {
+  return d.fahrenheit ? `${f.toFixed(digits)}°F` : `${(((f - 32) * 5) / 9).toFixed(digits)}°C`;
+}
+
+/** The saved unit after tapping the °F/°C toggle: the other unit, or null (follow the browser)
+    when the other unit is the browser's own. */
+export function toggledUnit(saved, system) {
+  const shown = saved ?? system;
+  return !shown === system ? null : !shown;
+}
+
+/** Whether the browser's region uses Fahrenheit: the US and its territories, Liberia, Myanmar and a few others. */
+export function usesFahrenheit(language = globalThis.navigator?.language ?? "en-US") {
+  let region;
+  try { region = new Intl.Locale(language).maximize().region; } catch { region = "US"; }
+  return ["US", "PR", "GU", "VI", "AS", "MP", "UM", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH"].includes(region);
 }
 
 export function qualityText(d, time) {
@@ -196,13 +216,19 @@ export async function mount(el, url = "v1/latest.json") {
   const d = inputs(await (await fetch(url)).json());
   el.innerHTML = `
     <div class="cs-text"></div>
-    <div class="cs-time"><span class="cs-label"></span><button type="button" class="cs-now" hidden>Back to now</button></div>
+    <div class="cs-time"><span class="cs-label"></span><span><button type="button" class="cs-now" hidden>Back to now</button>
+      <button type="button" class="cs-unit" aria-label="Temperature unit"><span data-unit="F">°F</span> <span data-unit="C">°C</span></button></span></div>
     <input type="range" class="cs-slider" min="-48" max="144" step="1" value="0" aria-label="Summary time">`;
   const text = el.querySelector(".cs-text"), label = el.querySelector(".cs-label");
-  const slider = el.querySelector(".cs-slider"), nowButton = el.querySelector(".cs-now");
+  const slider = el.querySelector(".cs-slider"), nowButton = el.querySelector(".cs-now"), unitButton = el.querySelector(".cs-unit");
+  // The °F/°C toggle's saved choice: "F", "C", or none to follow the browser's region.
+  const system = d.fahrenheit;
+  const saved = () => ({ F: true, C: false })[localStorage.getItem("temperatureUnit")] ?? null;
   const render = () => {
     const now = new Date(), offset = Number(slider.value) * HOUR / 4, time = new Date(+now + offset);
     const traveling = Math.abs(offset) > 2 * 60e3;
+    d.fahrenheit = saved() ?? system;
+    unitButton.querySelectorAll("[data-unit]").forEach((u) => u.classList.toggle("cs-on", (u.dataset.unit === "F") === d.fahrenheit));
     const paragraphs = summary(d, time);
     text.replaceChildren(...(paragraphs.length ? paragraphs : ["Waiting for data"]).map((p) => Object.assign(document.createElement("p"), { textContent: p })));
     label.textContent = labelFmt.format(time);
@@ -210,6 +236,11 @@ export async function mount(el, url = "v1/latest.json") {
     nowButton.hidden = !traveling;
   };
   slider.addEventListener("input", render);
+  unitButton.addEventListener("click", () => {
+    const next = toggledUnit(saved(), system);
+    if (next === null) localStorage.removeItem("temperatureUnit"); else localStorage.setItem("temperatureUnit", next ? "F" : "C");
+    render();
+  });
   nowButton.addEventListener("click", () => { slider.value = 0; render(); });
   setInterval(render, 60e3); // keep following the clock
   render();

@@ -42,6 +42,26 @@ enum Palette {
     }
 }
 
+/// The app's temperature unit. The data is in °F. It's °F when the phone's measurement system is
+/// US and °C otherwise, unless the °F/°C toggle under the Live tab's summary saved the other one.
+/// Views that show a temperature read `@AppStorage(Temperature.key)` so they redraw when it changes.
+enum Temperature {
+    static let key = "temperatureUnit"
+    static let systemFahrenheit = Locale.current.measurementSystem == .us
+
+    /// The saved choice: "F", "C", or empty to follow the phone.
+    static func fahrenheit(saved: String) -> Bool { saved.isEmpty ? systemFahrenheit : saved == "F" }
+    static var fahrenheit: Bool { fahrenheit(saved: UserDefaults.standard.string(forKey: key) ?? "") }
+
+    /// A °F value in the app's unit.
+    static func value(_ f: Double) -> Double { fahrenheit ? f : (f - 32) * 5 / 9 }
+
+    /// "54°F" or "12°C", in the app's unit. The unit always shows.
+    static func degrees(_ f: Double, digits: Int = 0) -> String {
+        String(format: "%.\(digits)f", value(f)) + (fahrenheit ? "°F" : "°C")
+    }
+}
+
 /// Maps times in the chart window to x positions.
 struct TimeAxis {
     let t0: Date, t1: Date, left: CGFloat, right: CGFloat

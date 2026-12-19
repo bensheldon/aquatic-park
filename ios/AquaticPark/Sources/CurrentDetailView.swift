@@ -4,6 +4,8 @@ import SwiftUI
 /// scrolling the current up/down or the tide left/right uses native iOS scroll physics, and the
 /// scroll offset is the time. Both charts, the readouts and the other scroll view follow along.
 struct CurrentDetailView: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let store: DashboardStore
     let scrub: Scrub
     /// Which panel sits under the current; chosen by the tab bar.
@@ -158,11 +160,11 @@ struct CurrentDetailView: View {
             if !store.tempF.isEmpty {
                 let sky = store.hours.last(where: { $0.t <= time })?.sky
                 if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.primary).lineLimit(1) }
-                let temp = Int(Parsers.interp(store.tempF, at: time).rounded())
+                let temp = Temperature.degrees(Parsers.interp(store.tempF, at: time))
                 let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
                 // NWS gives the direction the wind blows FROM (meteorological convention).
                 let dir = store.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init) ?? ""
-                Text("\(temp)°").font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
+                Text(temp).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
                 if let wind {
                     HStack(spacing: 4) {
                         // Arrow points where the wind is going (north is up), the opposite of
@@ -186,7 +188,7 @@ struct CurrentDetailView: View {
                 let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
                 // A reading over 3 hours old is shown grey, with its age.
                 let old = AppClock.now().timeIntervalSince(last.t) > 3 * 3600
-                Text(String(format: "%.1f° water", v) + (old ? " · \(Int(AppClock.now().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
+                Text(Temperature.degrees(v, digits: 1) + " water" + (old ? " · \(Int(AppClock.now().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.secondary : Palette.waterTemp)
             }
         }

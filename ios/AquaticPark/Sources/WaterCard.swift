@@ -3,6 +3,8 @@ import SwiftUI
 /// Water temperature plus two quality entries: the city's posting status + weekly lab sample,
 /// and the latest Surfrider volunteer sample.
 struct WaterCard: View {
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
     let tempF: Double?
     let tempWhere: String?
     let cityStatus: String?
@@ -28,7 +30,7 @@ struct WaterCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 SectionLabel("Water")
                 if let tempF {
-                    Text("\(Int(tempF.rounded()))°").font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
+                    Text(Temperature.degrees(tempF)).font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
                     if let tempWhere { Text(tempWhere).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                 } else {
                     Text("—").foregroundStyle(Palette.secondary)
