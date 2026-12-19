@@ -27,7 +27,7 @@ function inputs() {
 
 test("describes now and what changes next", () => {
   assert.deepEqual(summary(inputs(), at(19, 11)).map(plain), [
-    "Current is a 2.5 kt flood, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
+    "Current is flooding at 2.5 kt, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
     "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
     "Water temperature is 58.5°F. Air temperature is 56°F.",
     "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
@@ -44,7 +44,7 @@ test("numbers stay with their units", () => {
 });
 
 test("after the peak the current dies to slack", () => {
-  assert.equal(plain(currentText(inputs(), at(19, 13))), "Current is a 2.6 kt flood, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.");
+  assert.equal(plain(currentText(inputs(), at(19, 13))), "Current is flooding at 2.6 kt, dying to slack at 3:00 pm. Next max ebb is 3.0 kt at 5:55 pm.");
 });
 
 test("temperatures in Celsius outside the countries that use Fahrenheit", () => {

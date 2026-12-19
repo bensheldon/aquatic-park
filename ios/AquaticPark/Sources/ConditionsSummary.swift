@@ -50,7 +50,7 @@ struct ConditionsSummary: Equatable {
             return "Current is slack, turning to \(e.type) with a peak of \(kt(e.v)) at \(when(e.t, from: time))."
         }
         let dir = v >= 0 ? "flood" : "ebb"
-        var s = "Current is a \(kt(v)) \(dir)"
+        var s = "Current is \(v >= 0 ? "flooding" : "ebbing") at \(kt(v))"
         // The next event, then the one after it: a peak then a slack, or a slack then a peak.
         guard let e = next.first else { return s + "." }
         s += e.type == "slack" ? ", dying to slack at \(when(e.t, from: time))."

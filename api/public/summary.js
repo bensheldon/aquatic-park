@@ -103,7 +103,7 @@ export function currentText(d, time) {
     return `Current is slack, turning to ${e.type} with a peak of ${kt(e.v)} at ${when(e.t, time)}.`;
   }
   const dir = v >= 0 ? "flood" : "ebb";
-  let s = `Current is a ${kt(v)} ${dir}`;
+  let s = `Current is ${v >= 0 ? "flooding" : "ebbing"} at ${kt(v)}`;
   // The next event, then the one after it: a peak then a slack, or a slack then a peak.
   const [e, f] = next;
   if (!e) return s + ".";
