@@ -26,6 +26,13 @@ It runs the API specs, builds the site from the test data, and runs the iOS unit
 
 The UI tests use the `-clockRate 60` launch argument, which makes a minute of app time pass every second.
 
+## Publishing
+
+"Publish" or "ship it" means both of these:
+
+1. **Website and API:** commit and push to main. GitHub Actions publishes the site.
+2. **App:** run `bin/testflight` from the root of the repo. It uploads to TestFlight, then tags the commit `build-N` with the number App Store Connect gave it. Don't ask the user for the build number or team ID; the script finds both. If it fails with "missing Xcode-Token", the Mac is locked: ask the user to unlock it and run it again.
+
 ## The API contract
 
 `api/docs/api/v1.openapi.yaml` describes the JSON that the app reads. The request specs check responses against it. Within v1, you can add fields but can't rename, remove or retype them.

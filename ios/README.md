@@ -41,27 +41,18 @@ xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
 
 ## TestFlight
 
-The bundle ID is `com.bensheldon.aquaticpark` (change it in `project.yml` if you register a different one). Signing is automatic; pass your team on the command line so it stays out of git:
+Commit, push to main, then from the root of the repo:
 
 ```sh
-xcodebuild archive -project AquaticPark.xcodeproj -scheme AquaticPark \
-  -destination 'generic/platform=iOS' -archivePath build/AquaticPark.xcarchive \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=<TEAM_ID>
-
-xcodebuild -exportArchive -archivePath build/AquaticPark.xcarchive \
-  -exportOptionsPlist ExportOptions.plist -exportPath build/export \
-  -allowProvisioningUpdates \
-  -authenticationKeyPath <path/to/AuthKey_KEYID.p8> \
-  -authenticationKeyID <KEY_ID> -authenticationKeyIssuerID <ISSUER_ID>
+bin/testflight
 ```
 
-`ExportOptions.plist` uses `method = app-store-connect` and `destination = upload`, so the export step uploads the build. App Store Connect numbers the builds (`manageAppVersionAndBuildNumber`), so the build number in `project.yml` and `Info.plist` isn't used. After each upload, tag the commit with the number App Store Connect gave it, so you can find the code for any build:
+It archives the app, uploads it to App Store Connect, and tags the commit `build-N` with the build number App Store Connect gave it, then pushes the tag. App Store Connect numbers the builds (`manageAppVersionAndBuildNumber` in `ExportOptions.plist`), so the number in `project.yml` isn't used and there are no "Build N" commits. To find the code for a build, look up its tag: `git show build-23`.
 
-```sh
-git tag -a build-21 <commit> -m "TestFlight build 21" && git push origin build-21
-```
-
-Upload with the Mac awake and unlocked. Xcode keeps its App Store Connect sign-in in the login keychain, and while the keychain is locked the upload fails with "missing Xcode-Token". Keep `.p8` keys out of the repo (`.gitignore` blocks `*.p8` and `AuthKey_*`).
+- **Signing:** automatic. The team ID comes from the Apple Distribution certificate in the keychain (or `DEVELOPMENT_TEAM`), so it stays out of git.
+- **Uploading:** Xcode uses its App Store Connect sign-in from the login keychain. Keep the Mac awake and unlocked: while the keychain is locked, the upload fails with "missing Xcode-Token". Run it again once the Mac is unlocked.
+- **Build number:** the script reads it from Xcode's distribution log (`$TMPDIR/AquaticPark_*.xcdistributionlogs`).
+- **Testers:** internal testers get each build once App Store Connect finishes processing it, usually 10 to 30 minutes.
 
 ## Data sources
 

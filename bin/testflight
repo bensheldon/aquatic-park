@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Uploads the app to TestFlight from the current commit, then tags that commit build-N with the
+# build number App Store Connect gave it, and pushes the tag. Run from main, with everything
+# committed and pushed, and the Mac awake and unlocked (Xcode's sign-in is in the login keychain).
+#
+#   bin/testflight
+#
+# The Apple team ID comes from DEVELOPMENT_TEAM, or else from the Apple Distribution certificate in
+# the keychain, so it never goes in git.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM:-$(security find-identity -v -p codesigning | grep -m1 "Apple Distribution" | sed -E 's/.*\(([A-Z0-9]{10})\)".*/\1/')}
+[ -n "$DEVELOPMENT_TEAM" ] || { echo "No Apple Distribution certificate found; set DEVELOPMENT_TEAM." >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
+commit=$(git rev-parse HEAD)
+git fetch -q origin main
+git merge-base --is-ancestor "$commit" origin/main || { echo "Push this commit to main first." >&2; exit 1; }
+
+out=.context/tmp/release
+rm -rf "$out"
+cd ios
+xcodegen generate -q
+xcodebuild archive -quiet -project AquaticPark.xcodeproj -scheme AquaticPark -destination 'generic/platform=iOS' \
+  -archivePath "../$out/AquaticPark.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM"
+log=$(mktemp)
+xcodebuild -exportArchive -archivePath "../$out/AquaticPark.xcarchive" -exportOptionsPlist ExportOptions.plist \
+  -exportPath "../$out/export" -allowProvisioningUpdates 2>&1 | tee "$log" | grep -E "Upload succeeded|EXPORT|error" || true
+grep -q "Upload succeeded" "$log" || { echo "Upload failed. If it says \"missing Xcode-Token\", unlock the Mac and run again." >&2; exit 1; }
+
+# App Store Connect numbers the builds; Xcode's distribution log has the number it used.
+logs=$(grep -oE '/[^ ]+\.xcdistributionlogs' "$log" | head -1)
+[ -n "$logs" ] || logs=$(ls -dt "${TMPDIR:-/tmp}"/AquaticPark_*.xcdistributionlogs | head -1)
+build=$(grep -rhoE 'BundleVersion":"[0-9]+","platform' "$logs" | grep -oE '[0-9]+' | sort -n | tail -1)
+[ -n "$build" ] && [ "$build" != 1 ] || { echo "Uploaded, but couldn't find the build number in $logs." >&2; exit 1; }
+cd ..
+git tag -a "build-$build" "$commit" -m "TestFlight build $build"
+git push -q origin "build-$build"
+echo "Uploaded build $build from $(git rev-parse --short "$commit"), tagged build-$build."
