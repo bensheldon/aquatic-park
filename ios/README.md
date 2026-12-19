@@ -55,7 +55,13 @@ xcodebuild -exportArchive -archivePath build/AquaticPark.xcarchive \
   -authenticationKeyID <KEY_ID> -authenticationKeyIssuerID <ISSUER_ID>
 ```
 
-`ExportOptions.plist` uses `method = app-store-connect` and `destination = upload`, so the export step uploads the build. Keep `.p8` keys out of the repo (`.gitignore` blocks `*.p8` and `AuthKey_*`).
+`ExportOptions.plist` uses `method = app-store-connect` and `destination = upload`, so the export step uploads the build. App Store Connect numbers the builds (`manageAppVersionAndBuildNumber`), so the build number in `project.yml` and `Info.plist` isn't used. After each upload, tag the commit with the number App Store Connect gave it, so you can find the code for any build:
+
+```sh
+git tag -a build-21 <commit> -m "TestFlight build 21" && git push origin build-21
+```
+
+Upload with the Mac awake and unlocked. Xcode keeps its App Store Connect sign-in in the login keychain, and while the keychain is locked the upload fails with "missing Xcode-Token". Keep `.p8` keys out of the repo (`.gitignore` blocks `*.p8` and `AuthKey_*`).
 
 ## Data sources
 
