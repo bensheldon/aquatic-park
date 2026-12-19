@@ -69,6 +69,11 @@ These are the rules for how the app should act. Each rule names the test that ch
 1. Every temperature shows its unit, as in "54°F". Temperatures show in °F when the phone's measurement system is US, and in °C otherwise. The °F/°C toggle under the Live tab's summary switches the whole app: tab labels, charts, readouts and the summary. The choice is saved. Switching back to the phone's own unit follows the phone again. The website does the same with the browser's region and its own toggle.
    Tests: `ConditionsSummaryTests.testTheUnitToggleSavesOnlyAChoiceThatDiffersFromThePhone`, `ConditionsSummaryTests.testTemperaturesInCelsiusWhenThePhoneIsMetric`, `api/spec/javascript/summary.test.mjs`. `ConditionsSummaryTests.testTheTabBarLabelsUseTheUnitTheyAreGiven` (the tab bar labels didn't change when it was toggled, because they read the setting where SwiftUI couldn't see it; now the unit is passed in). Manual: that every screen redraws when it's toggled.
 
+## Wind
+
+1. Wind shows in knots everywhere (the tab bar, the Weather tab and the summary), the unit used on the water, whatever the °F/°C toggle says. The API sends mph; the app converts.
+   Tests: `ParserTests.testWindIsInKnots`, `ConditionsSummaryTests.testTheTabBarLabelsUseTheUnitTheyAreGiven`.
+
 ## Live tab
 
 1. Under the webcam, a written summary describes the conditions and what changes next: the current, its next peak or slack and the event after that, the sky and the next rain anywhere in the forecast (a chance of 40% or more), the wind and its next change of 5 kt or more within a day, the water and air temperatures (in °F or °C, see below), the latest city water quality sample, and the AQI. Each part shows only where the data covers the time. The water temperature is measured, not forecast, so it shows only up to 3 hours after the last reading.

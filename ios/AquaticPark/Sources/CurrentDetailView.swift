@@ -163,7 +163,7 @@ struct CurrentDetailView: View {
                 let sky = store.hours.last(where: { $0.t <= time })?.sky
                 if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.primary).lineLimit(1) }
                 let temp = Temperature.degrees(Parsers.interp(store.tempF, at: time), fahrenheit: fahrenheit)
-                let wind = store.windMph.isEmpty ? nil : Int(Parsers.interp(store.windMph, at: time).rounded())
+                let wind = store.windMph.isEmpty ? nil : Parsers.knots(Parsers.interp(store.windMph, at: time))
                 // NWS gives the direction the wind blows FROM (meteorological convention).
                 let dir = store.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init) ?? ""
                 Text(temp).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
@@ -176,10 +176,10 @@ struct CurrentDetailView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .rotationEffect(.degrees(from + 180))
                         }
-                        Text("\(dir) \(wind) mph".trimmingCharacters(in: .whitespaces))
+                        Text("\(dir) \(wind) kt".trimmingCharacters(in: .whitespaces))
                     }
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.wind)
-                    .accessibilityLabel("Wind from \(dir) at \(wind) miles per hour")
+                    .accessibilityLabel("Wind from \(dir) at \(wind) knots")
                 }
             }
         case .water:

@@ -293,12 +293,12 @@ struct DashboardView: View {
         return Int(text.filter(\.isNumber))
     }
 
-    /// "58° · 12 mph"
+    /// "58°F · 10 kt"
     var weather: String {
         guard let h = hour else { return "Weather" }
-        let mph = h.wind.split(separator: " ").last.map(String.init) ?? ""
+        let kt = h.wind.split(separator: " ").last.map(String.init) ?? ""
         let temp = Temperature.degrees(Double(h.temp), fahrenheit: fahrenheit)
-        return mph.isEmpty ? temp : "\(temp) · \(mph) mph"
+        return kt.isEmpty ? temp : "\(temp) · \(kt) kt"
     }
 
     var weatherSymbol: String { hour.map { symbol(for: $0.sky, at: $0.t) } ?? "cloud.sun" }

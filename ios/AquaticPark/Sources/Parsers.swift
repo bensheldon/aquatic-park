@@ -18,7 +18,7 @@ struct Event: Equatable {
 struct HourForecast: Equatable {
     var t: Date
     var temp: Int
-    /// e.g. "WNW 15"
+    /// The direction and speed in knots, e.g. "WNW 13".
     var wind: String
     var sky: String
 }
@@ -193,6 +193,9 @@ enum Parsers {
         return days <= 0 ? "Sampled today" : "Sampled \(days)d ago"
     }
 
+    /// Wind shows in knots everywhere, the unit used on the water. The API sends mph.
+    static func knots(_ mph: Double) -> Int { Int((mph * 0.868976).rounded()) }
+
     static func interp(_ pts: [Point], at t: Date) -> Double {
         guard let first = pts.first else { return 0 }
         if t <= first.t { return first.v }
@@ -236,8 +239,8 @@ extension ParsedFeeds {
         if let w = o["weather"] as? [String: Any] {
             hours = (w["hourly"] as? [[String: Any]])?.compactMap { p in
                 guard let ts = p["t"] as? String, let t = Parsers.isoTime(ts), let temp = Parsers.double(p["temp"]) else { return nil }
-                let dir = p["windDir"] as? String ?? "", mph = Parsers.double(p["windMph"]).map { String(Int($0)) } ?? ""
-                return HourForecast(t: t, temp: Int(temp.rounded()), wind: "\(dir) \(mph)".trimmingCharacters(in: .whitespaces),
+                let dir = p["windDir"] as? String ?? "", kt = Parsers.double(p["windMph"]).map { String(Parsers.knots($0)) } ?? ""
+                return HourForecast(t: t, temp: Int(temp.rounded()), wind: "\(dir) \(kt)".trimmingCharacters(in: .whitespaces),
                                     sky: p["sky"] as? String ?? "")
             }
             if let forecast = points(w["temperatureF"]) {

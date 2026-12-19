@@ -34,6 +34,12 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(Parsers.mergeTemps(observed: obs, forecast: forecast).map(\.v), [50, 55])
     }
 
+    func testWindIsInKnots() {
+        XCTAssertEqual(Parsers.knots(15), 13)
+        let f = try? ParsedFeeds(api: Data(#"{"version":1,"weather":{"hourly":[{"t":"2026-12-19T18:00:00Z","temp":55,"windDir":"W","windMph":15,"sky":"Sunny"}]}}"#.utf8))
+        XCTAssertEqual(f?.hours?.first?.wind, "W 13", "the API's mph, shown in knots")
+    }
+
     func testSampledAgo() {
         let now = sfTime("2026-12-12 20:00")
         XCTAssertEqual(Parsers.sampledAgo("2026-12-12", now: now), "Sampled today")

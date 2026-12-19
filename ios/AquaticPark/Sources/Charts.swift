@@ -436,7 +436,7 @@ struct WeatherCard: View {
         } content: {
             HStack(spacing: 14) {
                 legend("Temp", Palette.temp)
-                legend("Wind mph", Palette.wind, dashed: true)
+                legend("Wind kt", Palette.wind, dashed: true)
                 legend("Rain chance", Palette.rainLabel)
             }
             .font(.system(size: 11)).foregroundStyle(Palette.secondary)
@@ -505,7 +505,7 @@ struct WeatherCard: View {
                         .background(.ultraThinMaterial, in: Capsule())
                         .foregroundStyle(Palette.primary)
                 } else {
-                    Label(h.wind + " mph", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.primary).lineLimit(1)
+                    Label(h.wind + " kt", systemImage: "wind").font(.system(size: 14)).foregroundStyle(Palette.primary).lineLimit(1)
                 }
             }
         }
@@ -613,7 +613,7 @@ struct WeatherCard: View {
             let x = min(max(axis.x(peak.t), 16), size.width - 16)
             labels.append(("\(Int(peak.v.rounded()))%", CGPoint(x: x, y: max(top + 6, bottom - (bottom - top) * CGFloat(peak.v / 100) - 8)), Palette.rainLabel))
         }
-        // Wind speed (mph), dashed, on its own 0..max scale in the lower part of the chart.
+        // Wind speed (drawn from mph, labeled in knots), dashed, on its own 0..max scale in the lower part of the chart.
         let wind = windMph.filter { axis.contains($0.t) }
         if wind.count >= 2 {
             let maxMph = max(15, (wind.map(\.v).max() ?? 0) * 1.15)
@@ -626,7 +626,7 @@ struct WeatherCard: View {
             ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
             if let peak = wind.filter({ $0.t >= now }).max(by: { $0.v < $1.v }) {
                 let x = min(max(axis.x(peak.t), 22), size.width - 22)
-                labels.append(("\(Int(peak.v.rounded())) mph", CGPoint(x: x, y: max(wy(peak.v) - 10, top + 4)), Palette.wind))
+                labels.append(("\(Parsers.knots(peak.v)) kt", CGPoint(x: x, y: max(wy(peak.v) - 10, top + 4)), Palette.wind))
             }
         }
         // The marker is drawn over the scroll view; while traveling, a dashed line marks now.
@@ -651,7 +651,7 @@ struct HourCell: View {
             Text(hour.wind).font(.system(size: 10)).foregroundStyle(Palette.primary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(Self.label(hour.t)), \(hour.temp) degrees, \(hour.sky), wind \(hour.wind) mph")
+        .accessibilityLabel("\(Self.label(hour.t)), \(hour.temp) degrees, \(hour.sky), wind \(hour.wind) knots")
     }
 
     static func label(_ t: Date) -> String {
