@@ -1,0 +1,13 @@
+---
+config:
+  nested_index: false
+paths:
+  "/":
+    build_path: index.html
+    etag: W/"4f94421f44ca799b164925ca7a31f728"
+  "/v1/latest.json":
+    build_path: v1/latest.json
+    etag: W/"1824b39c35541c7eb0d0c49be4840837"
+  "/v1/bay.json":
+    build_path: v1/bay.json
+    etag: W/"180dc5925e0a45ef3679bbe7cd6a6f48"

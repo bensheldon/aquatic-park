@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Aquatic Park</title>
+    <meta name="description" content="Swim conditions for Aquatic Park in San Francisco.">
+    <link rel="icon" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <style>
+      /* A plain page in normal flow: no set heights, so the browser scrolls it as usual. */
+      body {
+        margin: 0; display: flex; flex-direction: column; align-items: center;
+        gap: 12px; padding: 24px; text-align: center;
+        font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+        background: #fff; color: #111;
+      }
+      .icon { width: 128px; height: 128px; border-radius: 28px; }
+      .screenshots { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin-top: 24px; }
+      .screenshots img { width: 200px; border-radius: 28px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2); }
+      h1 { margin: 8px 0 0; font-size: 32px; }
+      p { margin: 0; color: #555; font-size: 18px; }
+      a { color: #0066cc; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .conditions-title { margin: 16px 0 0; font-size: 20px; }
+      .conditions { max-width: 520px; padding: 16px 20px; border-radius: 16px; background: #f2f4f7; text-align: left; }
+      .conditions p { margin: 0 0 10px; color: #111; font-size: 17px; line-height: 1.4; }
+      .cs-time { display: flex; justify-content: space-between; margin-top: 6px; font-size: 14px; font-weight: 600; }
+      .cs-traveling .cs-label { color: #b7791f; }
+      .cs-now { border: 0; background: none; color: #555; font: inherit; font-weight: 400; cursor: pointer; }
+      .cs-slider { width: 100%; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <img class="icon" src="icon.png" alt="Aquatic Park app icon">
+<h1>Aquatic Park</h1>
+<p>Swim conditions for Aquatic Park in San Francisco.</p>
+<p><a href="https://github.com/bensheldon/aquatic-park">GitHub</a></p>
+<h2 class="conditions-title">Current conditions</h2>
+<section class="conditions" data-conditions-summary></section>
+<script type="module" src="summary.js"></script>
+<div class="screenshots">
+  <img src="screenshot-current.jpg" alt="The Current tab: the current at Pier 35 over the day, and the tide at Pier 41">
+  <img src="screenshot-bay.jpg" alt="The Bay tab: a map of predicted currents across San Francisco Bay">
+</div>
+
+  </body>
+</html>
