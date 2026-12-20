@@ -136,14 +136,16 @@ struct BayMapView: View {
     /// The dial covers 12 h back to 36 h ahead of when the map opened (the predictions' span).
     @State private var opened = AppClock.now()
     private var bounds: ClosedRange<Date> { opened.addingTimeInterval(-12 * 3600)...opened.addingTimeInterval(36 * 3600) }
-    private static let hoursOnScreen = 8.0
+    /// The same time scale as every chart in the app (CurrentDetailView.spanHours).
+    private static let hoursOnScreen = CurrentDetailView.spanHours
 
     private var timeStrip: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(Self.timeFormatter.string(from: now))
+                // As on the Live tab: the time in white (amber during time travel), the day in gray.
+                (Text(Self.timeFormatter.string(from: now)).foregroundStyle(traveling ? Palette.travel : Palette.primary)
+                 + Text(" · " + Self.dayFormatter.string(from: now)).foregroundStyle(Palette.secondary))
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(traveling ? Palette.travel : Palette.primary)
                 Spacer()
             }
             GeometryReader { geo in
@@ -190,7 +192,10 @@ struct BayMapView: View {
     }
 
     private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE h:mm a"; return f
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
+    }()
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEEE, MMM d"; return f
     }()
 
     private var legend: some View {
@@ -252,18 +257,22 @@ struct TimeDial: View {
         let axis = TimeAxis(range: range, left: 0, right: size.width)
         let base: CGFloat = size.height - 18
         var cal = Calendar(identifier: .gregorian); cal.timeZone = sfTimeZone
+        // A wide range (a day, like the charts) gets hourly ticks and a label every 6 hours, like the
+        // charts' time labels; a narrow one, 15-minute ticks and a label every 2 hours.
+        let wide = range.upperBound.timeIntervalSince(range.lowerBound) > 12 * 3600
+        let every = wide ? 6 : 2
         var t = cal.dateInterval(of: .hour, for: range.lowerBound)!.start
         while t <= range.upperBound {
             let x = axis.x(t)
             let minute = cal.component(.minute, from: t), hour = cal.component(.hour, from: t)
-            let h: CGFloat = minute == 0 ? (hour % 2 == 0 ? 22 : 16) : (minute == 30 ? 10 : 6)
+            let h: CGFloat = minute == 0 ? (hour % every == 0 ? 22 : (wide ? 10 : 16)) : (minute == 30 ? 10 : 6)
             ctx.vLine(x: x, top: base - h, bottom: base, color: .white.opacity(minute == 0 ? 0.7 : 0.35), width: minute == 0 ? 1.5 : 1)
-            if minute == 0 && hour % 2 == 0 {
-                ctx.draw(Text(hourTickLabel(t, hour)).font(.system(size: 11, weight: hour == 0 ? .bold : .regular))
-                            .foregroundStyle(hour == 0 ? Palette.primary : Palette.secondary),
-                         at: CGPoint(x: x, y: base + 3), anchor: .top)
+            if minute == 0 && hour % every == 0 {
+                // Plain gray like the charts' time labels, the day at midnight included.
+                ctx.draw(Text(hourTickLabel(t, hour)).font(.system(size: 11)).foregroundStyle(Palette.secondary),
+                         at: CGPoint(x: x, y: base + 2), anchor: .top)
             }
-            t += 15 * 60
+            t += wide ? 3600 : 15 * 60
         }
         let traveling = markerColor != .white
         if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: 0, bottom: base) }

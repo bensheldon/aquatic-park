@@ -49,7 +49,6 @@ struct ConditionsSummary: Equatable {
             guard let e = next.first(where: { $0.type != "slack" }) else { return "Current is slack." }
             return "Current is slack, turning to \(e.type) with a peak of \(kt(e.v)) at \(when(e.t, from: time))."
         }
-        let dir = v >= 0 ? "flood" : "ebb"
         var s = "Current is \(v >= 0 ? "flooding" : "ebbing") at \(kt(v))"
         // The next event, then the one after it: a peak then a slack, or a slack then a peak.
         guard let e = next.first else { return s + "." }
@@ -224,8 +223,12 @@ extension ConditionsSummary.Inputs {
 struct ConditionsSummaryView: View {
     let store: DashboardStore
     let now: Date
-    /// The selected time, or nil to follow now.
-    @State private var picked: Date?
+    /// The card (time and text), or the dial, which the Live tab pins above the tab bar.
+    enum Part { case card, dial }
+    var part: Part = .card
+    /// The selected time, or nil to follow now. Owned by the Live tab, which shows the app's Back to
+    /// now bar (in place of the tab bar) while it's set.
+    @Binding var picked: Date?
     /// The °F/°C toggle's saved choice for the whole app: "F", "C", or empty to follow the phone's setting.
     @AppStorage(Temperature.key) private var savedUnit = ""
     private var fahrenheit: Bool { Temperature.fahrenheit(saved: savedUnit) }
@@ -242,48 +245,53 @@ struct ConditionsSummaryView: View {
     private var bounds: ClosedRange<Date> {
         opened.addingTimeInterval(-Double(Window.pastHours) * 3600)...opened.addingTimeInterval(Double(Window.futureHours) * 3600)
     }
-    private static let hoursOnScreen = 8.0
+    /// The same time scale as every chart in the app (CurrentDetailView.spanHours).
+    private static let hoursOnScreen = CurrentDetailView.spanHours
 
     var body: some View {
+        switch part {
+        case .card: card
+        case .dial: dialBar
+        }
+    }
+
+    /// The dial, pinned above the tab bar so it stays put while the text changes.
+    private var dialBar: some View {
+        let time = picked ?? now
+        return dial(time: time, traveling: Scrub.isTraveling(time, now: now))
+            // The same spacing as the Bay tab's time strip.
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+            .background(Color.black)
+            // The Back to now bar clears the time: move the dial back to now.
+            .onChange(of: picked) { _, new in if new == nil, !scrolling { scrollDial(to: AppClock.now(), follow: true) } }
+            // Keep the dial on now as the clock moves.
+            .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
+    }
+
+    private var card: some View {
         let time = picked ?? now
         let traveling = Scrub.isTraveling(time, now: now)
         let summary = ConditionsSummary(inputs, at: time)
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
+            // The time on top, away from a thumb on the dial at the bottom of the screen.
+            HStack {
+                // The time in white (amber during time travel), the day in gray.
+                (Text(Self.timeFormatter.string(from: time)).foregroundStyle(traveling ? Palette.travel : Palette.primary)
+                 + Text(" · " + Self.dayFormatter.string(from: time)).foregroundStyle(Palette.secondary))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                Spacer()
+                unitToggle
+            }
             if summary.paragraphs.isEmpty {
                 Text("Waiting for data").foregroundStyle(Palette.secondary)
             }
-            ForEach(summary.paragraphs, id: \.self) { p in
-                Text(SummaryStyle.styled(p)).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Text(Self.timeFormatter.string(from: time))
-                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(traveling ? Palette.travel : Palette.primary)
-                Spacer()
-                if traveling {
-                    // A small version of the app's Back to now bar.
-                    Button { scrollDial(to: AppClock.now(), follow: true) } label: {
-                        Label("Back to now", systemImage: "arrow.uturn.backward")
-                            .font(.system(size: 13, weight: .semibold))
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .foregroundStyle(Palette.primary)
-                } else {
-                    // Back to now takes its place during time travel.
-                    unitToggle
-                }
-            }
-            .padding(.top, 4)
-            dial(time: time, traveling: traveling)
+            paragraphs(summary.paragraphs)
         }
         .font(.system(size: 15))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityIdentifier("conditionsSummary")
-        // Keep the dial on now as the clock moves.
-        .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
     }
 
     /// "°F °C", the unit in use in white. Tapping switches, and saves the choice unless it's the phone's own.
@@ -331,7 +339,8 @@ struct ConditionsSummaryView: View {
             .onAppear { self.pph = pph; scrollDial(to: picked ?? AppClock.now(), follow: picked == nil) }
             .onChange(of: pph) { self.pph = pph; scrollDial(to: picked ?? AppClock.now(), follow: picked == nil) }
         }
-        .frame(height: 40)
+        // The same height as the Bay tab's dial.
+        .frame(height: 52)
         .sensoryFeedback(.selection, trigger: Int(time.timeIntervalSince1970 / 3600))
     }
 
@@ -343,8 +352,19 @@ struct ConditionsSummaryView: View {
         scroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * pph)
     }
 
+    private func paragraphs(_ ps: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(ps, id: \.self) { p in
+                Text(SummaryStyle.styled(p)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE h:mm a"; return f
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
+    }()
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEEE, MMM d"; return f
     }()
 }
 

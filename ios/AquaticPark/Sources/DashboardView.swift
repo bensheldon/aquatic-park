@@ -69,9 +69,11 @@ struct DashboardView: View {
             tab = new
         })
         return TabView(selection: selection) {
-            page("Live", tab: .live) { date in
+            // The same Back to now bar as the other tabs, in place of the tab bar, while the summary is away from now.
+            page("Live", tab: .live, traveling: livePicked != nil, backToNow: { livePicked = nil },
+                 bottom: { date in AnyView(ConditionsSummaryView(store: store, now: date, part: .dial, picked: $livePicked)) }) { date in
                 WebcamView(streamID: store.streamID)
-                ConditionsSummaryView(store: store, now: date)
+                ConditionsSummaryView(store: store, now: date, picked: $livePicked)
             }
             .tabItem {
                 // A smaller camera than the default tab icon size, to sit with the custom icons.
@@ -121,6 +123,8 @@ struct DashboardView: View {
 
     @State private var spinFrame = 0
     @State private var showSources = false
+    /// The Live tab's summary time, when it's away from now.
+    @State private var livePicked: Date?
     /// Goes up each time the user taps the selected tab to reload, for the haptic.
     @State private var reloadTaps = 0
 
@@ -149,18 +153,25 @@ struct DashboardView: View {
     }()
 
     /// A scrolling tab with pull-to-refresh, redrawn every minute so "now" stays current.
-    private func page<Content: View>(_ title: String, tab: Tab, @ViewBuilder content: @escaping (Date) -> Content) -> some View {
+    /// `bottom`: pinned under the scrolling content, above the tab bar (the Live tab's dial).
+    private func page<Content: View>(_ title: String, tab: Tab, traveling: Bool = false, backToNow: @escaping () -> Void = {},
+                                     bottom: ((Date) -> AnyView)? = nil,
+                                     @ViewBuilder content: @escaping (Date) -> Content) -> some View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 60)) { tl in
                 ScrollView {
                     VStack(spacing: 14) {
                         content(tl.date)
-                        footer
+                        // "Updated …" is about now, so it goes during time travel, like the tab bar.
+                        if !traveling { footer }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                 }
                 .refreshable { await store.refresh() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }
             }
+            .animation(.easeInOut(duration: 0.25), value: traveling)
+            .backToNowBar(traveling: traveling, action: backToNow)
             .background(Color.black.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

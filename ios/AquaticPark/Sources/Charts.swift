@@ -166,7 +166,9 @@ struct WeatherChart: View {
                     let ty = y(f)
                     if ty > top + 8, ty < bottom - 6 {
                         ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: ty)); $0.addLine(to: CGPoint(x: size.width, y: ty)) }, with: .color(Palette.grid), lineWidth: 1)
-                        ctx.haloText(String(format: "%.0f", v) + (fahrenheit ? "°F" : "°C"), at: CGPoint(x: 4, y: ty), anchor: .leading, color: Palette.secondary, size: 10)
+                        // Same size and style as the time labels under the chart.
+                        ctx.draw(Text(String(format: "%.0f", v) + (fahrenheit ? "°F" : "°C")).font(.system(size: 11)).foregroundStyle(Palette.secondary),
+                                 at: CGPoint(x: 4, y: ty - 2), anchor: .bottomLeading)
                     }
                     v += step
                 }
@@ -188,7 +190,10 @@ struct WeatherChart: View {
                 var kt = step
                 while kt < maxKt {
                     let wyKt = wy(kt / 0.868976)
-                    if wyKt > top + 8 { ctx.haloText("\(Int(kt)) kt", at: CGPoint(x: size.width - 4, y: wyKt), anchor: .trailing, color: Palette.secondary, size: 10) }
+                    if wyKt > top + 8 {
+                        ctx.draw(Text("\(Int(kt)) kt").font(.system(size: 11)).foregroundStyle(Palette.secondary),
+                                 at: CGPoint(x: size.width - 4, y: wyKt - 2), anchor: .bottomTrailing)
+                    }
                     kt += step
                 }
             }

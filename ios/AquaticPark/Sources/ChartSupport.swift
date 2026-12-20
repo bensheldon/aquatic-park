@@ -206,7 +206,11 @@ struct BackToNowBar: ViewModifier {
     let action: () -> Void
     /// Tab bar + home indicator, measured while the tab bar shows. Shared across tabs, so a tab
     /// first opened mid–time travel (tab bar already hidden) still reserves the right space.
-    @State private var reservedBottom: CGFloat = BackToNowBar.measured
+    /// Every screen uses the one shared measurement, so their charts sit at the same height.
+    /// (Each screen kept its own copy, and the inset reads a point or so differently depending on
+    /// when a screen first appears, which moved one tab's chart down by a point.)
+    @AppStorage("tabBarInset") private var storedInset: Double = 90
+    private var reservedBottom: CGFloat { CGFloat(storedInset) }
     @MainActor static var measured: CGFloat {
         get { let v = UserDefaults.standard.double(forKey: "tabBarInset"); return v > 0 ? v : 90 }
         set { UserDefaults.standard.set(Double(newValue), forKey: "tabBarInset") }
@@ -248,8 +252,10 @@ extension BackToNowBar {
     private func measure(_ inset: CGFloat) {
         // Only trust the inset while the tab bar is showing (it's much smaller when hidden).
         guard !traveling, inset > 40 else { return }
-        reservedBottom = inset
-        Self.measured = inset
+        // Whole points, and only the largest seen: the inset is a little smaller during the tab
+        // bar's animations.
+        let v = Double(inset.rounded())
+        if v > storedInset || storedInset == 90 { storedInset = v }
     }
 }
 

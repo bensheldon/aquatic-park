@@ -64,10 +64,12 @@ struct CurrentDetailView: View {
             if panel == .conditions {
                 // The values at the selected time, one per line, then the chart.
                 conditionsReadout
-                timePanel
-                    .frame(height: 230)
-                    .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
+                // every tab with a sideways scroll.
                 Spacer(minLength: 0)
+                timePanel
+                    .frame(height: 290)
+                    .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
             } else {
                 currentAndPanel
             }
