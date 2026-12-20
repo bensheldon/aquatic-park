@@ -238,14 +238,24 @@ struct CurrentDetailView: View {
 
     private var currentChart: some View {
         GeometryReader { geo in
-            // Whole points: SwiftUI can report sizes that differ by rounding errors between
-            // layouts, and a change here moves the scroll view, which stops a fling.
-            let pph = geo.size.height.rounded() / Self.spanHours
-            ZStack {
-                CurrentChart(curve: store.current, events: store.currentEvents, marker: time, range: window(time), maxKt: maxKt, markerColor: traveling ? Palette.travel : .white)
-                    .allowsHitTesting(false)
+            // The track scrolls under the speed scale. 24 hours fill the track's height, so the
+            // curve moves exactly with the finger. Whole points: SwiftUI can report sizes that
+            // differ by rounding errors between layouts, and a change here moves the scroll view,
+            // which stops a fling.
+            let viewport = max(1, geo.size.height.rounded() - CurrentLayout.header)
+            let pph = viewport / Self.spanHours
+            let markerY = (viewport / 2).rounded()
+            ZStack(alignment: .top) {
                 ScrollView(.vertical) {
-                    scrollSurface.frame(width: geo.size.width, height: contentLength(pph: pph, viewport: geo.size.height))
+                    ZStack(alignment: .top) {
+                        // Drawn once; the scroll view moves it.
+                        CurrentTrack(curve: store.current, events: store.currentEvents, start: bounds.lowerBound,
+                                     y0: markerY, pph: pph, maxKt: maxKt)
+                            .equatable()
+                            .allowsHitTesting(false)
+                        scrollSurface
+                    }
+                    .frame(width: geo.size.width, height: contentLength(pph: pph, viewport: viewport))
                 }
                 .scrollIndicators(.hidden)
                 .scrollPosition($currentScroll)
@@ -256,11 +266,17 @@ struct CurrentDetailView: View {
                     tideScroll.scrollTo(x: offset(time, pph: tidePPH))
                 }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .current) }
+                .frame(height: viewport)
+                .clipped()
+                .padding(.top, CurrentLayout.header)
+                CurrentOverlay(curve: store.current, marker: time, maxKt: maxKt, markerY: markerY, pph: pph,
+                               markerColor: traveling ? Palette.travel : .white)
             }
             .onAppear { currentPPH = pph; resync() }
             .onChange(of: pph) { currentPPH = pph; resync() }
         }
     }
+
 
     enum Panel: String { case tide, weather, water, conditions }
 
@@ -476,8 +492,8 @@ struct CurrentDetailView: View {
                     // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
                     let dir = abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
                     let tilt = dir == 0 ? 0 : CurrentTilt.degrees(at: selected, events: store.currentEvents)
-                    Image(uiImage: TabPreview.wavyArrow(direction: dir, color: UIColor(color), size: 34, tilt: tilt,
-                                                         length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
+                    Image(uiImage: TabPreview.cachedArrow(direction: dir, color: color, size: 34, tilt: tilt,
+                                                           length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
                         // Down a little, to sit with the numbers rather than above them.
                         .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 9 }
                         .accessibilityHidden(true)

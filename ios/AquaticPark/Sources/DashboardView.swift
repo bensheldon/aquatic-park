@@ -274,6 +274,19 @@ enum CurrentTilt {
     /// A wavy shaft, the same wave as the Water icon's, with a filled triangle head. `direction`: 1 right, -1 left,
     /// 0 no head. The wave runs up to the head's base, so the head doesn't swallow it. Drawn `.alwaysOriginal` so the tab bar keeps its color.
     /// `tilt`: degrees the head tips up (negative: down), turning about the center.
+    /// `wavyArrow`, kept and reused: the Current tab's header asks for one on every scroll frame. The
+    /// tilt is rounded to 2° and the length to 0.05, finer than the eye can tell at this size.
+    static func cachedArrow(direction: Int, color: Color, size: CGFloat, tilt: Double, length: Double) -> UIImage {
+        let t = (tilt / 2).rounded() * 2, l = (length * 20).rounded() / 20
+        let key = "\(direction) \(t) \(l) \(size) \(color.description)"
+        if let cached = bigArrowCache[key] { return cached }
+        let img = wavyArrow(direction: direction, color: UIColor(color), size: size, tilt: t, length: l)
+        if bigArrowCache.count > 400 { bigArrowCache.removeAll() }
+        bigArrowCache[key] = img
+        return img
+    }
+    private static var bigArrowCache: [String: UIImage] = [:]
+
     /// `length`: the shaft's share of its full length (see `CurrentTilt.length`).
     static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25, tilt: Double = 0, length: Double = 1) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
