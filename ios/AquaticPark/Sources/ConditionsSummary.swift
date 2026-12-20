@@ -404,8 +404,8 @@ enum SummaryStyle {
         paint("Air temperature is ([0-9.]+°[FC])", { _ in Palette.tempLabel })
         // The sky, in the primary color: "Conditions are partly cloudy, …" or "It's light rain, …".
         paint("(?:Conditions are|It's) ([^,.]+)", { _ in Palette.primary })
-        // Rain, with its day: "rain expected tomorrow".
-        paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain until)", { _ in Palette.rainLabel })
+        // Rain: "rain expected tomorrow", or just "rain" in "with rain until 4:00 pm".
+        paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain(?= until))", { _ in Palette.rainLabel })
         // Water quality: green when good, red when poor.
         paint("(good at [^,]+MPN)", { _ in Palette.green })
         paint("(poor at [^,]+MPN)", { _ in Palette.red })

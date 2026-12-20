@@ -67,8 +67,10 @@ struct CurrentDetailView: View {
                 // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
                 // every tab with a sideways scroll.
                 Spacer(minLength: 0)
+                // Up to 290 points, shrinking to fit: content taller than the screen centers itself,
+                // which pushed the date and time up, out of line with the Current tab's.
                 timePanel
-                    .frame(height: 290)
+                    .frame(minHeight: 180, maxHeight: 290)
                     .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
             } else {
                 currentAndPanel

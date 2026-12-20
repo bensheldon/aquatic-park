@@ -99,6 +99,15 @@ final class ConditionsSummaryTests: XCTestCase {
         XCTAssertEqual(plain(ConditionsSummary.qualityText(d, at(19, 11))), "Water quality is good at under 10 MPN, tested 5 days ago by SFPUC.")
     }
 
+    func testSummaryHighlightsRainButNotItsEndTime() {
+        func highlighted(_ text: String) -> [String] {
+            let a = SummaryStyle.styled(text)
+            return a.runs.filter { $0.foregroundColor == Palette.rainLabel }.map { String(a[$0.range].characters) }
+        }
+        XCTAssertEqual(highlighted("It's light rain, with rain until 4:00\u{00A0}pm."), ["rain"])
+        XCTAssertEqual(highlighted("Conditions are cloudy, with rain expected tomorrow at 2:00\u{00A0}pm."), ["rain expected tomorrow"])
+    }
+
     func testLeavesOutWhatTheDataDoesNotCover() {
         XCTAssertEqual(ConditionsSummary(.init(), at: at(19, 11)).paragraphs, [])
     }
