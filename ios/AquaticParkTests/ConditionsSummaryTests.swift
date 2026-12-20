@@ -40,7 +40,7 @@ final class ConditionsSummaryTests: XCTestCase {
         let s = ConditionsSummary(inputs(), at: at(19, 11))
         XCTAssertEqual(s.paragraphs.map(plain), [
             "Current is flooding at 2.5 kt, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
-            "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
+            "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
             "Water temperature is 58.5°F. Air temperature is 56°F.",
             "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
         ])
@@ -73,8 +73,10 @@ final class ConditionsSummaryTests: XCTestCase {
         let f = TabPreview(store: store, now: at(19, 11), fahrenheit: true), c = TabPreview(store: store, now: at(19, 11), fahrenheit: false)
         XCTAssertEqual(f.water, "59°F")
         XCTAssertEqual(c.water, "15°C")
-        XCTAssertEqual(f.weather, "50°F · 7 kt")
-        XCTAssertEqual(c.weather, "10°C · 7 kt")
+        XCTAssertEqual(f.weather, "50°F · 7 kt →")
+        XCTAssertEqual(c.weather, "10°C · 7 kt →")
+        XCTAssertEqual(f.conditions, "59°F · 7 kt", "the water and weather tab: water temperature and wind")
+        XCTAssertEqual(c.conditions, "15°C · 7 kt")
     }
 
     func testWaterTemperatureIsNotForecast() {

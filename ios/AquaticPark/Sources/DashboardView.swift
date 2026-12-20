@@ -11,7 +11,8 @@ struct AquaticParkApp: App {
 }
 
 /// The tabs at the bottom of the screen.
-enum Tab: Hashable { case live, current, water, weather, bay }
+/// Water and Weather are two tabs onto the same water and weather screen, each with its own preview.
+enum Tab: Hashable { case live, current, weather, water, bay }
 
 struct DashboardView: View {
     /// Redraws when the °F/°C toggle changes.
@@ -23,7 +24,7 @@ struct DashboardView: View {
         switch UserDefaults.standard.string(forKey: "startTab") {
         case "current": .current
         case "water": .water
-        case "weather": .weather
+        case "weather": .water
         case "bay": .bay
         default: .live
         }
@@ -82,12 +83,9 @@ struct DashboardView: View {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
                 .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
                 .tag(Tab.current)
-            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .water) }
+            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .conditions) }
             .tag(Tab.water)
-            .tabItem { Label { Text(title(.water, preview.water)) } icon: { icon(.water, Image(uiImage: preview.quality.tabIcon)) } }
-            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .weather) }
-            .tag(Tab.weather)
-            .tabItem { Label { Text(title(.weather, preview.weather)) } icon: { icon(.weather, Image(systemName: preview.weatherSymbol)) } }
+            .tabItem { Label { Text(title(.water, preview.glance)) } icon: { icon(.water, Image(uiImage: preview.airAndWaterIcon)) } }
             // Prototype: currents at every NOAA station in the bay.
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
@@ -194,6 +192,34 @@ struct DashboardView: View {
     }
 }
 
+/// How far the current tab's arrow tips, to show where the current is in its cycle. It follows the
+/// change in speed: level at slack and at the peak, tipped up 45° halfway from slack to the peak
+/// (building fastest), and down 45° halfway from the peak to the next slack (slowing fastest):
+/// 45° × sin(π × the fraction of the way between the events either side). The real event times are
+/// used, so an early or late peak still lands level.
+enum CurrentTilt {
+    static func degrees(at t: Date, events: [Event]) -> Double {
+        let sorted = events.sorted { $0.t < $1.t }
+        guard let i = sorted.firstIndex(where: { $0.t > t }), i > 0 else { return 0 }
+        let a = sorted[i - 1], b = sorted[i]
+        let f = t.timeIntervalSince(a.t) / b.t.timeIntervalSince(a.t)
+        // After a peak the current is slowing: tip down. Otherwise (after a slack) it's building.
+        let sign: Double = a.type == "slack" ? 1 : -1
+        return sign * 45 * sin(.pi * f)
+    }
+
+    /// The shaft's share of its full length: the speed as a share of this cycle's peak, from 0.3
+    /// near slack to 1 at the peak, so "just turned" (short) and "at the peak" (long) look different
+    /// even though both are level. The peak is the max flood or ebb on either side of `t`.
+    static func length(speed v: Double, at t: Date, events: [Event]) -> Double {
+        let sorted = events.sorted { $0.t < $1.t }
+        guard let i = sorted.firstIndex(where: { $0.t > t }), i > 0 else { return 1 }
+        let around = [sorted[i - 1], sorted[i]].filter { $0.type != "slack" }
+        guard let peak = around.map({ abs($0.v) }).max(), peak > 0 else { return 1 }
+        return 0.3 + 0.7 * min(1, abs(v) / peak)
+    }
+}
+
 /// Short live readouts for the tab bar labels, falling back to the tab name without data.
 @MainActor struct TabPreview {
     let store: DashboardStore
@@ -205,7 +231,7 @@ struct DashboardView: View {
     var current: String {
         guard !store.current.isEmpty else { return "Current" }
         let v = Parsers.interp(store.current, at: now)
-        if abs(v) < 0.2 { return "Slack" }
+        if abs(v) < 0.05 { return "Slack" }
         return String(format: "%.1f kt %@", abs(v), v >= 0 ? "flood" : "ebb")
     }
 
@@ -213,31 +239,46 @@ struct DashboardView: View {
 
     /// Ebb green, flood blue, slack/unknown white.
     var currentColor: Color {
-        guard let v = velocity, abs(v) >= 0.2 else { return .white }
+        guard let v = velocity, abs(v) >= 0.05 else { return .white }
         return v >= 0 ? Palette.flood : Palette.ebb
     }
 
     /// Wavy arrow matching the chart: ebb points left, flood right, slack is a wave with no head.
     var currentIcon: UIImage {
         let v = velocity ?? 0
-        let dir: Int = velocity == nil || abs(v) < 0.2 ? 0 : (v >= 0 ? 1 : -1)
-        if let cached = Self.arrowCache[dir] { return cached }
-        let img = Self.wavyArrow(direction: dir, color: UIColor(currentColor))
-        Self.arrowCache[dir] = img
+        // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
+        let dir: Int = velocity == nil || abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
+        // Tilted to show where the current is in its cycle, in 5° steps so a few images cover it.
+        let tilt = dir == 0 ? 0 : (CurrentTilt.degrees(at: now, events: store.currentEvents) / 5).rounded() * 5
+        // Shaft length for the speed, in tenths, for the same reason.
+        let length = (CurrentTilt.length(speed: v, at: now, events: store.currentEvents) * 10).rounded() / 10
+        let key = "\(dir) \(Int(tilt)) \(length)"
+        if let cached = Self.arrowCache[key] { return cached }
+        let img = Self.wavyArrow(direction: dir, color: UIColor(currentColor), tilt: tilt, length: length)
+        Self.arrowCache[key] = img
         return img
     }
-    private static var arrowCache: [Int: UIImage] = [:]
+    private static var arrowCache: [String: UIImage] = [:]
 
     /// A wavy shaft, the same wave as the Water icon's, with a filled triangle head. `direction`: 1 right, -1 left,
     /// 0 no head. The wave runs up to the head's base, so the head doesn't swallow it. Drawn `.alwaysOriginal` so the tab bar keeps its color.
-    static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25) -> UIImage {
+    /// `tilt`: degrees the head tips up (negative: down), turning about the center.
+    /// `length`: the shaft's share of its full length (see `CurrentTilt.length`).
+    static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25, tilt: Double = 0, length: Double = 1) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
-        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
+            // y points down, so a head-up tilt turns a right-pointing arrow counterclockwise.
+            ctx.cgContext.translateBy(x: size / 2, y: size / 2)
+            ctx.cgContext.rotate(by: -CGFloat(direction) * CGFloat(tilt) * .pi / 180)
+            ctx.cgContext.translateBy(x: -size / 2, y: -size / 2)
             let midY = size / 2, inset = size * 0.08
             let headLength = direction == 0 ? 0 : size * 0.26, headHalf = size * 0.18
+            // A shorter shaft is cut from the tail end, and the arrow shifts to stay centered.
+            let cut = direction == 0 ? 0 : (size - 2 * inset - headLength) * (1 - CGFloat(length))
+            ctx.cgContext.translateBy(x: -CGFloat(direction) * cut / 2, y: 0)
             // The shaft runs from the tail to just inside the head's base.
-            let tail = direction < 0 ? size - inset : inset
+            let tail = (direction < 0 ? size - inset : inset) + CGFloat(direction) * cut
             let base = direction < 0 ? inset + headLength : size - inset - headLength
             let from = min(tail, base), to = max(tail, base)
             // The same wave as the Water icon's water line (see IconWave), starting at the tail.
@@ -273,6 +314,20 @@ struct DashboardView: View {
         return img.withRenderingMode(.alwaysOriginal)
     }
 
+    /// The conditions tab's label, always the same two values: the wind, then the water temperature, "4 kt · 59°F".
+    var glance: String {
+        let wind = hour.flatMap { $0.wind.split(separator: " ").last.map { "\($0) kt" } }
+        let water = store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) }
+        let parts = [wind, water].compactMap { $0 }
+        return parts.isEmpty ? "Conditions" : parts.joined(separator: " · ")
+    }
+
+    /// The Water tab's icon: air quality above the wave, water quality below.
+    var airAndWaterIcon: UIImage {
+        let aqi = store.airQuality.isEmpty ? nil : AirQualityCategory(aqi: Parsers.interp(store.airQuality, at: now))
+        return WaterQuality.airAndWaterIcon(air: aqi, water: quality)
+    }
+
     var quality: WaterQuality {
         WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
     }
@@ -293,12 +348,29 @@ struct DashboardView: View {
         return Int(text.filter(\.isNumber))
     }
 
-    /// "58°F · 10 kt"
+    /// "59°F · 5 kt": the water temperature and the wind, for the water and weather tab.
+    var conditions: String {
+        let parts = [store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) },
+                     hour.flatMap { $0.wind.split(separator: " ").last.map { "\($0) kt" } }].compactMap { $0 }
+        return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
+    }
+
+    /// The nearest of eight arrows for a direction in degrees (0 is north, up).
+    static func arrow(toward degrees: Double) -> String {
+        let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+        let d = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        return arrows[Int((d + 22.5) / 45) % 8]
+    }
+
+    /// "58°F · 10 kt ↘": the air temperature and the wind, with an arrow for where it blows.
     var weather: String {
         guard let h = hour else { return "Weather" }
-        let kt = h.wind.split(separator: " ").last.map(String.init) ?? ""
+        let parts = h.wind.split(separator: " ").map(String.init)
+        let kt = parts.last ?? ""
+        // An arrow pointing where the wind blows to (NWS gives where it comes from), as on the chart.
+        let dir = parts.count > 1 ? Parsers.compassDegrees(parts[0]).map { " " + Self.arrow(toward: $0 + 180) } ?? "" : ""
         let temp = Temperature.degrees(Double(h.temp), fahrenheit: fahrenheit)
-        return kt.isEmpty ? temp : "\(temp) · \(kt) kt"
+        return kt.isEmpty ? temp : "\(temp) · \(kt) kt\(dir)"
     }
 
     var weatherSymbol: String { hour.map { symbol(for: $0.sky, at: $0.t) } ?? "cloud.sun" }

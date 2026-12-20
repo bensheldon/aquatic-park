@@ -11,6 +11,15 @@ These are the rules for how the app should act. Each rule names the test that ch
 - **Updated at** is when the app last refreshed its copy of data from its API.
 - **Fetched at** is when our API last refreshed its copy of third-party provider data.
 
+## Tabs
+
+1. The tabs are Live, Current, Weather and water, and Bay. The Current tab shows the current chart with the tide under it. The weather and water tab shows the values at the selected time, one per line (weather first, then water temperature and the latest water quality sample), then one chart with the air and water temperature on one scale, wind, rain and cloud cover. Its tab bar label is always the wind and the water temperature ("4 kt · 59°F"). Its icon is a circle split by a wave: the top half in the air quality's color, the bottom half in the water quality's.
+   Tests: `ConditionsSummaryTests.testTheTabBarLabelsUseTheUnitTheyAreGiven`. Manual: the layout.
+2. The Current tab's arrow tips to show where the current is in its cycle. It follows the change in speed: level at slack and at the peak, up to 45° halfway from slack to the peak, and down to 45° halfway from the peak to the next slack. It uses the real slack and peak times. The shaft's length follows the speed as a share of this cycle's peak: full at the peak, down to 30% near slack, so "just turned" and "at the peak" look different although both are level.
+   Tests: `CurrentTiltTests`.
+3. The current counts as slack only below 0.05 kt, which shows as 0.0 kt. Any current above that shows its direction, its name (flood or ebb) and its color, in the tab bar, the Current tab and the summary.
+   Test: manual.
+
 ## Time and Back to now
 
 1. All tabs share the selected time. If you scrub on one tab and switch to another, the other tab shows the same time.

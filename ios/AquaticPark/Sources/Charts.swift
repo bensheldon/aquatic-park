@@ -88,9 +88,16 @@ struct WeatherChart: View {
     let windMph: [Point]
     var skyCover: [Point] = []
     var hours: [HourForecast] = []
+    /// Water temperature, drawn on the same scale as the air temperature. Optional.
+    var waterTempF: [Point] = []
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
+    /// Temperature ticks on the left, wind ticks on the right.
+    var axisLabels = false
+    /// Redraws when the °F/°C toggle changes.
+    @AppStorage(Temperature.key) private var temperatureUnit = ""
+    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
 
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 
@@ -136,16 +143,34 @@ struct WeatherChart: View {
             ctx.fill(Path(CGRect(x: axis.x(p.t), y: bottom - h, width: max(1, pph - 1), height: h)), with: .color(Palette.rain))
         }
         // Fixed scales over all loaded data so the lines don't rescale while scrubbing.
-        if tempF.count >= 2 {
-            var lo = tempF.map(\.v).min()!, hi = tempF.map(\.v).max()!
+        // Air and water temperature share one scale, so they can be compared.
+        let temps = (tempF + waterTempF).map(\.v)
+        if tempF.count >= 2, var lo = temps.min(), var hi = temps.max() {
             let pad = max(2, (hi - lo) * 0.15); lo -= pad; hi += pad
             func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
-            var path = Path()
-            for p in tempF where axis.contains(p.t) {
-                let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
-                if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
+            for (series, color) in [(waterTempF, Palette.waterTemp), (tempF, Palette.temp)] {
+                var path = Path()
+                for p in series where axis.contains(p.t) {
+                    let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+                    if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
+                }
+                ctx.stroke(path, with: .color(color), lineWidth: 2.5)
             }
-            ctx.stroke(path, with: .color(Palette.temp), lineWidth: 2.5)
+            if axisLabels {
+                // Ticks at round values in the unit shown: every 5°F, or every 2°C.
+                let step = fahrenheit ? 5.0 : 2.0
+                let lowShown = Temperature.value(lo, fahrenheit: fahrenheit), highShown = Temperature.value(hi, fahrenheit: fahrenheit)
+                var v = (lowShown / step).rounded(.up) * step
+                while v <= highShown {
+                    let f = fahrenheit ? v : v * 9 / 5 + 32
+                    let ty = y(f)
+                    if ty > top + 8, ty < bottom - 6 {
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: ty)); $0.addLine(to: CGPoint(x: size.width, y: ty)) }, with: .color(Palette.grid), lineWidth: 1)
+                        ctx.haloText(String(format: "%.0f", v) + (fahrenheit ? "°F" : "°C"), at: CGPoint(x: 4, y: ty), anchor: .leading, color: Palette.secondary, size: 10)
+                    }
+                    v += step
+                }
+            }
         }
         if windMph.count >= 2 {
             let maxMph = max(15, (windMph.map(\.v).max() ?? 0) * 1.15)
@@ -156,6 +181,17 @@ struct WeatherChart: View {
                 if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
             }
             ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
+            if axisLabels {
+                // Wind ticks in knots on the right.
+                let maxKt = maxMph * 0.868976
+                let step = maxKt > 25 ? 10.0 : 5.0
+                var kt = step
+                while kt < maxKt {
+                    let wyKt = wy(kt / 0.868976)
+                    if wyKt > top + 8 { ctx.haloText("\(Int(kt)) kt", at: CGPoint(x: size.width - 4, y: wyKt), anchor: .trailing, color: Palette.secondary, size: 10) }
+                    kt += step
+                }
+            }
         }
 
         // Sky icons every 3 hours along the top.

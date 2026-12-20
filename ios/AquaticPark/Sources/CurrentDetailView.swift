@@ -61,6 +61,51 @@ struct CurrentDetailView: View {
             header(time)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { toggleNow() }
+            if panel == .conditions {
+                // The values at the selected time, one per line, then the chart.
+                conditionsReadout
+                timePanel
+                    .frame(height: 230)
+                    .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                Spacer(minLength: 0)
+            } else {
+                currentAndPanel
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle(panel == .tide ? "Current and tide" : panel == .weather ? "Current and weather" : panel == .conditions ? "Weather and water" : "Current and water")
+        .navigationBarTitleDisplayMode(.inline)
+        // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
+        // until we're back at now.
+        .animation(.easeInOut(duration: 0.25), value: traveling)
+        .backToNowBar(traveling: traveling) { jumpToNow() }
+        // Follow the clock while parked at now.
+        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
+            if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
+        }
+        // New data moves the scrollable range; keep showing the same time.
+        .onChange(of: store.current.first?.t) { resync() }
+        .onAppear {
+            let t = scrub.timeToShow
+            if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
+        }
+        .onChange(of: scrub.reselect) {
+            // The water and weather screen sits behind two tabs.
+            let mine: [Tab] = panel == .tide ? [.current] : [.water, .weather]
+            guard let t = scrub.reselectedTab, mine.contains(t) else { return }
+            // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
+            if traveling { jumpToNow() }
+        }
+        .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
+    }
+
+    /// The current chart, with the tide, weather or water panel under it.
+    @ViewBuilder private var currentAndPanel: some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
             // The current always shows; the panel below switches between tide, weather and water.
@@ -91,35 +136,98 @@ struct CurrentDetailView: View {
                 .frame(height: 160)
                 .clipped()
             }
+    }
+
+    /// The water and weather values at the selected time, one per line: the water first, then the air.
+    private var conditionsReadout: some View {
+        let hour = store.hours.last(where: { $0.t <= time })
+        let h = store.waterTempHistory
+        let water = h.last.map { last in time >= last.t ? last.v : Parsers.interp(h, at: time) }
+        let air = store.tempF.isEmpty ? nil : Parsers.interp(store.tempF, at: time)
+        let rain = store.rainPct.isEmpty ? nil : Parsers.interp(store.rainPct, at: time)
+        let wind = store.windMph.isEmpty ? nil : Parsers.knots(Parsers.interp(store.windMph, at: time))
+        // NWS gives the direction the wind blows FROM.
+        let dir = hour?.wind.split(separator: " ").first.map(String.init) ?? ""
+        let aqi = airQuality(time)
+        return VStack(alignment: .leading, spacing: 5) {
+            if let hour {
+                HStack(spacing: 6) {
+                    Text("Weather").foregroundStyle(Palette.secondary)
+                    Spacer()
+                    Image(systemName: symbol(for: hour.sky, at: time)).symbolRenderingMode(.multicolor)
+                    Text(hour.sky).fontWeight(.semibold).foregroundStyle(Palette.primary)
+                }
+            }
+            if let air { row("Air temperature", Text(Temperature.degrees(air, fahrenheit: fahrenheit)), Palette.tempLabel) }
+            if let wind {
+                HStack(spacing: 4) {
+                    Text("Wind").foregroundStyle(Palette.secondary)
+                    Spacer()
+                    // "5 kt NNW ↘": the speed, where it comes from, and an arrow for where it blows.
+                    Text("\(wind) kt \(dir)".trimmingCharacters(in: .whitespaces)).fontWeight(.semibold).monospacedDigit()
+                    if let from = Parsers.compassDegrees(dir) {
+                        Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).rotationEffect(.degrees(from + 180))
+                    }
+                }
+                .foregroundStyle(Palette.wind)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Wind from \(dir) at \(wind) knots")
+            }
+            if let rain { row("Rain", Text("\(Int(rain.rounded()))% chance"), Palette.rainLabel) }
+            if let clouds = store.skyCover.isEmpty ? nil : Parsers.interp(store.skyCover, at: time) {
+                row("Cloud cover", Text("\(Int(clouds.rounded()))%"), Palette.primary)
+            }
+            if let aqi {
+                row("Air quality", Text("AQI \(Int(aqi.rounded())) · \(AirQualityCategory(aqi: aqi).name)"), Palette.aqi(AirQualityCategory(aqi: aqi)))
+            }
+            if let water {
+                row("Water temperature", Text(Temperature.degrees(water, digits: 1, fahrenheit: fahrenheit)), Palette.waterTemp)
+                    .padding(.top, 10)
+            }
+            qualityRows
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .background(Color.black.ignoresSafeArea())
-        .navigationTitle(panel == .tide ? "Current and tide" : panel == .weather ? "Current and weather" : "Current and water")
-        .navigationBarTitleDisplayMode(.inline)
-        // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
-        // until we're back at now.
-        .animation(.easeInOut(duration: 0.25), value: traveling)
-        .backToNowBar(traveling: traveling) { jumpToNow() }
-        // Follow the clock while parked at now.
-        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
-            if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
+        .font(.system(size: 15))
+    }
+
+    /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
+    /// old it was then.
+    @ViewBuilder private var qualityRows: some View {
+        let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
+        let surfrider: (value: Double, date: String, color: Color)? = {
+            guard let s = store.surfrider, let v = s.value, let date = s.date,
+                  QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
+            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : Palette.green)
+        }()
+        // Dates are yyyy-MM-dd, so they compare as text.
+        if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
+            sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true)
+        } else if let city {
+            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : Palette.green, first: true)
         }
-        // New data moves the scrollable range; keep showing the same time.
-        .onChange(of: store.current.first?.t) { resync() }
-        .onAppear {
-            let t = scrub.timeToShow
-            if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
+    }
+
+    /// `first`: only the first sample's line says "Water quality".
+    private func sampleRow(_ label: String, value: String, date: String, color: Color, first: Bool) -> some View {
+        // "<10" is below what the test can measure: "under 10".
+        let shown = value.hasPrefix("<") ? "under " + value.dropFirst().trimmingCharacters(in: .whitespaces) : value
+        let ago = Parsers.sampledAgo(date, now: time)?.replacingOccurrences(of: "Sampled ", with: "") ?? ""
+        // "Water quality    < 10 MPN", with "5d ago · SFPUC" on the line below.
+        return HStack(alignment: .firstTextBaseline) {
+            Text(first ? "Water quality" : "").foregroundStyle(Palette.secondary)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("\(shown) MPN").fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
+                Text("\(ago) · \(label)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
+    }
+
+    private func row(_ label: String, _ value: Text, _ color: Color) -> some View {
+        HStack {
+            Text(label).foregroundStyle(Palette.secondary)
+            Spacer()
+            value.fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
         }
-        .onChange(of: scrub.reselect) {
-            guard scrub.reselectedTab == (panel == .tide ? .current : panel == .water ? .water : .weather) else { return }
-            // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
-            if traveling { jumpToNow() }
-        }
-        .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
     // MARK: - Charts over scroll views
@@ -150,10 +258,29 @@ struct CurrentDetailView: View {
         }
     }
 
-    enum Panel: String { case tide, weather, water }
+    enum Panel: String { case tide, weather, water, conditions }
 
-    @ViewBuilder private var panelReadout: some View {
-        switch panel {
+    private var panelReadout: some View { readout(panel) }
+
+    /// A section's label and readout, for the stacked conditions screen.
+    private func sectionHeader(_ p: Panel) -> some View {
+        HStack {
+            SectionLabel(p == .weather ? "Weather" : "Water")
+            if p == .weather, let aqi = airQuality(time) {
+                Text("AQI \(Int(aqi.rounded()))")
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(Palette.aqi(AirQualityCategory(aqi: aqi)))
+            }
+            Spacer()
+            readout(p)
+        }
+        .frame(height: 22)
+    }
+
+    @ViewBuilder private func readout(_ p: Panel) -> some View {
+        switch p {
+        case .conditions:
+            EmptyView()
         case .tide:
             if let ft = tideFeet(time) {
                 Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel)
@@ -212,6 +339,11 @@ struct CurrentDetailView: View {
                                      hours: store.hours, marker: time, range: window(time), markerColor: color)
                     case .water:
                         WaterTempChart(history: store.waterTempHistory, samples: store.citySamples, marker: time, range: window(time), markerColor: color)
+                    case .conditions:
+                        // Water temperature on the weather chart, on the air temperature's scale.
+                        WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
+                                     hours: store.hours, waterTempF: store.waterTempHistory, marker: time, range: window(time),
+                                     markerColor: color, axisLabels: true)
                     }
                 }
                 .allowsHitTesting(false)
@@ -223,7 +355,7 @@ struct CurrentDetailView: View {
                 .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
                     guard driver == .tide, pph > 0, scrolling || jumping else { return }
                     time = date(offset: x, pph: pph)
-                    currentScroll.scrollTo(y: offset(time, pph: currentPPH))
+                    if currentPPH > 0 { currentScroll.scrollTo(y: offset(time, pph: currentPPH)) }
                 }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .tide) }
             }
@@ -281,8 +413,9 @@ struct CurrentDetailView: View {
     /// Moves both scroll views to `t`. Animated moves are driven by the current chart's scroll
     /// view (its offset updates `time` every frame, and the tide follows).
     private func scroll(to t: Date, animated: Bool) {
-        guard currentPPH > 0 else { time = t; return }
-        driver = .current
+        guard currentPPH > 0 || tidePPH > 0 else { time = t; return }
+        // The conditions screen has no current chart; its sideways scroll drives.
+        driver = currentPPH > 0 ? .current : .tide
         // Snap: set the time first (so the charts and readouts update even if a scroll view is
         // mid-fling), then move both scroll views there without animation. The animated version
         // could be interrupted by momentum and stop partway.
@@ -291,8 +424,8 @@ struct CurrentDetailView: View {
         jumping = false
         // Keep the time inside the data. Before the data loads there are no limits yet.
         time = store.current.isEmpty ? t : min(max(t, bounds.lowerBound), bounds.upperBound)
-        currentScroll.scrollTo(y: offset(t, pph: currentPPH))
-        tideScroll.scrollTo(x: offset(t, pph: tidePPH))
+        if currentPPH > 0 { currentScroll.scrollTo(y: offset(t, pph: currentPPH)) }
+        if tidePPH > 0 { tideScroll.scrollTo(x: offset(t, pph: tidePPH)) }
     }
 
     /// Moves the scroll views back into line after a layout or data change: to now if the
@@ -320,21 +453,33 @@ struct CurrentDetailView: View {
 
     private func header(_ selected: Date) -> some View {
         let v = Parsers.interp(store.current, at: selected)
-        let slack = abs(v) < 0.2
+        let slack = abs(v) < 0.05
         let color = slack ? Color.white : v >= 0 ? Palette.flood : Palette.ebb
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(Self.dayFormatter.string(from: selected))
                 Spacer()
-                SectionLabel("Current · Alcatraz SW")
+                if panel != .conditions { SectionLabel("Current · Alcatraz SW") }
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
                     .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
                 Spacer()
-                Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
-                Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)
+                // The water and weather tab leaves the current to the Current tab.
+                if panel != .conditions {
+                    // The tab bar's arrow, tilted for where the current is in its cycle at the selected time.
+                    // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
+                    let dir = abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
+                    let tilt = dir == 0 ? 0 : CurrentTilt.degrees(at: selected, events: store.currentEvents)
+                    Image(uiImage: TabPreview.wavyArrow(direction: dir, color: UIColor(color), size: 34, tilt: tilt,
+                                                         length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
+                        // Down a little, to sit with the numbers rather than above them.
+                        .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 9 }
+                        .accessibilityHidden(true)
+                    Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
+                    Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)
+                }
             }
         }
         .padding(.top, 4)

@@ -20,7 +20,7 @@ enum Palette {
     static let wind = rgb(0x86, 0xA8, 0xFF)
     /// The scrub marker while time traveling (white means "now").
     static let travel = rgb(0xFF, 0xC8, 0x3C)
-    static let waterTemp = rgb(0x4F, 0xD1, 0xC5)
+    static let waterTemp = rgb(0x3D, 0x6B, 0xFF)
     static let rainLabel = rgb(0x8C, 0xC8, 0xFF)
     static let green = rgb(0x46, 0xA7, 0x58)
     static let amber = rgb(0xF5, 0xA6, 0x23)

@@ -123,6 +123,55 @@ enum WaterQuality {
     }
     @MainActor private static var iconCache: [WaterQuality: UIImage] = [:]
 
+    /// Tab bar icon for air and water: a circle split by the icon wave through its middle, the wave
+    /// cut out. The top half is the air quality's color, the bottom half the water quality's. Gray
+    /// where there's no data.
+    /// `sky`: an SF Symbol name drawn as a white badge over the top right, overlapping the edge.
+    @MainActor static func airAndWaterIcon(air: AirQualityCategory?, water: WaterQuality, sky: String? = nil) -> UIImage {
+        let top = air.map { UIColor(Palette.aqi($0)) } ?? .systemGray, bottom = water.uiColor
+        let key = "\(top.description)|\(bottom.description)|\(sky ?? "")"
+        if let cached = airWaterCache[key] { return cached }
+        let size: CGFloat = 25
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
+            let cg = ctx.cgContext
+            // With a sky badge, the circle shrinks to the bottom left to make room.
+            let s: CGFloat = sky == nil ? 1 : 0.8
+            cg.saveGState()
+            cg.translateBy(x: 0, y: size * (1 - s)); cg.scaleBy(x: s, y: s)
+            let inset: CGFloat = 1.5
+            let circle = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
+            let mid = size / 2, gap = IconWave.lineWidth
+            func wave(_ dy: CGFloat) -> CGMutablePath {
+                let p = CGMutablePath()
+                var x: CGFloat = 0
+                p.move(to: CGPoint(x: 0, y: mid + dy + IconWave.offset(-mid, size: size)))
+                while x <= size { p.addLine(to: CGPoint(x: x, y: mid + dy + IconWave.offset(x - mid, size: size))); x += 0.1 }
+                return p
+            }
+            cg.addEllipse(in: circle); cg.clip()
+            let topP = wave(-gap / 2); topP.addLine(to: CGPoint(x: size, y: 0)); topP.addLine(to: .zero); topP.closeSubpath()
+            cg.addPath(topP); cg.setFillColor(top.cgColor); cg.fillPath()
+            let botP = wave(gap / 2); botP.addLine(to: CGPoint(x: size, y: size)); botP.addLine(to: CGPoint(x: 0, y: size)); botP.closeSubpath()
+            cg.addPath(botP); cg.setFillColor(bottom.cgColor); cg.fillPath()
+            cg.restoreGState()
+            if let sky, let symbol = UIImage(systemName: sky, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)) {
+                let w = size * 0.58, h = w * symbol.size.height / symbol.size.width
+                let box = CGRect(x: size - w, y: 0, width: w, height: h)
+                // A dark outline, so the white sky reads over the colors.
+                let dark = symbol.withTintColor(UIColor(white: 0.1, alpha: 1), renderingMode: .alwaysOriginal)
+                for a in stride(from: 0.0, to: 2 * Double.pi, by: Double.pi / 6) {
+                    dark.draw(in: box.offsetBy(dx: 1.1 * cos(a), dy: 1.1 * sin(a)))
+                }
+                symbol.withTintColor(.white, renderingMode: .alwaysOriginal).draw(in: box)
+            }
+        }.withRenderingMode(.alwaysOriginal)
+        airWaterCache[key] = img
+        return img
+    }
+    @MainActor private static var airWaterCache: [String: UIImage] = [:]
+
     static func waterIcon(color: UIColor, filled: Bool, size: CGFloat = 25) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false

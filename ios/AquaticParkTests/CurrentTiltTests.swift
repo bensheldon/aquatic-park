@@ -1,0 +1,33 @@
+import XCTest
+@testable import AquaticPark
+
+/// The current tab's arrow tilt (ios/BEHAVIOR.md, "Tabs").
+final class CurrentTiltTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ h: Double) -> Date { t0.addingTimeInterval(h * 3600) }
+    // Slack at 0 h, max flood at 2 h (an early peak), slack at 6 h.
+    private var events: [Event] { [Event(t: at(0), type: "slack", v: 0), Event(t: at(2), type: "flood", v: 2), Event(t: at(6), type: "slack", v: 0)] }
+
+    func testLevelAtSlackAndAtThePeak() {
+        XCTAssertEqual(CurrentTilt.degrees(at: at(0.001), events: events), 0, accuracy: 0.1)
+        XCTAssertEqual(CurrentTilt.degrees(at: at(1.999), events: events), 0, accuracy: 0.1)
+        XCTAssertEqual(CurrentTilt.degrees(at: at(5.999), events: events), 0, accuracy: 0.1)
+    }
+
+    func testTipsUpWhileBuildingAndDownWhileSlowing() {
+        XCTAssertEqual(CurrentTilt.degrees(at: at(1), events: events), 45, accuracy: 0.1, "halfway to the peak")
+        XCTAssertEqual(CurrentTilt.degrees(at: at(4), events: events), -45, accuracy: 0.1, "halfway to slack")
+        XCTAssertGreaterThan(CurrentTilt.degrees(at: at(0.3), events: events), 0, "just turned: slightly up")
+        XCTAssertLessThan(CurrentTilt.degrees(at: at(5.7), events: events), 0, "near slack: slightly down")
+    }
+
+    func testTheShaftIsFullAtThePeakAndShortNearSlack() {
+        XCTAssertEqual(CurrentTilt.length(speed: 2, at: at(1.99), events: events), 1, accuracy: 0.001, "at the 2 kt peak")
+        XCTAssertEqual(CurrentTilt.length(speed: 1, at: at(4), events: events), 0.65, accuracy: 0.001, "half the peak's speed")
+        XCTAssertEqual(CurrentTilt.length(speed: 0, at: at(5.99), events: events), 0.3, accuracy: 0.001, "never shorter than 30%")
+    }
+
+    func testLevelWithoutEvents() {
+        XCTAssertEqual(CurrentTilt.degrees(at: at(1), events: []), 0)
+    }
+}

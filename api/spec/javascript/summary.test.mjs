@@ -14,7 +14,7 @@ function inputs() {
   return {
     current: [p(at(19, 9), 0.5), p(at(19, 11), 2.5), p(at(19, 12, 35), 3.1), p(at(19, 15), 0)],
     events: [{ t: at(19, 12, 35), type: "flood", v: 3.1 }, { t: at(19, 15), type: "slack", v: 0 }, { t: at(19, 17, 55), type: "ebb", v: -3.0 }],
-    hours: [{ t: at(19, 11), temp: 56, sky: "Clear" }],
+    hours: [{ t: at(19, 11), temp: 56, windDir: "W", sky: "Clear" }],
     rainPct: [p(at(19, 11), 0), p(at(20, 2), 60), p(at(20, 4), 10)],
     windMph: [p(at(19, 11), 2.3), p(at(19, 16), 12.7)],
     tempF: [p(at(19, 0), 56), p(at(20, 0), 56)],
@@ -28,7 +28,7 @@ function inputs() {
 test("describes now and what changes next", () => {
   assert.deepEqual(summary(inputs(), at(19, 11)).map(plain), [
     "Current is flooding at 2.5 kt, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
-    "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt until 4:00 pm, when it will build to 11 kt.",
+    "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
     "Water temperature is 58.5°F. Air temperature is 56°F.",
     "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
   ]);

@@ -5,7 +5,7 @@
 // Usage: <div data-conditions-summary></div> <script type="module" src="summary.js"></script>
 
 const TZ = "America/Los_Angeles";
-const SLACK = 0.2; // kt: below this the current counts as slack
+const SLACK = 0.05; // kt: below this (shown as 0.0 kt) the current counts as slack
 const RAIN_CHANCE = 40; // %: at or above this counts as rain expected
 const LOOK_AHEAD = 24 * 3600e3; // how far ahead the wind looks for a change
 const WIND_CHANGE = 5; // kt
@@ -142,9 +142,21 @@ export function windText(d, time) {
   if (mph === null) return null;
   const now = mph * KT_PER_MPH;
   const change = d.windMph.find((p) => p.t > time && p.t - time <= LOOK_AHEAD && Math.abs(p.v * KT_PER_MPH - now) >= WIND_CHANGE);
-  if (!change) return `Wind is ${knots(now)} for the next day.`;
+  // "out of the NNW ↘": where it comes from (NWS's direction), and an arrow for where it blows.
+  const from = [...d.hours].reverse().find((h) => h.t <= time)?.windDir;
+  const deg = from ? COMPASS.indexOf(from.toUpperCase()) * 22.5 : -1;
+  const out = deg >= 0 ? ` out of the ${from}${NBSP}${arrow(deg + 180)}` : "";
+  if (!change) return `Wind is ${knots(now)}${out} for the next day.`;
   const then = change.v * KT_PER_MPH;
-  return `Wind is ${knots(now)} until ${when(change.t, time)}, when it will ${then > now ? "build" : "ease"} to ${knots(then)}.`;
+  return `Wind is ${knots(now)}${out} until ${when(change.t, time)}, when it will ${then > now ? "build" : "ease"} to ${knots(then)}.`;
+}
+
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+
+/** The nearest of eight arrows for a direction in degrees (0 is north, up). */
+function arrow(degrees) {
+  const d = ((degrees % 360) + 360) % 360;
+  return ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][Math.floor((d + 22.5) / 45) % 8];
 }
 
 export function waterTempText(d, time) {
