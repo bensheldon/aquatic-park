@@ -219,6 +219,29 @@ enum CurrentTilt {
         return sign * 45 * sin(.pi * f)
     }
 
+    /// "Building" between a slack and the next peak, "Dying" between a peak and the next slack (the
+    /// same split as the tilt). Nil without events around `t`.
+    static func trend(at t: Date, events: [Event]) -> String? {
+        let sorted = events.sorted { $0.t < $1.t }
+        guard let i = sorted.firstIndex(where: { $0.t > t }), i > 0 else { return nil }
+        return sorted[i - 1].type == "slack" ? "Building" : "Dying"
+    }
+
+    /// "Building flood", "Max flood" or "Dying flood" (ebb likewise). Max while the speed is within
+    /// 5% of this cycle's peak (the max flood or ebb on either side of `t`), so a flat, slow peak
+    /// stays "Max" longer, as it feels in the water. Nil without events around `t`.
+    static func kind(speed v: Double, at t: Date, events: [Event]) -> String? {
+        guard let trend = trend(at: t, events: events) else { return nil }
+        let dir = v >= 0 ? "flood" : "ebb"
+        let sorted = events.sorted { $0.t < $1.t }
+        if let i = sorted.firstIndex(where: { $0.t > t }), i > 0,
+           let peak = [sorted[i - 1], sorted[i]].filter({ $0.type != "slack" }).map({ abs($0.v) }).max(),
+           peak > 0, abs(v) >= peak * 0.95 {
+            return "Max \(dir)"
+        }
+        return "\(trend) \(dir)"
+    }
+
     /// The shaft's share of its full length: the speed as a share of this cycle's peak, from 0.3
     /// near slack to 1 at the peak, so "just turned" (short) and "at the peak" (long) look different
     /// even though both are level. The peak is the max flood or ebb on either side of `t`.

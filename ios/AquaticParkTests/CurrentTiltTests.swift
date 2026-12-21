@@ -27,6 +27,20 @@ final class CurrentTiltTests: XCTestCase {
         XCTAssertEqual(CurrentTilt.length(speed: 0, at: at(5.99), events: events), 0.3, accuracy: 0.001, "never shorter than 30%")
     }
 
+    func testBuildingBeforeThePeakDyingAfter() {
+        XCTAssertEqual(CurrentTilt.trend(at: at(1), events: events), "Building")
+        XCTAssertEqual(CurrentTilt.trend(at: at(4), events: events), "Dying")
+        XCTAssertNil(CurrentTilt.trend(at: at(1), events: []))
+    }
+
+    func testMaxWithinFivePercentOfThePeak() {
+        // The flood peaks at 2 kt at 2 h.
+        XCTAssertEqual(CurrentTilt.kind(speed: 1, at: at(1), events: events), "Building flood")
+        XCTAssertEqual(CurrentTilt.kind(speed: 1.95, at: at(1.8), events: events), "Max flood")
+        XCTAssertEqual(CurrentTilt.kind(speed: 1.92, at: at(2.3), events: events), "Max flood")
+        XCTAssertEqual(CurrentTilt.kind(speed: 1.5, at: at(3), events: events), "Dying flood")
+    }
+
     func testLevelWithoutEvents() {
         XCTAssertEqual(CurrentTilt.degrees(at: at(1), events: []), 0)
     }

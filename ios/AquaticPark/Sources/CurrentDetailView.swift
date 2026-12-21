@@ -499,7 +499,8 @@ struct CurrentDetailView: View {
                 if panel != .conditions { SectionLabel("Current · Alcatraz SW") }
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // The time's top level with the top of the current's speed.
+            HStack(alignment: .top, spacing: 12) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
                     .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
                 Spacer()
@@ -509,13 +510,20 @@ struct CurrentDetailView: View {
                     // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
                     let dir = abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
                     let tilt = dir == 0 ? 0 : CurrentTilt.degrees(at: selected, events: store.currentEvents)
-                    Image(uiImage: TabPreview.cachedArrow(direction: dir, color: color, size: 34, tilt: tilt,
-                                                           length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
-                        // Down a little, to sit with the numbers rather than above them.
-                        .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 9 }
-                        .accessibilityHidden(true)
-                    Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(color)
-                    Text(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(color)
+                    // The speed over "Building flood", "Max ebb" or "Dying ebb", together no taller than the time.
+                    let kind = slack ? "Slack" : CurrentTilt.kind(speed: v, at: selected, events: store.currentEvents)
+                        ?? (v >= 0 ? "Flood" : "Ebb")
+                    // The arrow centered beside the two lines.
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(uiImage: TabPreview.cachedArrow(direction: dir, color: color, size: 34, tilt: tilt,
+                                                               length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(String(format: "%.1f kt", abs(v))).font(.system(size: 22, weight: .bold)).monospacedDigit()
+                            Text(kind).font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(color)
+                    }
                 }
             }
         }
