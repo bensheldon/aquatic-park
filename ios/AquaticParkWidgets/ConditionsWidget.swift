@@ -1,0 +1,313 @@
+import SwiftUI
+import WidgetKit
+
+@main
+struct AquaticParkWidgets: WidgetBundle {
+    var body: some Widget {
+        ConditionsWidget()
+    }
+}
+
+struct ConditionsEntry: TimelineEntry {
+    var date: Date
+    var glance: Glance
+    var fahrenheit: Bool
+    /// The tide from 3 hours before `date` to 9 hours after, for the strip along the bottom.
+    var tide: [Point] = []
+
+    static let tideBefore: TimeInterval = 3 * 3600, tideAfter: TimeInterval = 9 * 3600
+    static func tide(_ all: [Point]?, at t: Date) -> [Point] {
+        (all ?? []).filter { $0.t >= t - tideBefore - 600 && $0.t <= t + tideAfter + 600 }
+    }
+}
+
+/// The widgets' timeline: the API's data at a time every 15 minutes for the next 12 hours. The
+/// current and tide are predictions, so the widget stays right between reloads. It asks the API
+/// again after an hour, when the API has new data.
+struct ConditionsProvider: TimelineProvider {
+    static var fahrenheit: Bool { Temperature.fahrenheit(saved: AppGroup.defaults.string(forKey: Temperature.key) ?? "") }
+
+    func placeholder(in context: Context) -> ConditionsEntry {
+        ConditionsEntry(date: .now, glance: .sample, fahrenheit: Self.fahrenheit, tide: .sampleTide)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (ConditionsEntry) -> Void) {
+        let feeds = LatestFeed.saved()
+        let glance = feeds.current == nil ? Glance.sample : Glance(at: .now, feeds: feeds)
+        completion(ConditionsEntry(date: .now, glance: glance, fahrenheit: Self.fahrenheit,
+                                   tide: feeds.tide == nil ? .sampleTide : ConditionsEntry.tide(feeds.tide, at: .now)))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ConditionsEntry>) -> Void) {
+        Task {
+            let feeds = await LatestFeed.load(session: .shared)
+            let now = Date.now, f = Self.fahrenheit
+            let entries = Glance.entryDates(from: now, until: feeds.current?.last?.t)
+                .map { ConditionsEntry(date: $0, glance: Glance(at: $0, feeds: feeds), fahrenheit: f,
+                                      tide: ConditionsEntry.tide(feeds.tide, at: $0)) }
+            // A minute after a failed check, as in the app; otherwise an hour.
+            let next = now + (feeds.failed.contains("api") && feeds.current == nil ? 60 : 3600)
+            completion(Timeline(entries: entries, policy: .after(next)))
+        }
+    }
+}
+
+struct ConditionsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "Conditions", provider: ConditionsProvider()) { entry in
+            ConditionsWidgetView(entry: entry)
+                .containerBackground(Color.black, for: .widget)
+                .widgetURL(URL(string: "aquaticpark://current"))
+        }
+        .configurationDisplayName("Aquatic Park")
+        .description("The current at Aquatic Park, with the water and the weather.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+/// A symbol in the label color and a value in the value color, close together.
+struct SmallLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.foregroundStyle(Palette.secondary).imageScale(.small).fontWeight(.bold)
+            configuration.title.foregroundStyle(Palette.primary)
+        }
+    }
+}
+
+extension [Point] {
+    static var sampleTide: [Point] {
+        let now = Date.now
+        return Parsers.curveFromHiLo([Event(t: now - 4 * 3600, type: "L", v: 0.5), Event(t: now + 2.5 * 3600, type: "H", v: 5.6),
+                                      Event(t: now + 9 * 3600, type: "L", v: 1.2)])
+    }
+}
+
+extension Glance {
+    /// Shown in the widget gallery, and before the app has saved any data.
+    static var sample: Glance {
+        let now = Date.now
+        var g = Glance(at: now, feeds: ParsedFeeds())
+        g.current = 1.3; g.kind = "Building flood"; g.tilt = 30; g.length = 0.8
+        g.next = Event(t: now + 5400, type: "flood", v: 2.1)
+        g.tide = 4.2; g.tideRising = true; g.nextTide = Event(t: now + 9000, type: "H", v: 5.6)
+        g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
+        return g
+    }
+
+    var currentColor: Color {
+        switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }
+    }
+}
+
+struct ConditionsWidgetView: View {
+    let entry: ConditionsEntry
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private var g: Glance { entry.glance }
+
+    var body: some View {
+        switch family {
+        case .accessoryCircular: circular
+        case .accessoryRectangular: rectangular
+        case .accessoryInline: inline
+        case .systemMedium: medium
+        default: small
+        }
+    }
+
+    // MARK: - Lock screen
+
+    /// The arrow over the speed.
+    private var circular: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                arrow(size: 26)
+                Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                arrow(size: 18)
+                Text(g.speedText ?? "No data").font(.headline)
+            }
+            Text(g.kind ?? "Current").font(.subheadline)
+            if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    /// One line above the clock: "1.3 kt flood · slack 3:40 pm".
+    private var inline: some View {
+        Text(inlineText)
+    }
+
+    private var inlineText: String {
+        guard let speed = g.speedText else { return "Aquatic Park" }
+        let current = g.direction == 0 ? "Slack" : "\(speed) \(g.direction > 0 ? "flood" : "ebb")"
+        return [current, g.nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: - Home screen
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            currentSummary
+            Spacer(minLength: 0)
+            waterAndWind
+            tideStrip
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// The speed and arrow, the kind, and the next slack or peak.
+    private var currentSummary: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                Text("Aquatic Park").font(.caption).foregroundStyle(Palette.secondary)
+                Spacer(minLength: 4)
+                arrow(size: 24)
+            }
+            Text(g.speedText ?? "–")
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .foregroundStyle(Palette.primary)
+                .minimumScaleFactor(0.7)
+            Text(g.kind ?? "No data").font(.subheadline.weight(.medium)).foregroundStyle(kindColor)
+            if let next = g.nextText {
+                Text(next).font(.caption).foregroundStyle(Palette.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    /// The tide from 3 hours ago to 9 hours ahead, with a line at the entry's time.
+    private var tideStrip: some View {
+        TideStrip(points: entry.tide, now: entry.date)
+            .frame(height: family == .systemSmall ? 16 : 28)
+            .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
+    }
+
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 16) {
+                currentSummary
+                VStack(alignment: .leading, spacing: 4) {
+                    row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
+                    row("Quality", g.qualityText, color: qualityColor)
+                    row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
+                    // The tide is the chart along the bottom.
+                    row("Air", g.aqi.map { "AQI \($0)" }, color: g.aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) })
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+            tideStrip
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private func row(_ label: String, _ value: String?, color: Color? = nil) -> some View {
+        HStack(spacing: 6) {
+            Text(label).font(.caption).foregroundStyle(Palette.secondary).frame(width: 46, alignment: .leading)
+            Text(value ?? "–").font(.subheadline.weight(.medium)).foregroundStyle(value == nil ? Palette.secondary : color ?? Palette.primary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+
+    /// Two short lines: the water temperature and its quality, then the wind and the air quality.
+    private var waterAndWind: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                if let w = g.waterTempF {
+                    Label { Text(Temperature.degrees(w, fahrenheit: entry.fahrenheit)) } icon: {
+                        Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp)
+                    }
+                }
+                // "Good" or "Poor", in green or red: the city's latest water quality sample.
+                if let q = g.quality {
+                    Text(q.over ? "Poor" : "Good").foregroundStyle(q.over ? Palette.red : Palette.green)
+                }
+            }
+            HStack(spacing: 6) {
+                if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }
+                if let aqi = g.aqi {
+                    Text("AQI \(aqi)").foregroundStyle(Palette.aqi(AirQualityCategory(aqi: Double(aqi))))
+                }
+            }
+        }
+        .labelStyle(SmallLabelStyle())
+        .font(.caption.weight(.medium))
+        .lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    /// "4.2 ft rising"
+    private var tideText: String? {
+        g.tide.map { String(format: "%.1f ft", $0) + (g.tideRising.map { $0 ? " rising" : " falling" } ?? "") }
+    }
+
+    // MARK: - Parts
+
+    private var qualityColor: Color? { g.quality.map { $0.over ? Palette.red : Palette.green } }
+
+    private var kindColor: Color { g.direction == 0 ? Palette.primary : g.currentColor }
+
+    /// The Current tab's wavy arrow. On the lock screen the system tints it, so it's drawn as a
+    /// template there and in the current's color on the home screen.
+    private func arrow(size: CGFloat) -> some View {
+        let img = WavyArrow.image(direction: g.direction, color: UIColor(renderingMode == .fullColor ? g.currentColor : .white),
+                                     size: size, tilt: g.tilt, length: g.length)
+        return Image(uiImage: renderingMode == .fullColor ? img : img.withRenderingMode(.alwaysTemplate))
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+
+    private var accessibilitySummary: String {
+        guard let speed = g.speedText else { return "No current data" }
+        return [g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// A small tide chart: the curve filled in the tide's color, from 3 hours before `now` to 9 after,
+/// with a line at `now`.
+struct TideStrip: View {
+    let points: [Point]
+    let now: Date
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard points.count > 1, let lo = points.map(\.v).min(), let hi = points.map(\.v).max() else { return }
+            let t0 = now - ConditionsEntry.tideBefore, t1 = now + ConditionsEntry.tideAfter
+            let span = max(hi - lo, 0.1)
+            func x(_ t: Date) -> CGFloat { CGFloat(t.timeIntervalSince(t0) / t1.timeIntervalSince(t0)) * size.width }
+            func y(_ v: Double) -> CGFloat { size.height - 2 - CGFloat((v - lo) / span) * (size.height - 4) }
+            var line = Path()
+            for (i, p) in points.enumerated() {
+                let pt = CGPoint(x: x(p.t), y: y(p.v))
+                if i == 0 { line.move(to: pt) } else { line.addLine(to: pt) }
+            }
+            var fill = line
+            fill.addLine(to: CGPoint(x: x(points.last!.t), y: size.height))
+            fill.addLine(to: CGPoint(x: x(points.first!.t), y: size.height))
+            fill.closeSubpath()
+            ctx.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4))
+            ctx.fill(fill, with: .color(Palette.tide.opacity(0.35)))
+            ctx.stroke(line, with: .color(Palette.tide), lineWidth: 1.5)
+            let nx = x(now), ny = y(Parsers.interp(points, at: now))
+            ctx.stroke(Path { $0.move(to: CGPoint(x: nx, y: 0)); $0.addLine(to: CGPoint(x: nx, y: size.height)) },
+                       with: .color(Palette.primary.opacity(0.6)), lineWidth: 1)
+            ctx.fill(Path(ellipseIn: CGRect(x: nx - 3, y: ny - 3, width: 6, height: 6)), with: .color(Palette.primary))
+        }
+    }
+}
