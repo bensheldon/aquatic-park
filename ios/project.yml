@@ -14,7 +14,13 @@ targets:
   AquaticPark:
     type: application
     platform: iOS
-    sources: [AquaticPark]
+    sources: [AquaticPark, Shared]
+    dependencies:
+      - target: AquaticParkWidgets
+    entitlements:
+      path: AquaticPark/AquaticPark.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.bensheldon.aquaticpark]
     info:
       path: AquaticPark/Info.plist
       properties:
@@ -27,12 +33,39 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # aquaticpark://current opens the Current tab (the widgets link there).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.bensheldon.aquaticpark
+            CFBundleURLSchemes: [aquaticpark]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: false
+  AquaticParkWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [AquaticParkWidgets, Shared]
+    entitlements:
+      path: AquaticParkWidgets/AquaticParkWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.bensheldon.aquaticpark]
+    info:
+      path: AquaticParkWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Aquatic Park
+        APIBaseURL: "https://bensheldon.github.io/aquatic-park"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: false
+        SKIP_INSTALL: true
   AquaticParkTests:
     type: bundle.unit-test
     platform: iOS

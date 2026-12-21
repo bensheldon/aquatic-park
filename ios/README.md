@@ -32,7 +32,9 @@ xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
 
 | Path | What |
 | --- | --- |
-| `AquaticPark/Sources/Parsers.swift` | Pure parsers for every feed, plus time helpers (all SF time) |
+| `Shared/` | Code the app and the widgets both compile: the API parser, the saved responses, `Glance` (the conditions at a time) and the current's arrow |
+| `Shared/Parsers.swift` | Pure parsers for every feed, plus time helpers (all SF time) |
+| `AquaticParkWidgets/` | The home screen and lock screen widgets |
 | `AquaticPark/Sources/DashboardStore.swift` | Fetches the feeds in parallel |
 | `AquaticPark/Sources/Charts.swift` | Tide, current, and weather charts (SwiftUI `Canvas`) |
 | `AquaticPark/Sources/WaterCard.swift` | Water temperature and quality |

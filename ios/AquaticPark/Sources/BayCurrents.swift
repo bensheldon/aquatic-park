@@ -89,8 +89,7 @@ final class BayCurrentsStore {
     /// The published API's base URL (Info.plist APIBaseURL, or `-apiBaseURL`), used for the map in
     /// every build: fetching ~130 NOAA stations from each phone gets it blocked.
     nonisolated static var apiBase: URL? {
-        let s = UserDefaults.standard.string(forKey: "apiBaseURL") ?? (Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String) ?? ""
-        return URL(string: s).flatMap { $0.scheme == nil ? nil : $0 }
+        API.base
     }
 
     /// A response only counts if it parses with stations; otherwise the last good copy on disk.
@@ -113,7 +112,7 @@ final class BayCurrentsStore {
     private nonisolated func fetch(_ url: String) async -> ResponseCache.Response? {
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
-        r.setValue(DashboardStore.userAgent, forHTTPHeaderField: "User-Agent")
+        r.setValue(API.userAgent, forHTTPHeaderField: "User-Agent")
         return await ResponseCache.conditionalGet(r, session: .shared)
     }
 }

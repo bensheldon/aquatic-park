@@ -1,0 +1,102 @@
+import Foundation
+
+/// The conditions at one time, in a few values: what the widgets (and later swim sessions) show.
+/// Pure, so tests can give it any data and time. Each value is nil where the data doesn't cover
+/// the time.
+struct Glance: Equatable {
+    var time: Date
+    /// The current in knots: positive floods, negative ebbs.
+    var current: Double?
+    /// "Building flood", "Max ebb", "Slack" and so on.
+    var kind: String?
+    /// The arrow's tilt and shaft length (see `CurrentTilt`).
+    var tilt: Double = 0
+    var length: Double = 1
+    /// The next current event after `time`: a peak or a slack.
+    var next: Event?
+    /// The tide height in feet, and whether it's rising.
+    var tide: Double?
+    var tideRising: Bool?
+    /// The next high or low tide after `time`.
+    var nextTide: Event?
+    /// Measured, so only up to 3 hours after the last reading.
+    var waterTempF: Double?
+    var airTempF: Double?
+    var windKt: Int?
+    /// Where the wind comes from, as a compass point ("WNW").
+    var windFrom: String?
+    var rainChance: Int?
+    var sky: String?
+
+    /// Below this speed (shown as 0.0 kt) the current counts as slack.
+    static let slack = 0.05
+
+    init(at time: Date, feeds f: ParsedFeeds) {
+        self.time = time
+        func covered(_ pts: [Point]?) -> Double? {
+            guard let pts, let first = pts.first, let last = pts.last, time >= first.t, time <= last.t else { return nil }
+            return Parsers.interp(pts, at: time)
+        }
+        let events = f.currentEvents ?? []
+        if let v = covered(f.current) {
+            current = v
+            kind = abs(v) < Self.slack ? "Slack" : CurrentTilt.kind(speed: v, at: time, events: events) ?? (v >= 0 ? "Flood" : "Ebb")
+            if abs(v) >= Self.slack {
+                tilt = CurrentTilt.degrees(at: time, events: events)
+                length = CurrentTilt.length(speed: v, at: time, events: events)
+            }
+            next = events.filter { $0.t > time }.min { $0.t < $1.t }
+        }
+        if let h = covered(f.tide) {
+            tide = h
+            tideRising = Parsers.interp(f.tide ?? [], at: time + 600) > h
+            nextTide = (f.tideHiLo ?? []).filter { $0.t > time }.min { $0.t < $1.t }
+        }
+        if let history = f.waterTempHistory, let first = history.first, let last = history.last,
+           time >= first.t, time <= last.t + 3 * 3600 {
+            waterTempF = Parsers.interp(history, at: time)
+        }
+        airTempF = covered(f.tempF)
+        windKt = covered(f.windMph).map(Parsers.knots)
+        rainChance = covered(f.rainPct).map { Int($0.rounded()) }
+        if let hour = f.hours?.last(where: { $0.t <= time }), time.timeIntervalSince(hour.t) <= 3600 {
+            windFrom = hour.wind.split(separator: " ").first.map(String.init).flatMap { Parsers.compassDegrees($0) == nil ? nil : $0 }
+            sky = hour.sky.isEmpty ? nil : hour.sky
+        }
+    }
+
+    /// 1 floods (right), -1 ebbs (left), 0 slack or unknown.
+    var direction: Int {
+        guard let current, abs(current) >= Self.slack else { return 0 }
+        return current >= 0 ? 1 : -1
+    }
+
+    /// "1.3 kt", or nil without data.
+    var speedText: String? { current.map { String(format: "%.1f kt", abs($0)) } }
+
+    /// "Slack 3:40 pm" or "Max ebb 5:10 pm": the next current event.
+    var nextText: String? {
+        guard let next else { return nil }
+        let name = next.type == "slack" ? "Slack" : "Max \(next.type)"
+        return "\(name) \(Self.clock(next.t))"
+    }
+
+    /// "3:40 pm", in San Francisco.
+    static func clock(_ t: Date) -> String { clockFormatter.string(from: t).lowercased() }
+    private static let clockFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "h:mm\u{00A0}a"; return f
+    }()
+
+    /// The times a widget's timeline shows: every 15 minutes from `now` for 12 hours, stopping
+    /// where the current data ends. Always at least `now`.
+    static func entryDates(from now: Date, until end: Date?, every step: TimeInterval = 15 * 60,
+                           span: TimeInterval = 12 * 3600) -> [Date] {
+        let last = min(now + span, end ?? now)
+        var dates = [now]
+        // On the quarter hour after `now`, so the widget changes when the clock does.
+        let q = (now.timeIntervalSinceReferenceDate / step).rounded(.down) * step + step
+        var t = Date(timeIntervalSinceReferenceDate: q)
+        while t <= last { dates.append(t); t += step }
+        return dates
+    }
+}

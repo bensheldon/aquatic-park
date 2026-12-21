@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 /// Chart window: this many hours back from now and forward from now.
 enum Window {
@@ -43,8 +44,6 @@ final class DashboardStore {
     var failed: [String] = []
     var isLoading = false
 
-    /// Generic UA: NWS asks every client to send one.
-    static let userAgent = "AquaticParkSwim/1.0 (iOS)"
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
@@ -52,14 +51,6 @@ final class DashboardStore {
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: c)
     }()
-
-    private func request(_ url: String) throws -> URLRequest {
-        guard let u = URL(string: url) else { throw URLError(.badURL) }
-        var r = URLRequest(url: u)
-        r.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        r.setValue("application/geo+json, application/json", forHTTPHeaderField: "Accept")
-        return r
-    }
 
     /// What the tab bar shows after the user taps the selected tab again.
     enum UserRefresh { case idle, loading, offline }
@@ -115,28 +106,13 @@ final class DashboardStore {
         if self.failed != parsed.failed { self.failed = parsed.failed }
         set(\.sources, parsed.sources)
         if updatedAt != parsed.updatedAt { updatedAt = parsed.updatedAt }
+        // The widgets read the copy the app just saved. Reloads asked for while the app is open
+        // don't count against the widgets' daily budget.
+        if !apiUnreachable { WidgetCenter.shared.reloadAllTimelines() }
     }
 
-    /// The published API: one request, already normalized.
-    /// The API, with a last-good copy on disk: a response only counts if it's a 200 that parses.
-    /// If GitHub Pages is down (or serves an error page), the app keeps showing the last good data,
-    /// and `updatedAt` is when that copy was saved.
     private func fetchAPI(_ url: URL) async -> ParsedFeeds {
-        let key = url.absoluteString
-        func parse(_ d: Data) async -> ParsedFeeds? { await Task.detached(priority: .utility) { try? ParsedFeeds(api: d) }.value }
-        // Always ask the API, so the app gets each hourly update. When nothing has changed, the
-        // server answers 304 and the app reuses its saved copy.
-        if let r = try? request(key), let resp = await ResponseCache.conditionalGet(r, session: session), let f = await parse(resp.data) {
-            ResponseCache.store(key, resp.data, validators: resp.validators)
-            var updated = f; updated.updatedAt = Date()
-            return updated
-        }
-        if let d = ResponseCache.lastGood(key), var f = await parse(d) {
-            f.failed.append("api")
-            f.updatedAt = ResponseCache.savedAt(key)
-            return f
-        }
-        var f = ParsedFeeds(); f.failed = ["api"]; return f
+        await LatestFeed.load(url, session: session)
     }
 
 }
@@ -154,34 +130,10 @@ enum Refresh {
     static func next(offline: Bool) -> TimeInterval { offline ? 60 : 3600 }
 }
 
-/// A third-party source our API fetches, from v1/latest.json's "sources".
-struct ProviderSource: Equatable, Sendable, Identifiable {
-    var name: String
-    var displayName: String
-    var usage: String
-    /// Fetched at: when our API last refreshed its copy of this source's data. Nil if it never has.
-    var fetchedAt: Date?
-    var id: String { name }
-}
-
-/// Every feed parsed; nil where a feed failed (its old data is kept).
-struct ParsedFeeds: Sendable {
-    var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
-    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
-    var cityStatus: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
-    var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
-    var sources: [ProviderSource]?
-    /// Set by the app, not the API: see `DashboardStore.updatedAt`.
-    var updatedAt: Date?
-    var failed: [String] = []
-
-    init() {}
-}
-
 extension DashboardStore {
     /// The app reads all its data from the published API (see api/): the Info.plist's
     /// `APIBaseURL`, or `-apiBaseURL <url>` at launch, for example a local Rails app.
     nonisolated static var apiURL: URL? {
-        BayCurrentsStore.apiBase.map { $0.appendingPathComponent("v1/latest.json") }
+        API.latestURL
     }
 }

@@ -203,22 +203,3 @@ enum WaterQuality {
         return img.withRenderingMode(.alwaysOriginal)
     }
 }
-
-/// The shared wave for the tab icons (current arrow and water circle), so both use the same
-/// shape: two full waves across the icon, starting upward.
-/// The wave drawn in the tab bar icons: the water line in the Water circle and the shaft of the
-/// Current arrow. One definition, so both icons draw the same wave.
-enum IconWave {
-    static let lineWidth: CGFloat = 1.8
-    /// Crest height, for an icon `size` points square.
-    static func amplitude(size: CGFloat) -> CGFloat { (size - 3) * 0.03 }
-    /// Length of one wave: the circle's water line holds 3.5 of them.
-    static func wavelength(size: CGFloat) -> CGFloat {
-        let r = (size - 3) / 2, drop = r - (size - 3) * 0.33
-        return 2 * sqrt(r * r - drop * drop) / 3.5
-    }
-    /// Height above or below the midline at `distance` along the wave, starting at a crest.
-    static func offset(_ distance: CGFloat, size: CGFloat) -> CGFloat {
-        amplitude(size: size) * cos(distance / wavelength(size: size) * 2 * .pi)
-    }
-}

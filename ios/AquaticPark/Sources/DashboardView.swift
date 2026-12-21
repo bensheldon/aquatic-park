@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct AquaticParkApp: App {
@@ -44,6 +45,15 @@ struct DashboardView: View {
             while !Task.isCancelled {
                 await store.refresh()
                 try? await Task.sleep(for: .seconds(Refresh.next(offline: store.offline)))
+            }
+        }
+        // The widgets link to aquaticpark://current.
+        .onOpenURL { url in if url.host == "current" { tab = .current } }
+        // The widgets can't read the app's own settings, so the °F/°C choice is copied to the App Group.
+        .onChange(of: temperatureUnit, initial: true) { _, unit in
+            if AppGroup.defaults.string(forKey: Temperature.key) ?? "" != unit {
+                AppGroup.defaults.set(unit, forKey: Temperature.key)
+                WidgetCenter.shared.reloadAllTimelines()
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -203,66 +213,6 @@ struct DashboardView: View {
     }
 }
 
-/// How far the current tab's arrow tips, to show where the current is in its cycle. It follows the
-/// change in speed: level at slack and at the peak, tipped up 45° halfway from slack to the peak
-/// (building fastest), and down 45° halfway from the peak to the next slack (slowing fastest):
-/// 45° × sin(π × the fraction of the way between the events either side). The real event times are
-/// used, so an early or late peak still lands level.
-enum CurrentTilt {
-    /// Where `t` is in the current's cycle, decided by the next event: a max next means building
-    /// toward it, a slack next means dying toward it. After the last event, by the last: a slack
-    /// before means building, a max before means dying. Also how far through that stretch (0 to 1),
-    /// and its peak (the max it's building to or dying from), if known. Where only one event is
-    /// known, how far through is measured with the typical gap between events.
-    struct Stretch { var building: Bool; var fraction: Double; var peak: Event? }
-
-    static func stretch(at t: Date, events: [Event]) -> Stretch? {
-        let e = events.sorted { $0.t < $1.t }
-        guard let first = e.first, let last = e.last else { return nil }
-        let gap = e.count > 1 ? last.t.timeIntervalSince(first.t) / Double(e.count - 1) : 3 * 3600
-        func f(_ dt: TimeInterval) -> Double { min(1, max(0, dt / gap)) }
-        guard let i = e.firstIndex(where: { $0.t > t }) else {
-            // After the last event: leaving it.
-            let building = last.type == "slack"
-            return Stretch(building: building, fraction: f(t.timeIntervalSince(last.t)), peak: building ? nil : last)
-        }
-        let next = e[i], prev = i > 0 ? e[i - 1] : nil
-        let building = next.type != "slack"
-        let fraction = prev.map { t.timeIntervalSince($0.t) / next.t.timeIntervalSince($0.t) } ?? 1 - f(next.t.timeIntervalSince(t))
-        return Stretch(building: building, fraction: fraction, peak: building ? next : prev)
-    }
-
-    static func degrees(at t: Date, events: [Event]) -> Double {
-        guard let s = stretch(at: t, events: events) else { return 0 }
-        // Building: tip up. Dying: tip down.
-        return (s.building ? 1 : -1) * 45 * sin(.pi * s.fraction)
-    }
-
-    /// "Building" between a slack and the next peak, "Dying" between a peak and the next slack (the
-    /// same split as the tilt). Nil without events.
-    static func trend(at t: Date, events: [Event]) -> String? {
-        stretch(at: t, events: events).map { $0.building ? "Building" : "Dying" }
-    }
-
-    /// "Building flood", "Max flood" or "Dying flood" (ebb likewise). Max while the speed is within
-    /// 5% of this cycle's peak, so a flat, slow peak stays "Max" longer, as it feels in the water.
-    /// Nil without events.
-    static func kind(speed v: Double, at t: Date, events: [Event]) -> String? {
-        guard let s = stretch(at: t, events: events) else { return nil }
-        let dir = v >= 0 ? "flood" : "ebb"
-        if let peak = s.peak.map({ abs($0.v) }), peak > 0, abs(v) >= peak * 0.95 { return "Max \(dir)" }
-        return "\(s.building ? "Building" : "Dying") \(dir)"
-    }
-
-    /// The shaft's share of its full length: the speed as a share of this cycle's peak, from 0.3
-    /// near slack to 1 at the peak, so "just turned" (short) and "at the peak" (long) look different
-    /// even though both are level.
-    static func length(speed v: Double, at t: Date, events: [Event]) -> Double {
-        guard let peak = stretch(at: t, events: events)?.peak.map({ abs($0.v) }), peak > 0 else { return 1 }
-        return 0.3 + 0.7 * min(1, abs(v) / peak)
-    }
-}
-
 /// Short live readouts for the tab bar labels, falling back to the tab name without data.
 @MainActor struct TabPreview {
     let store: DashboardStore
@@ -321,53 +271,7 @@ enum CurrentTilt {
 
     /// `length`: the shaft's share of its full length (see `CurrentTilt.length`).
     static func wavyArrow(direction: Int, color: UIColor, size: CGFloat = 25, tilt: Double = 0, length: Double = 1) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.opaque = false
-        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
-            // y points down, so a head-up tilt turns a right-pointing arrow counterclockwise.
-            ctx.cgContext.translateBy(x: size / 2, y: size / 2)
-            ctx.cgContext.rotate(by: -CGFloat(direction) * CGFloat(tilt) * .pi / 180)
-            ctx.cgContext.translateBy(x: -size / 2, y: -size / 2)
-            let midY = size / 2, inset = size * 0.08
-            let headLength = direction == 0 ? 0 : size * 0.26, headHalf = size * 0.18
-            // A shorter shaft is cut from the tail end, and the arrow shifts to stay centered.
-            let cut = direction == 0 ? 0 : (size - 2 * inset - headLength) * (1 - CGFloat(length))
-            ctx.cgContext.translateBy(x: -CGFloat(direction) * cut / 2, y: 0)
-            // The shaft runs from the tail to just inside the head's base.
-            let tail = (direction < 0 ? size - inset : inset) + CGFloat(direction) * cut
-            let base = direction < 0 ? inset + headLength : size - inset - headLength
-            let from = min(tail, base), to = max(tail, base)
-            // The same wave as the Water icon's water line (see IconWave), starting at the tail.
-            let shaft = UIBezierPath()
-            func y(_ x: CGFloat) -> CGFloat { midY + IconWave.offset(abs(x - tail), size: size) }
-            var x = from
-            shaft.move(to: CGPoint(x: x, y: y(x)))
-            while x <= to {
-                shaft.addLine(to: CGPoint(x: x, y: y(x)))
-                x += 0.25
-            }
-            shaft.lineWidth = IconWave.lineWidth
-            shaft.lineCapStyle = .round
-            shaft.lineJoinStyle = .round
-            color.setStroke()
-            shaft.stroke()
-            if direction != 0 {
-                // Filled triangle head, corners slightly rounded.
-                let tipX = direction > 0 ? size - inset : inset
-                let backX = tipX - CGFloat(direction) * headLength
-                let head = UIBezierPath()
-                head.move(to: CGPoint(x: tipX, y: midY))
-                head.addLine(to: CGPoint(x: backX, y: midY - headHalf))
-                head.addLine(to: CGPoint(x: backX, y: midY + headHalf))
-                head.close()
-                head.lineWidth = size * 0.04
-                head.lineJoinStyle = .round
-                color.setFill()
-                head.fill()
-                head.stroke()
-            }
-        }
-        return img.withRenderingMode(.alwaysOriginal)
+        WavyArrow.image(direction: direction, color: color, size: size, tilt: tilt, length: length)
     }
 
     /// The conditions tab's label, always the same two values: the wind, then the water temperature, "4 kt · 59°F".

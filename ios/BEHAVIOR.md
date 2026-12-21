@@ -91,3 +91,14 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `ConditionsSummaryTests`.
 2. A small time dial under the summary, like the Bay tab's, moves it from 12 hours back to 36 hours ahead. It's the Live tab's own, so it doesn't change the charts' selected time. During time travel, the time shows in amber, and the same Back to now bar as the other tabs takes the place of the tab bar. Double-tapping the dial goes back to now. While at now, the dial follows the clock.
    Test: manual.
+
+## Widgets
+
+1. The Aquatic Park widget comes in small and medium sizes for the home screen, and circular, rectangular and inline sizes for the lock screen. Every size shows the current: its speed, its kind ("Building flood", "Max ebb", "Slack") and the Current tab's arrow. The rectangular, inline and home screen sizes also show the next slack or peak. The medium size adds the water and air temperatures, the wind and the tide. On the lock screen the system tints the widget, so the ebb and flood colors only show on the home screen.
+   Tests: `GlanceTests`. Manual: the layout.
+2. A widget shows the data at a time every 15 minutes for the next 12 hours, stopping where the data ends. The current and tide are predictions, so it stays right without asking the API again. It asks the API again after an hour, or a minute after a check that couldn't reach it. The water temperature is measured, so it shows only up to 3 hours after the last reading, as in the summary.
+   Tests: `GlanceTests.testTheTimelineIsEveryQuarterHourForTwelveHoursWhileThereIsData`, `GlanceTests.testTheWaterTemperatureIsMeasuredSoItStopsThreeHoursAfterTheLastReading`.
+3. The app and the widgets share the saved API response through an App Group, so a widget has data as soon as the app has loaded once. When the app gets new data, it reloads the widgets. The °F/°C choice is copied to the App Group, so the widgets use the same unit as the app.
+   Test: manual.
+4. Tapping a widget opens the app on the Current tab (`aquaticpark://current`).
+   Test: manual.

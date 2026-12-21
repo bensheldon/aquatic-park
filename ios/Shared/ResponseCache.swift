@@ -29,7 +29,10 @@ enum ResponseCache {
 
     /// Where responses are saved. Tests point it at a temporary directory.
     nonisolated(unsafe) static var dir: URL = {
-        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("responses")
+        // In the App Group, so the widgets read the app's saved copy and the other way round.
+        let base = AppGroup.container?.appendingPathComponent("Library/Caches")
+            ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("responses")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()
