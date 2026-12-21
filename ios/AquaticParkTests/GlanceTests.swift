@@ -75,4 +75,13 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(Glance.entryDates(from: now, until: at(1)).last, at(1), "stops where the data ends")
         XCTAssertEqual(Glance.entryDates(from: now, until: nil), [now], "without data, only now")
     }
+
+    func testTheWaterQualitySampleInEffect() {
+        var f = feeds
+        f.citySamples = [CitySample(value: "31", date: "2027-01-10", over: false), CitySample(value: "200", date: "2027-01-17", over: true)]
+        let sf = { (s: String) in ISO8601DateFormatter().date(from: s)! }
+        XCTAssertEqual(Glance(at: sf("2027-01-13T20:00:00Z"), feeds: f).qualityText, "Good · 3d")
+        XCTAssertEqual(Glance(at: sf("2027-01-17T20:00:00Z"), feeds: f).qualityText, "Poor · today")
+        XCTAssertNil(Glance(at: sf("2027-01-01T20:00:00Z"), feeds: f).qualityText)
+    }
 }

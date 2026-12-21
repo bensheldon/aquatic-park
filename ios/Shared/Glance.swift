@@ -26,6 +26,8 @@ struct Glance: Equatable {
     /// Where the wind comes from, as a compass point ("WNW").
     var windFrom: String?
     var rainChance: Int?
+    /// The city's water quality sample in effect at `time`.
+    var quality: CitySample?
     var sky: String?
 
     /// Below this speed (shown as 0.0 kt) the current counts as slack.
@@ -56,6 +58,7 @@ struct Glance: Equatable {
            time >= first.t, time <= last.t + 3 * 3600 {
             waterTempF = Parsers.interp(history, at: time)
         }
+        quality = QualityBand.sample(f.citySamples ?? (f.citySample.map { [$0] } ?? []), at: time)
         airTempF = covered(f.tempF)
         windKt = covered(f.windMph).map(Parsers.knots)
         rainChance = covered(f.rainPct).map { Int($0.rounded()) }
@@ -79,6 +82,13 @@ struct Glance: Equatable {
         guard let next else { return nil }
         let name = next.type == "slack" ? "Slack" : "Max \(next.type)"
         return "\(name) \(Self.clock(next.t))"
+    }
+
+    /// "Good · 3d" or "Poor · today": the city sample's result and how old it is.
+    var qualityText: String? {
+        guard let q = quality else { return nil }
+        let age = Parsers.sampledAgo(q.date, now: time).map { $0 == "Sampled today" ? "today" : $0.replacingOccurrences(of: "Sampled ", with: "").replacingOccurrences(of: " ago", with: "") }
+        return [q.over ? "Poor" : "Good", age].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "3:40 pm", in San Francisco.
