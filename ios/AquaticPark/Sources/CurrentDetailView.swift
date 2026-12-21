@@ -32,6 +32,11 @@ struct CurrentDetailView: View {
         nonmutating set { localTime = newValue; scrub.select(newValue) }
     }
     @State private var currentScroll = ScrollPosition()
+    /// Where each scroll view actually is. What's drawn over a track (labels, dot) follows its own
+    /// scroll view, not the selected time: when one chart drives, the other's scroll view catches
+    /// up a frame or more later, and drawing from the time made the overlay drift off the curve.
+    @State private var currentOffsetY: CGFloat?
+    @State private var tideOffsetX: CGFloat?
     @State private var tideScroll = ScrollPosition()
     /// Points per hour in each scroll view (chart size / 24 h).
     @State private var currentPPH: CGFloat = 0
@@ -260,6 +265,7 @@ struct CurrentDetailView: View {
                 .scrollIndicators(.hidden)
                 .scrollPosition($currentScroll)
                 .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
+                    currentOffsetY = y
                     // Only the user scrolling (or a jump) moves time; ignore offsets set while the tab appears.
                     guard driver == .current, pph > 0, scrolling || jumping else { return }
                     time = date(offset: y, pph: pph)
@@ -269,7 +275,8 @@ struct CurrentDetailView: View {
                 .frame(height: viewport)
                 .clipped()
                 .padding(.top, CurrentLayout.header)
-                CurrentOverlay(curve: store.current, marker: time, maxKt: maxKt, markerY: markerY, pph: pph,
+                CurrentOverlay(curve: store.current, marker: currentOffsetY.map { date(offset: $0, pph: pph) } ?? time,
+                               maxKt: maxKt, markerY: markerY, pph: pph,
                                markerColor: traveling ? Palette.travel : .white)
             }
             .onAppear { currentPPH = pph; resync() }
@@ -356,7 +363,8 @@ struct CurrentDetailView: View {
                         // The tide itself is drawn once, inside the scroll view below; only the marker and
                         // the high and low labels here.
                         ZStack {
-                            TideLabels(hilo: store.tideHiLo, curve: store.tide, marker: time, pph: pph)
+                            TideLabels(hilo: store.tideHiLo, curve: store.tide,
+                                       marker: tideOffsetX.map { date(offset: $0, pph: pph) } ?? time, pph: pph)
                             TrackMarker(marker: time, pph: pph, markerColor: color)
                         }
                     case .weather:
@@ -390,6 +398,7 @@ struct CurrentDetailView: View {
                 .scrollIndicators(.hidden)
                 .scrollPosition($tideScroll)
                 .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x }) { _, x in
+                    tideOffsetX = x
                     guard driver == .tide, pph > 0, scrolling || jumping else { return }
                     time = date(offset: x, pph: pph)
                     if currentPPH > 0 { currentScroll.scrollTo(y: offset(time, pph: currentPPH)) }

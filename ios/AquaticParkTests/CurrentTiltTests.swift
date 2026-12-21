@@ -41,6 +41,19 @@ final class CurrentTiltTests: XCTestCase {
         XCTAssertEqual(CurrentTilt.kind(speed: 1.5, at: at(3), events: events), "Dying flood")
     }
 
+    func testTheFirstAndLastStretchesHaveAKindToo() {
+        // Before the first event (a slack), the current is dying toward it; after the last (a
+        // slack), it's building toward the next peak. Only one event is known on each side.
+        XCTAssertEqual(CurrentTilt.kind(speed: -0.5, at: at(-1), events: events), "Dying ebb")
+        XCTAssertEqual(CurrentTilt.kind(speed: 0.5, at: at(7), events: events), "Building flood")
+        XCTAssertLessThan(CurrentTilt.degrees(at: at(-1), events: events), 0, "dying: tipped down")
+        XCTAssertGreaterThan(CurrentTilt.degrees(at: at(7), events: events), 0, "building: tipped up")
+        // More than one typical gap (3 h here) beyond the data's events, as at the very start of
+        // the curve, which begins before the first event.
+        XCTAssertNotNil(CurrentTilt.kind(speed: 0.5, at: at(-4), events: events), "well before the first event")
+        XCTAssertNotNil(CurrentTilt.kind(speed: 0.5, at: at(10), events: events), "well after the last event")
+    }
+
     func testLevelWithoutEvents() {
         XCTAssertEqual(CurrentTilt.degrees(at: at(1), events: []), 0)
     }

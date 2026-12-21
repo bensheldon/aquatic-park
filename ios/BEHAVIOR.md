@@ -18,7 +18,7 @@ These are the rules for how the app should act. Each rule names the test that ch
 2. The Current tab's arrow tips to show where the current is in its cycle. It follows the change in speed: level at slack and at the peak, up to 45° halfway from slack to the peak, and down to 45° halfway from the peak to the next slack. It uses the real slack and peak times. The shaft's length follows the speed as a share of this cycle's peak: full at the peak, down to 30% near slack, so "just turned" and "at the peak" look different although both are level.
    Tests: `CurrentTiltTests`.
    The Current tab's header shows the speed over its kind: "Building flood" from slack to the peak, "Max flood" while the speed is within 5% of this cycle's peak, then "Dying flood" (ebb likewise), and "Slack" at 0.0 kt.
-   Tests: `CurrentTiltTests.testBuildingBeforeThePeakDyingAfter`, `CurrentTiltTests.testMaxWithinFivePercentOfThePeak`.
+   Tests: `CurrentTiltTests.testBuildingBeforeThePeakDyingAfter`, `CurrentTiltTests.testMaxWithinFivePercentOfThePeak`, `CurrentTiltTests.testTheFirstAndLastStretchesHaveAKindToo` (the first and last stretches of data had only one event beside them, so they showed no "Building" or "Dying" and a level arrow; now, before the first event, a slack next means dying and a max next means building, and after the last event, a slack before means building and a max before means dying).
 3. The current counts as slack only below 0.05 kt, which shows as 0.0 kt. Any current above that shows its direction, its name (flood or ebb) and its color, in the tab bar, the Current tab and the summary.
    Test: manual.
 

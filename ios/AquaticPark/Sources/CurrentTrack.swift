@@ -177,8 +177,8 @@ struct TideTrack: View, Equatable {
     }
 }
 
-/// The tide's high and low labels, redrawn every frame over the track so a label at the edge is
-/// pushed in to stay readable. They're cached images (see `haloText`), so this is cheap.
+/// The tide's high and low labels, redrawn every frame over the track, each shown only while it
+/// fits on screen. They're cached images (see `haloText`), so this is cheap.
 struct TideLabels: View {
     let hilo: [Event]
     let curve: [Point]
@@ -194,11 +194,17 @@ struct TideLabels: View {
             func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
             for e in hilo {
                 let ex = mid + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
-                guard ex > -60, ex < size.width + 60 else { continue }
-                let x = min(max(ex, 26), size.width - 26)
+                // A label rides with its high or low. Near the edge it's held in for up to `shift`
+                // points to stay readable, then fades out over the next `fade` points.
+                let edge: CGFloat = 26, shift: CGFloat = 30, fade: CGFloat = 5
+                let over = max(edge - ex, ex - (size.width - edge), 0)
+                guard over < shift + fade else { continue }
+                var c = ctx
+                c.opacity = over <= shift ? 1 : Double(1 - (over - shift) / fade)
+                let x = min(max(ex, edge), size.width - edge)
                 let isHigh = e.type == "H"
                 let ly = isHigh ? max(y(e.v) - 10, top + 2) : min(y(e.v) + 10, bottom - 6)
-                ctx.haloText((isHigh ? "H " : "L ") + Parsers.clock(e.t), at: CGPoint(x: x, y: ly), color: Palette.tideLabel)
+                c.haloText((isHigh ? "H " : "L ") + Parsers.clock(e.t), at: CGPoint(x: x, y: ly), color: Palette.tideLabel)
             }
         }
         .allowsHitTesting(false)
