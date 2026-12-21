@@ -79,6 +79,7 @@ export function inputs(api) {
     hours: (w.hourly || []).map((h) => ({ ...h, t: new Date(h.t) })).sort((a, b) => a.t - b.t),
     tempF: mergeTemps(toPoints(w.observedF), toPoints(w.temperatureF)),
     rainPct: toPoints(w.rainChance),
+    skyCover: toPoints(w.skyCover),
     windMph: toPoints(w.windMph),
     airQuality: toPoints(w.airQuality),
     waterTemp: toPoints(api.waterTemp?.history),
@@ -117,24 +118,30 @@ const isRain = (sky) => ["rain", "shower", "drizzle", "thunder"].some((w) => sky
 export function skyText(d, time) {
   const hour = [...d.hours].reverse().find((h) => h.t <= time);
   if (!hour || time - hour.t > HOUR) return null;
-  const sky = hour.sky.toLowerCase();
-  const raining = isRain(sky) || (valueAt(d.rainPct, time) ?? 0) >= RAIN_CHANCE;
+  const base = hour.sky.toLowerCase(), sky = base;
+  const raining = isRain(base) || (valueAt(d.rainPct, time) ?? 0) >= RAIN_CHANCE;
   // The whole forecast, not just the next day: rain is worth knowing about days ahead.
   const future = d.rainPct.filter((p) => p.t > time);
   if (raining) {
     const stop = future.find((p) => p.v < RAIN_CHANCE);
-    return stop ? `It's ${sky}, with rain until ${when(stop.t, time)}.` : `It's ${sky}.`;
+    return stop ? `Weather is ${sky}, with rain until ${when(stop.t, time)}.` : `Weather is ${sky}.`;
   }
   const start = future.findIndex((p) => p.v >= RAIN_CHANCE);
   if (start < 0) {
     const last = future[future.length - 1];
-    return last ? `Conditions are ${sky}, with no rain expected through ${day(last.t, time)}.` : `Conditions are ${sky}.`;
+    return last ? `Weather is ${sky}, with no rain expected through ${day(last.t, time)}.` : `Weather is ${sky}.`;
   }
   const from = when(future[start].t, time);
   const end = future.slice(start).find((p) => p.v < RAIN_CHANCE);
-  if (!end) return `Conditions are ${sky}, with rain expected from ${from}.`;
+  if (!end) return `Weather is ${sky}, with rain expected from ${from}.`;
   const through = day(end.t, future[start].t) === "today" ? clock(end.t) : when(end.t, time);
-  return `Conditions are ${sky}, with rain expected ${from} through ${through}.`;
+  return `Weather is ${sky}, with rain expected ${from} through ${through}.`;
+}
+
+/** "Cloud cover is 55%." */
+export function cloudText(d, time) {
+  const cover = valueAt(d.skyCover ?? [], time);
+  return cover === null ? null : `Cloud cover is ${Math.round(cover)}%.`;
 }
 
 export function windText(d, time) {
@@ -215,8 +222,9 @@ export function summary(d, time) {
   const join = (...parts) => parts.filter(Boolean).join(" ");
   return [
     currentText(d, time),
-    join(skyText(d, time), windText(d, time)),
     join(waterTempText(d, time), airTempText(d, time)),
+    windText(d, time),
+    join(skyText(d, time), cloudText(d, time)),
     join(qualityText(d, time), aqiText(d, time)),
   ].filter(Boolean);
 }

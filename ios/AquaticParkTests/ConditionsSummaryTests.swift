@@ -40,8 +40,9 @@ final class ConditionsSummaryTests: XCTestCase {
         let s = ConditionsSummary(inputs(), at: at(19, 11))
         XCTAssertEqual(s.paragraphs.map(plain), [
             "Current is flooding at 2.5 kt, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
-            "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
             "Water temperature is 58.5°F. Air temperature is 56°F.",
+            "Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
+            "Weather is clear, with rain expected tomorrow at 2:00 am through 4:00 am.",
             "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
         ])
     }
@@ -86,11 +87,11 @@ final class ConditionsSummaryTests: XCTestCase {
     func testRainLooksThroughTheWholeForecast() {
         var d = inputs()
         d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(21, 14), v: 70), Point(t: at(21, 18), v: 10)]
-        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with rain expected Monday at 2:00 pm through 6:00 pm.")
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Weather is clear, with rain expected Monday at 2:00 pm through 6:00 pm.")
         d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(20, 14), v: 70), Point(t: at(21, 10), v: 10)]
-        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.", "an end on another day says its day")
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Weather is clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.", "an end on another day says its day")
         d.rainPct = [Point(t: at(19, 11), v: 0), Point(t: at(22, 18), v: 10)]
-        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Conditions are clear, with no rain expected through Tuesday.")
+        XCTAssertEqual(plain(ConditionsSummary.skyText(d, at(19, 11))), "Weather is clear, with no rain expected through Tuesday.")
     }
 
     func testABelowLimitSampleSaysUnder() {
@@ -104,8 +105,15 @@ final class ConditionsSummaryTests: XCTestCase {
             let a = SummaryStyle.styled(text)
             return a.runs.filter { $0.foregroundColor == Palette.rainLabel }.map { String(a[$0.range].characters) }
         }
-        XCTAssertEqual(highlighted("It's light rain, with rain until 4:00\u{00A0}pm."), ["rain"])
-        XCTAssertEqual(highlighted("Conditions are cloudy, with rain expected tomorrow at 2:00\u{00A0}pm."), ["rain expected tomorrow"])
+        XCTAssertEqual(highlighted("Weather is light rain, with rain until 4:00\u{00A0}pm."), ["rain"])
+        XCTAssertEqual(highlighted("Weather is cloudy, with rain expected tomorrow at 2:00\u{00A0}pm."), ["rain expected tomorrow"])
+    }
+
+    func testTheWeatherSaysTheCloudCover() {
+        var d = inputs()
+        d.skyCover = [Point(t: at(19, 0), v: 55), Point(t: at(20, 0), v: 55)]
+        XCTAssertEqual(ConditionsSummary(d, at: at(19, 11)).paragraphs.map(plain)[3],
+                       "Weather is clear, with rain expected tomorrow at 2:00 am through 4:00 am. Cloud cover is 55%.")
     }
 
     func testLeavesOutWhatTheDataDoesNotCover() {

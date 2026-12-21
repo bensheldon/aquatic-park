@@ -28,8 +28,9 @@ function inputs() {
 test("describes now and what changes next", () => {
   assert.deepEqual(summary(inputs(), at(19, 11)).map(plain), [
     "Current is flooding at 2.5 kt, building to max flood of 3.1 kt at 12:35 pm. Next slack is at 3:00 pm.",
-    "Conditions are clear, with rain expected tomorrow at 2:00 am through 4:00 am. Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
     "Water temperature is 58.5°F. Air temperature is 56°F.",
+    "Wind is 2 kt out of the W → until 4:00 pm, when it will build to 11 kt.",
+    "Weather is clear, with rain expected tomorrow at 2:00 am through 4:00 am.",
     "Water quality is good at 10 MPN, tested 5 days ago by SFPUC. Air quality is moderate at AQI 56.",
   ]);
 });
@@ -71,17 +72,22 @@ test("water temperature is not forecast", () => {
 test("rain looks through the whole forecast", () => {
   const d = inputs();
   d.rainPct = [p(at(19, 11), 0), p(at(21, 14), 70), p(at(21, 18), 10)];
-  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with rain expected Monday at 2:00 pm through 6:00 pm.");
+  assert.equal(plain(skyText(d, at(19, 11))), "Weather is clear, with rain expected Monday at 2:00 pm through 6:00 pm.");
   d.rainPct = [p(at(19, 11), 0), p(at(20, 14), 70), p(at(21, 10), 10)];
-  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.");
+  assert.equal(plain(skyText(d, at(19, 11))), "Weather is clear, with rain expected tomorrow at 2:00 pm through Monday at 10:00 am.");
   d.rainPct = [p(at(19, 11), 0), p(at(22, 18), 10)];
-  assert.equal(plain(skyText(d, at(19, 11))), "Conditions are clear, with no rain expected through Tuesday.");
+  assert.equal(plain(skyText(d, at(19, 11))), "Weather is clear, with no rain expected through Tuesday.");
 });
 
 test("a below-limit sample says under", () => {
   const d = inputs();
   d.citySamples = [{ value: "<10", date: "2026-12-14", over: false }];
   assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is good at under 10 MPN, tested 5 days ago by SFPUC.");
+});
+
+test("the weather says the cloud cover", () => {
+  const d = { ...inputs(), skyCover: [p(at(19, 0), 55), p(at(20, 0), 55)] };
+  assert.equal(plain(summary(d, at(19, 11))[3]), "Weather is clear, with rain expected tomorrow at 2:00 am through 4:00 am. Cloud cover is 55%.");
 });
 
 test("leaves out what the data does not cover", () => {

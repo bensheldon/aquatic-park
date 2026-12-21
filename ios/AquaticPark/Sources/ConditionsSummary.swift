@@ -9,6 +9,8 @@ struct ConditionsSummary: Equatable {
         var hours: [HourForecast] = []
         var tempF: [Point] = []
         var rainPct: [Point] = []
+        /// Cloud cover, in percent.
+        var skyCover: [Point] = []
         var windMph: [Point] = []
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
@@ -33,8 +35,9 @@ struct ConditionsSummary: Equatable {
     init(_ d: Inputs, at time: Date) {
         paragraphs = [
             Self.currentText(d, time),
-            [Self.skyText(d, time), Self.windText(d, time)].compactMap { $0 }.joined(separator: " "),
             [Self.waterTempText(d, time), Self.airTempText(d, time)].compactMap { $0 }.joined(separator: " "),
+            Self.windText(d, time),
+            [Self.skyText(d, time), Self.cloudText(d, time)].compactMap { $0 }.joined(separator: " "),
             [Self.qualityText(d, time), Self.aqiText(d, time)].compactMap { $0 }.joined(separator: " "),
         ].compactMap { $0 }.filter { !$0.isEmpty }
     }
@@ -66,27 +69,27 @@ struct ConditionsSummary: Equatable {
 
     static func skyText(_ d: Inputs, _ time: Date) -> String? {
         guard let hour = d.hours.last(where: { $0.t <= time }), time.timeIntervalSince(hour.t) <= 3600 else { return nil }
-        let sky = hour.sky.lowercased()
-        let raining = isRain(sky) || chance(d.rainPct, at: time).map { $0 >= rainChance } == true
+        let base = hour.sky.lowercased(), sky = base
+        let raining = isRain(base) || chance(d.rainPct, at: time).map { $0 >= rainChance } == true
         // The whole forecast, not just the next day: rain is worth knowing about days ahead.
         let future = d.rainPct.filter { $0.t > time }.sorted { $0.t < $1.t }
         if raining {
             // When the rain stops.
             if let stop = future.first(where: { $0.v < rainChance }) {
-                return "It's \(sky), with rain until \(when(stop.t, from: time))."
+                return "Weather is \(sky), with rain until \(when(stop.t, from: time))."
             }
-            return "It's \(sky)."
+            return "Weather is \(sky)."
         }
         guard let start = future.firstIndex(where: { $0.v >= rainChance }) else {
-            guard let last = future.last else { return "Conditions are \(sky)." }
-            return "Conditions are \(sky), with no rain expected through \(day(last.t, from: time))."
+            guard let last = future.last else { return "Weather is \(sky)." }
+            return "Weather is \(sky), with no rain expected through \(day(last.t, from: time))."
         }
         let end = future[start...].first(where: { $0.v < rainChance })
         let from = when(future[start].t, from: time)
         if let end {
-            return "Conditions are \(sky), with rain expected \(from) through \(day(end.t, from: future[start].t) == "today" ? clock(end.t) : when(end.t, from: time))."
+            return "Weather is \(sky), with rain expected \(from) through \(day(end.t, from: future[start].t) == "today" ? clock(end.t) : when(end.t, from: time))."
         }
-        return "Conditions are \(sky), with rain expected from \(from)."
+        return "Weather is \(sky), with rain expected from \(from)."
     }
 
     private static func isRain(_ sky: String) -> Bool {
@@ -97,6 +100,11 @@ struct ConditionsSummary: Equatable {
     private static func chance(_ pts: [Point], at time: Date) -> Double? {
         guard let first = pts.first, let last = pts.last, time >= first.t, time <= last.t else { return nil }
         return Parsers.interp(pts, at: time)
+    }
+
+    /// "Cloud cover is 55%."
+    static func cloudText(_ d: Inputs, _ time: Date) -> String? {
+        chance(d.skyCover, at: time).map { "Cloud cover is \(Int($0.rounded()))%." }
     }
 
     static func windText(_ d: Inputs, _ time: Date) -> String? {
@@ -210,7 +218,7 @@ struct ConditionsSummary: Equatable {
 
 extension ConditionsSummary.Inputs {
     @MainActor init(_ s: DashboardStore) {
-        self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct,
+        self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct, skyCover: s.skyCover,
                   windMph: s.windMph, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
                   citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples)
     }
@@ -402,8 +410,8 @@ enum SummaryStyle {
         // Temperatures.
         paint("Water temperature is ([0-9.]+°[FC])", { _ in Palette.waterTemp })
         paint("Air temperature is ([0-9.]+°[FC])", { _ in Palette.tempLabel })
-        // The sky, in the primary color: "Conditions are partly cloudy, …" or "It's light rain, …".
-        paint("(?:Conditions are|It's) ([^,.]+)", { _ in Palette.primary })
+        // The sky, in the primary color: "Weather is partly cloudy, …".
+        paint("Weather is ([^,.]+)", { _ in Palette.primary })
         // Rain: "rain expected tomorrow", or just "rain" in "with rain until 4:00 pm".
         paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain(?= until))", { _ in Palette.rainLabel })
         // Water quality: green when good, red when poor.
