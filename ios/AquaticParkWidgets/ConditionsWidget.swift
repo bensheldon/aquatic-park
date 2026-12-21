@@ -91,7 +91,7 @@ extension Glance {
         g.current = 1.3; g.kind = "Building flood"; g.tilt = 30; g.length = 0.8
         g.next = Event(t: now + 5400, type: "flood", v: 2.1)
         g.tide = 4.2; g.tideRising = true; g.nextTide = Event(t: now + 9000, type: "H", v: 5.6)
-        g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.windFrom = "WNW"
+        g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
         return g
     }
 
@@ -194,7 +194,7 @@ struct ConditionsWidgetView: View {
     /// The tide from 3 hours ago to 9 hours ahead, with a line at the entry's time.
     private var tideStrip: some View {
         TideStrip(points: entry.tide, now: entry.date)
-            .frame(height: family == .systemSmall ? 20 : 28)
+            .frame(height: family == .systemSmall ? 16 : 28)
             .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
     }
 
@@ -205,8 +205,9 @@ struct ConditionsWidgetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
                     row("Quality", g.qualityText, color: qualityColor)
-                    row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom].compactMap { $0 }.joined(separator: " ") })
-                    row("Tide", tideText)
+                    row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
+                    // The tide is the chart along the bottom.
+                    row("Air", g.aqi.map { "AQI \($0)" }, color: g.aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) })
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -224,25 +225,31 @@ struct ConditionsWidgetView: View {
         }
     }
 
-    /// "58°F · 21 kt NW", each value after its symbol.
+    /// Two short lines: the water temperature and its quality, then the wind and the air quality.
     private var waterAndWind: some View {
-        HStack(spacing: 8) {
-            if let w = g.waterTempF {
-                Label { Text(Temperature.degrees(w, fahrenheit: entry.fahrenheit)) } icon: {
-                    // Green or red for the city's water quality sample, as in the app's water icon.
-                    Image(systemName: "water.waves").foregroundStyle(qualityColor ?? Palette.secondary)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                if let w = g.waterTempF {
+                    Label { Text(Temperature.degrees(w, fahrenheit: entry.fahrenheit)) } icon: {
+                        Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp)
+                    }
+                }
+                // "Good" or "Poor", in green or red: the city's latest water quality sample.
+                if let q = g.quality {
+                    Text(q.over ? "Poor" : "Good").foregroundStyle(q.over ? Palette.red : Palette.green)
                 }
             }
-            if let kt = g.windKt {
-                Label([String(kt) + " kt", g.windFrom].compactMap { $0 }.joined(separator: " "), systemImage: "wind")
+            HStack(spacing: 6) {
+                if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }
+                if let aqi = g.aqi {
+                    Text("AQI \(aqi)").foregroundStyle(Palette.aqi(AirQualityCategory(aqi: Double(aqi))))
+                }
             }
         }
         .labelStyle(SmallLabelStyle())
         .font(.caption.weight(.medium))
         .lineLimit(1).minimumScaleFactor(0.7)
-        .padding(.top, 2)
     }
-
 
     /// "4.2 ft rising"
     private var tideText: String? {

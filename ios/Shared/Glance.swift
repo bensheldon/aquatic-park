@@ -26,6 +26,8 @@ struct Glance: Equatable {
     /// Where the wind comes from, as a compass point ("WNW").
     var windFrom: String?
     var rainChance: Int?
+    /// The US Air Quality Index, modeled.
+    var aqi: Int?
     /// The city's water quality sample in effect at `time`.
     var quality: CitySample?
     var sky: String?
@@ -60,6 +62,7 @@ struct Glance: Equatable {
         }
         quality = QualityBand.sample(f.citySamples ?? (f.citySample.map { [$0] } ?? []), at: time)
         airTempF = covered(f.tempF)
+        aqi = covered(f.airQuality).map { Int($0.rounded()) }
         windKt = covered(f.windMph).map(Parsers.knots)
         rainChance = covered(f.rainPct).map { Int($0.rounded()) }
         if let hour = f.hours?.last(where: { $0.t <= time }), time.timeIntervalSince(hour.t) <= 3600 {
@@ -82,6 +85,14 @@ struct Glance: Equatable {
         guard let next else { return nil }
         let name = next.type == "slack" ? "Slack" : "Max \(next.type)"
         return "\(name) \(Self.clock(next.t))"
+    }
+
+    /// An arrow pointing where the wind blows to ("↘" for a wind from the NW), as in the app.
+    var windArrow: String? {
+        guard let from = windFrom, let deg = Parsers.compassDegrees(from) else { return nil }
+        let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+        let d = (deg + 180).truncatingRemainder(dividingBy: 360)
+        return arrows[Int((d + 22.5) / 45) % 8]
     }
 
     /// "Good · 3d" or "Poor · today": the city sample's result and how old it is.

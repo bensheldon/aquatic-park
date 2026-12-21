@@ -60,8 +60,13 @@ final class GlanceTests: XCTestCase {
         XCTAssertNil(Glance(at: at(3.1), feeds: feeds).waterTempF)
     }
 
-    func testWindInKnots() {
-        XCTAssertEqual(Glance(at: at(1), feeds: feeds).windKt, 10)
+    func testWindInKnotsWithAnArrowForWhereItBlows() {
+        var f = feeds
+        f.hours = [HourForecast(t: at(0), temp: 60, wind: "NW 10", sky: "Sunny")]
+        let g = Glance(at: at(0.5), feeds: f)
+        XCTAssertEqual(g.windKt, 10)
+        XCTAssertEqual(g.windFrom, "NW")
+        XCTAssertEqual(g.windArrow, "↘")
     }
 
     func testTheTimelineIsEveryQuarterHourForTwelveHoursWhileThereIsData() {
