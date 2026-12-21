@@ -135,3 +135,93 @@ struct CurrentOverlay: View {
         .allowsHitTesting(false)
     }
 }
+
+/// The tide over the whole data range, drawn once into its scroll view's content, like
+/// `CurrentTrack`: `start` at `x0`, `pph` points per hour. The marker is drawn over it.
+struct TideTrack: View, Equatable {
+    let hilo: [Event]
+    let curve: [Point]
+    let start: Date
+    let x0: CGFloat
+    let pph: CGFloat
+
+    var body: some View {
+        Canvas(rendersAsynchronously: true) { ctx, size in draw(ctx, size) }
+    }
+
+    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        // The same insets as TideChart.
+        let top: CGFloat = 18, bottom = size.height - 20
+        // An axis over the track's whole width, so x(t) = x0 + hours × pph.
+        let end = start.addingTimeInterval(Double((size.width - x0) / pph) * 3600)
+        let begin = start.addingTimeInterval(-Double(x0 / pph) * 3600)
+        let axis = TimeAxis(range: begin...end, left: 0, right: size.width)
+        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
+        guard curve.count >= 2 else { return }
+        let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
+        let span = max(hi - lo, 0.5)
+        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
+
+        var line = Path(), area = Path()
+        var lastX: CGFloat = 0
+        for p in curve {
+            let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+            if line.isEmpty { line.move(to: pt); area.move(to: CGPoint(x: pt.x, y: bottom)) } else { line.addLine(to: pt) }
+            area.addLine(to: pt); lastX = pt.x
+        }
+        area.addLine(to: CGPoint(x: lastX, y: bottom)); area.closeSubpath()
+        ctx.fill(area, with: .linearGradient(Gradient(colors: [Palette.tide.opacity(110 / 255), Palette.tide.opacity(10 / 255)]),
+                                             startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
+        ctx.stroke(line, with: .color(Palette.tide), lineWidth: 2.5)
+        // The high and low labels are drawn over the track by TideLabels, so they can stay on screen.
+    }
+}
+
+/// The tide's high and low labels, redrawn every frame over the track so a label at the edge is
+/// pushed in to stay readable. They're cached images (see `haloText`), so this is cheap.
+struct TideLabels: View {
+    let hilo: [Event]
+    let curve: [Point]
+    let marker: Date
+    let pph: CGFloat
+
+    var body: some View {
+        Canvas { ctx, size in
+            let top: CGFloat = 18, bottom = size.height - 20, mid = (size.width / 2).rounded()
+            guard curve.count >= 2 else { return }
+            let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
+            let span = max(hi - lo, 0.5)
+            func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
+            for e in hilo {
+                let ex = mid + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
+                guard ex > -60, ex < size.width + 60 else { continue }
+                let x = min(max(ex, 26), size.width - 26)
+                let isHigh = e.type == "H"
+                let ly = isHigh ? max(y(e.v) - 10, top + 2) : min(y(e.v) + 10, bottom - 6)
+                ctx.haloText((isHigh ? "H " : "L ") + Parsers.clock(e.t), at: CGPoint(x: x, y: ly), color: Palette.tideLabel)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The marker at the center of a sideways track, and, during time travel, a line at the real now.
+struct TrackMarker: View {
+    let marker: Date
+    let pph: CGFloat
+    var markerColor: Color = .white
+    var top: CGFloat = 18, bottomInset: CGFloat = 20
+
+    var body: some View {
+        Canvas { ctx, size in
+            let bottom = size.height - bottomInset, nx = (size.width / 2).rounded()
+            let traveling = markerColor != .white
+            if traveling {
+                let x = nx + CGFloat(AppClock.now().timeIntervalSince(marker) / 3600) * pph
+                if x > 0, x < size.width { ctx.nowLine(x: x, top: top, bottom: bottom) }
+            }
+            ctx.marker(from: CGPoint(x: nx, y: top - 4), to: CGPoint(x: nx, y: bottom), traveling: traveling)
+        }
+        .allowsHitTesting(false)
+    }
+}

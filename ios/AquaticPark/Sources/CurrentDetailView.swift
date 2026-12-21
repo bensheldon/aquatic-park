@@ -353,7 +353,12 @@ struct CurrentDetailView: View {
                 Group {
                     switch panel {
                     case .tide:
-                        TideChart(hilo: store.tideHiLo, curve: store.tide, marker: time, range: window(time), markerColor: color)
+                        // The tide itself is drawn once, inside the scroll view below; only the marker and
+                        // the high and low labels here.
+                        ZStack {
+                            TideLabels(hilo: store.tideHiLo, curve: store.tide, marker: time, pph: pph)
+                            TrackMarker(marker: time, pph: pph, markerColor: color)
+                        }
                     case .weather:
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
                                      hours: store.hours, marker: time, range: window(time), markerColor: color)
@@ -367,8 +372,20 @@ struct CurrentDetailView: View {
                     }
                 }
                 .allowsHitTesting(false)
+                // The marker goes over the tide track, which lives in the scroll view.
+                .zIndex(panel == .tide ? 1 : 0)
                 ScrollView(.horizontal) {
-                    scrollSurface.frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
+                    ZStack {
+                        if panel == .tide {
+                            // Drawn once; the scroll view moves it. The marker sits at the middle.
+                            TideTrack(hilo: store.tideHiLo, curve: store.tide, start: bounds.lowerBound,
+                                      x0: (geo.size.width / 2).rounded(), pph: pph)
+                                .equatable()
+                                .allowsHitTesting(false)
+                        }
+                        scrollSurface
+                    }
+                    .frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
                 }
                 .scrollIndicators(.hidden)
                 .scrollPosition($tideScroll)
