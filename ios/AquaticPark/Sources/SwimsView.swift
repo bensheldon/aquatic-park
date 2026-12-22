@@ -210,6 +210,16 @@ struct SwimEditor: View {
                 // Each entry: how many hours before, and the time that comes to, which updates with
                 // the hours and the swim's time. The choices show their times too.
                 Section {
+                    // What the Live Activity shows before the swim.
+                    LabeledContent("Conditions") {
+                        Picker("Conditions", selection: $session.currentConditions) {
+                            Text("Show now").tag(true)
+                            Text("Show scheduled").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        .accessibilityIdentifier("conditionsChoice")
+                    }
                     ForEach(session.hoursBefore, id: \.self) { h in
                         HStack {
                             Menu {

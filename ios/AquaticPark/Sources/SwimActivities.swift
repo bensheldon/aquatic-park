@@ -19,9 +19,11 @@ import Foundation
         let fahrenheit = Temperature.fahrenheit(saved: AppGroup.defaults.string(forKey: Temperature.key) ?? "")
         // Before the swim, the conditions predicted for its start; after it starts, the latest. With
         // no push server, the latest only arrive when the app runs (a refresh or background refresh).
-        func content(_ start: Date) -> ActivityContent<SwimConditions> {
-            let t = SwimPlanner.conditionsTime(start: start, now: now)
-            return ActivityContent(state: SwimConditions(Glance(at: t, feeds: DayFeed.feeds(at: t, latest: feeds, days: days)), fahrenheit: fahrenheit), staleDate: t > start ? t + 3600 : start)
+        // "Now" and after the start: marked stale an hour after the time of its numbers.
+        func content(_ start: Date, appears: Date, current: Bool) -> ActivityContent<SwimConditions> {
+            let t = SwimPlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
+            let live = current || t > start
+            return ActivityContent(state: SwimConditions(Glance(at: t, feeds: DayFeed.feeds(at: t, latest: feeds, days: days)), fahrenheit: fahrenheit), staleDate: live ? t + 3600 : start)
         }
 
         for activity in activities where plan.end.contains(activity.attributes.occurrenceID) {
@@ -30,23 +32,26 @@ import Foundation
             await activity.end(nil, dismissalPolicy: activity.attributes.start <= now ? .default : .immediate)
         }
         for activity in activities where !plan.end.contains(activity.attributes.occurrenceID) {
-            let new = content(activity.attributes.start)
+            let a = activity.attributes
+            let new = content(a.start, appears: a.appears ?? a.start, current: a.current ?? false)
             if new.state != activity.content.state { await activity.update(new) }
         }
         for alert in plan.request {
             let o = alert.occurrence
-            let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay)
+            let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay,
+                                                    current: o.session.currentConditions, appears: alert.startAt ?? now)
+            let initial = content(o.start, appears: alert.startAt ?? now, current: o.session.currentConditions)
             let name = o.session.label.isEmpty ? "Swim" : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
             let alertConfig = AlertConfiguration(title: "Swim in \(hours)", body: "\(name) \(when)", sound: .default)
             do {
                 if let startAt = alert.startAt {
-                    _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil,
+                    _ = try Activity.request(attributes: attributes, content: initial, pushType: nil,
                                              style: .standard, alertConfiguration: alertConfig,
                                              start: startAt)
                 } else {
-                    _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil)
+                    _ = try Activity.request(attributes: attributes, content: initial, pushType: nil)
                 }
                 log.requested([alert], now: now)
             } catch let error as ActivityAuthorizationError where error == .targetMaximumExceeded || error == .globalMaximumExceeded {

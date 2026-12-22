@@ -22,7 +22,7 @@ struct SwimLiveActivity: Widget {
                     Text(a.timeText).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(a.label.isEmpty ? "Swim" : a.label)
+                    Text((a.label.isEmpty ? "Swim" : a.label) + " · " + a.conditionsLabel(c))
                         .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -60,8 +60,6 @@ struct SwimArrow: View {
 struct SwimConditionsView: View {
     let state: SwimConditions
     var start: Date? = nil
-    /// After the swim starts, the time of the conditions shown, so old ones read as old.
-    private var laterTime: Date? { start.flatMap { state.time > $0 ? state.time : nil } }
     var body: some View {
         if let speed = state.speedText {
             VStack(alignment: .leading, spacing: 3) {
@@ -80,9 +78,6 @@ struct SwimConditionsView: View {
                 }
                 .labelStyle(SmallLabelStyle())
                 .font(.subheadline.weight(.medium))
-                if let at = laterTime {
-                    Text("Conditions at \(Glance.clock(at))").font(.caption).foregroundStyle(Palette.secondary)
-                }
             }
             .lineLimit(1).minimumScaleFactor(0.8)
         } else {
@@ -100,7 +95,8 @@ struct SwimLockScreenView: View {
                 SwimArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(attributes.label.isEmpty ? "Swim" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
-                    Text("Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
+                    // Which conditions these are: "For 4:00 pm", or "As of 2:05 pm".
+                    Text(attributes.conditionsLabel(state)).font(.subheadline).foregroundStyle(Palette.secondary)
                 }
                 Spacer(minLength: 4)
                 Text(attributes.timeText).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
@@ -108,5 +104,12 @@ struct SwimLockScreenView: View {
             SwimConditionsView(state: state, start: attributes.start)
         }
         .padding(16)
+    }
+}
+
+extension SwimActivityAttributes {
+    /// "For 4:00 pm", or "As of 2:05 pm".
+    func conditionsLabel(_ c: SwimConditions) -> String {
+        SwimPlanner.conditionsLabel(start: start, time: c.time, current: current ?? false)
     }
 }

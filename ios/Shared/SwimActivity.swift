@@ -45,6 +45,10 @@ struct SwimActivityAttributes: ActivityAttributes {
     var start: Date
     /// It appears on a day before the swim's, so it shows the swim's day ("Tue 6:30 am").
     var prep = false
+    /// "Now" rather than "At swim" (optional, so activities from build 34 still decode).
+    var current: Bool?
+    /// When it appears, for "Now"'s time before it's first updated.
+    var appears: Date?
 
     /// "Tue": the swim's day, as a preparation shows it.
     static func day(_ t: Date) -> String { dayFormatter.string(from: t) }

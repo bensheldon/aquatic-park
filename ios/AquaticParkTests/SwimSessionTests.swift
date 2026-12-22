@@ -194,10 +194,56 @@ final class SwimSessionTests: XCTestCase {
                        "Each appears that many hours before your swim. One shows at a time: each ends when the next appears. iOS ends a Live Activity after 8 hours, so there can be a gap. The last stays until 8 hours after it appears.")
     }
 
+    func testAtSwimShowsTheForecastForTheSwimsStart() {
+        let start = sf(2026, 12, 23, 16), appears = sf(2026, 12, 23, 14)
+        // Scheduled the night before, updated at 2:30 pm: always the forecast for 4 pm.
+        for now in [sf(2026, 12, 22, 21), sf(2026, 12, 23, 14, 30)] {
+            let t = SwimPlanner.conditionsTime(start: start, appears: appears, now: now, current: false)
+            XCTAssertEqual(t, start)
+            XCTAssertEqual(SwimPlanner.conditionsLabel(start: start, time: t, current: false), "For 4:00 pm")
+        }
+    }
+
+    func testNowShowsTheConditionsWhenItLastUpdatedWithTheirTime() {
+        let start = sf(2026, 12, 23, 16), appears = sf(2026, 12, 23, 14)
+        // Scheduled the night before for 2 pm, it can only carry the forecast for 2 pm.
+        let scheduled = SwimPlanner.conditionsTime(start: start, appears: appears, now: sf(2026, 12, 22, 21), current: true)
+        XCTAssertEqual(scheduled, appears)
+        XCTAssertEqual(SwimPlanner.conditionsLabel(start: start, time: scheduled, current: true), "As of 2:00 pm")
+        // A refresh at 3:10 pm brings it up to then.
+        let later = SwimPlanner.conditionsTime(start: start, appears: appears, now: sf(2026, 12, 23, 15, 10), current: true)
+        XCTAssertEqual(later, sf(2026, 12, 23, 15, 10))
+        XCTAssertEqual(SwimPlanner.conditionsLabel(start: start, time: later, current: true), "As of 3:10 pm")
+    }
+
+    func testAfterTheSwimStartsBothShowTheLatest() {
+        let start = sf(2026, 12, 23, 16), appears = sf(2026, 12, 23, 14), now = sf(2026, 12, 23, 17, 5)
+        for current in [false, true] {
+            let t = SwimPlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
+            XCTAssertEqual(t, now)
+            XCTAssertEqual(SwimPlanner.conditionsLabel(start: start, time: t, current: current), "As of 5:05 pm")
+        }
+    }
+
+    func testTheConditionsChoiceIsSavedAndReschedules() throws {
+        var s = SwimSession(start: sf(2026, 12, 23, 16))
+        XCTAssertFalse(s.currentConditions)
+        let before = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 9), existing: []).request.map(\.id)
+        s.currentConditions = true
+        XCTAssertEqual(try JSONDecoder().decode(SwimSession.self, from: JSONEncoder().encode(s)).currentConditions, true)
+        let after = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 9), existing: before)
+        XCTAssertEqual(after.end, before)
+        XCTAssertEqual(after.request.count, 1)
+        XCTAssertEqual(SwimActivityLog.occurrence(of: after.request[0].id), after.request[0].occurrence.id)
+        // Swims saved before this choice keep "At swim".
+        let json = #"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[],"hoursBefore":[2]}"#
+        XCTAssertFalse(try JSONDecoder().decode(SwimSession.self, from: Data(json.utf8)).currentConditions)
+    }
+
     func testAfterTheStartTheActivityShowsTheLatestConditions() {
         let start = sf(2026, 12, 22, 16)
-        XCTAssertEqual(SwimPlanner.conditionsTime(start: start, now: sf(2026, 12, 22, 13)), start)
-        XCTAssertEqual(SwimPlanner.conditionsTime(start: start, now: sf(2026, 12, 22, 17)), sf(2026, 12, 22, 17))
+        XCTAssertEqual(SwimPlanner.conditionsTime(start: start, appears: start - 7200, now: sf(2026, 12, 22, 13), current: false), start)
+        XCTAssertEqual(SwimPlanner.conditionsTime(start: start, appears: start - 7200, now: sf(2026, 12, 22, 17), current: false), sf(2026, 12, 22, 17))
     }
 
     func testTheActivityCarriesTheConditionsWhereTheDataReaches() {

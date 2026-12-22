@@ -17,18 +17,24 @@ struct SwimSession: Codable, Identifiable, Equatable, Hashable {
         didSet { hoursBefore = SwimPlanner.normalized(hoursBefore) }
     }
 
+    /// What the Live Activity shows before the swim: the conditions now ("Show now"), or those
+    /// forecast for the swim's start ("Show scheduled", the default).
+    var currentConditions = false
+
     init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
-         hoursBefore: [Int] = [SwimPlanner.defaultHours]) {
+         hoursBefore: [Int] = [SwimPlanner.defaultHours], currentConditions: Bool = false) {
         self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
         self.hoursBefore = SwimPlanner.normalized(hoursBefore)
+        self.currentConditions = currentConditions
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, leadHours, prepTime }
+    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, currentConditions, leadHours, prepTime }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(label, forKey: .label); try c.encode(start, forKey: .start)
         try c.encode(weekdays, forKey: .weekdays); try c.encode(hoursBefore, forKey: .hoursBefore)
+        try c.encode(currentConditions, forKey: .currentConditions)
     }
 
     /// Sessions saved by builds 32 and 33 had one "Appears" choice (or none: 4 hours, or build
@@ -40,6 +46,7 @@ struct SwimSession: Codable, Identifiable, Equatable, Hashable {
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
         start = try c.decode(Date.self, forKey: .start)
         weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? []
+        currentConditions = try c.decodeIfPresent(Bool.self, forKey: .currentConditions) ?? false
         if let hours = try c.decodeIfPresent([Int].self, forKey: .hoursBefore) {
             hoursBefore = SwimPlanner.normalized(hours)
             return
@@ -212,6 +219,9 @@ enum SwimPlanner {
             }
         }
         parts.append("The last stays until 8 hours after it appears.")
+        if s.currentConditions {
+            parts.append("Show now shows the conditions as of when the app last updated it, with their time.")
+        }
         return parts.joined(separator: " ")
     }
 
@@ -229,9 +239,20 @@ enum SwimPlanner {
         var end: [String]
     }
 
-    /// The time whose conditions a swim's Live Activity shows: the swim's start until then, and
-    /// after that, now.
-    static func conditionsTime(start: Date, now: Date) -> Date { max(start, now) }
+    /// The time whose conditions a swim's Live Activity shows. "At swim": the swim's start. "Now":
+    /// the time it's updated, or, scheduled ahead, the time it appears, since its content can only
+    /// change when the app runs. After the swim starts, both show the latest.
+    static func conditionsTime(start: Date, appears: Date, now: Date, current: Bool) -> Date {
+        if now >= start { return now }
+        return current ? max(now, appears) : start
+    }
+
+    /// What the Live Activity says the conditions are: "For 4:00 pm", the forecast for the start,
+    /// or "As of 2:05 pm", the time of the numbers, so old ones never pass for live.
+    static func conditionsLabel(start: Date, time: Date, current: Bool) -> String {
+        func clock(_ t: Date) -> String { Glance.clock(t).replacingOccurrences(of: "\u{00A0}", with: " ") }
+        return !current && time <= start ? "For \(clock(start))" : "As of \(clock(time))"
+    }
 
     /// A swim's Live Activities, earliest first, each ending when the next appears.
     static func alerts(_ o: SwimOccurrence) -> [SwimAlert] {
@@ -241,7 +262,8 @@ enum SwimPlanner {
             let full = at + TimeInterval(totalHours * 3600)
             let end = i + 1 < starts.count ? min(full, starts[i + 1].1) : full
             return SwimAlert(occurrence: o, hours: hours, startAt: at, endAt: end,
-                             otherDay: !SwimSession.calendar.isDate(at, inSameDayAs: o.start), id: "\(o.id)|h\(hours)")
+                             otherDay: !SwimSession.calendar.isDate(at, inSameDayAs: o.start),
+                             id: "\(o.id)|h\(hours)\(o.session.currentConditions ? "now" : "")")
         }
     }
 
