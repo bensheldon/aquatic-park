@@ -8,6 +8,7 @@ Hacking my own Meta Portal (Android 10 smart display) into a photo frame.
 - [Setup from scratch](docs/setup.md): toolchain, adb over USB then Wi-Fi, install
 - [Using the frame](docs/using.md): tap zones, uploading from a phone, removing photos
 - [Development](docs/development.md): code layout, build loop, self-update without adb, HTTP API, Portal constraints
+- [Data feeds](docs/data-feeds.md): every external API (tides, currents, weather, water quality, webcam)
 - [Gotchas](docs/gotchas.md): adb quirks after reboots, networking, AirDrop
 
 ## Notes (device findings)
