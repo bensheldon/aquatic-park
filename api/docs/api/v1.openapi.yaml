@@ -32,6 +32,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Bay"
+  /v1/days/{date}.json:
+    get:
+      summary: The forecasts for one day in San Francisco
+      description: |
+        Published for today in San Francisco and the next 7 days, so the app fetches only the days
+        that have swims. Each list runs from 12 hours before the day to 12 hours after it. A list
+        is empty where its source doesn't reach that far ahead.
+      operationId: getDay
+      parameters:
+        - name: date
+          in: path
+          required: true
+          description: A day in San Francisco, as YYYY-MM-DD.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The day's forecasts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Day"
 components:
   schemas:
     Time:
@@ -196,6 +217,52 @@ components:
               feed: { type: string }
               source: { type: string }
               error: { type: string }
+    Day:
+      type: object
+      required: [version, generatedAt, date, timeZone, tide, current, waterTemp, weather]
+      properties:
+        version: { const: 1 }
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        fetchedAt:
+          oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
+        date: { type: string, format: date }
+        timeZone: { type: string }
+        tide:
+          type: object
+          required: [hilo]
+          properties:
+            hilo: { $ref: "#/components/schemas/Events" }
+        current:
+          type: object
+          required: [curve, events]
+          properties:
+            curve: { $ref: "#/components/schemas/Points" }
+            events: { $ref: "#/components/schemas/Events" }
+        waterTemp:
+          type: object
+          required: [history]
+          properties:
+            history: { $ref: "#/components/schemas/Points" }
+        weather:
+          type: object
+          required: [hourly, temperatureF, rainChance, windMph, skyCover, airQuality]
+          properties:
+            hourly:
+              type: array
+              items:
+                type: object
+                required: [t, temp, windDir, windMph, sky]
+                properties:
+                  t: { $ref: "#/components/schemas/Time" }
+                  temp: { type: number }
+                  windDir: { type: string }
+                  windMph: { type: number }
+                  sky: { type: string }
+            temperatureF: { $ref: "#/components/schemas/Points" }
+            rainChance: { $ref: "#/components/schemas/Points" }
+            windMph: { $ref: "#/components/schemas/Points" }
+            skyCover: { $ref: "#/components/schemas/Points" }
+            airQuality: { $ref: "#/components/schemas/Points" }
     Bay:
       type: object
       required: [version, fetchedAt, stations]

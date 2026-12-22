@@ -26,9 +26,9 @@ module Sources
   SFBOFS = "https://opendap.co-ops.nos.noaa.gov/thredds/dodsC/NOAA/SFBOFS/MODELS"
   SFBOFS_STATION = "941-4305" # North Point, Pier 41
   # Open-Meteo's air quality forecast (from the CAMS model) at Aquatic Park: hourly US AQI, a day
-  # back and 3 days ahead. No key needed.
+  # back and 5 days ahead. No key needed.
   AIR_QUALITY = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.8065&longitude=-122.4233" \
-                "&hourly=us_aqi&past_days=1&forecast_days=3&timezone=UTC"
+                "&hourly=us_aqi&past_days=1&forecast_days=5&timezone=UTC"
   FALLBACK_STREAM = "pIcWHvl_1SE"
   GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed skyCover].freeze
 
@@ -79,9 +79,10 @@ module Sources
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
   # The big NWS responses are trimmed to the fields we use; everything else is stored as-is.
   def fetch_raw(now)
-    cur = "station=SFB1204&bin=18&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=86"
+    # A day back and 9 ahead, so v1/days covers the next 8 days in San Francisco.
+    cur = "station=SFB1204&bin=18&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=240"
     sources = {
-      "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=120")) },
+      "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=276")) },
       "noaa-current-curve" => -> { get(noaa_url("#{cur}&interval=30")) },
       "noaa-current-events" => -> { get(noaa_url("#{cur}&interval=max_slack")) },
       "nws-hourly" => -> { trim_hourly(get("#{NWS_POINT}/forecast/hourly")) },

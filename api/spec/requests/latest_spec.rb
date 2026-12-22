@@ -48,6 +48,41 @@ RSpec.describe "v1 API" do
     end
   end
 
+  describe "GET /v1/days/:date.json" do
+    let(:date) { fetched_at.in_time_zone(DayPayload::ZONE).to_date }
+
+    it "returns one day's forecasts, conforming to the schema" do
+      get "/v1/days/#{date.iso8601}.json"
+      expect(response).to conform_schema(200)
+      body = response.parsed_body
+      expect(body).to include("version" => 1, "date" => date.iso8601, "timeZone" => "America/Los_Angeles")
+      day = Time.find_zone!(DayPayload::ZONE).local(date.year, date.month, date.day)
+      times = body.dig("current", "curve").map { Time.zone.parse(_1["t"]) }
+      expect(times).not_to be_empty
+      expect(times).to all(be >= day - 12.hours).and(all(be < day + 36.hours))
+    end
+
+    it "has empty lists, not missing ones, for a day past the data" do
+      get "/v1/days/#{(date + 30).iso8601}.json"
+      expect(response).to conform_schema(200)
+      expect(response.parsed_body.dig("current", "curve")).to eq []
+    end
+
+    it "publishes today in San Francisco and the next 7 days" do
+      dates = DayPayload.dates(Time.zone.parse("2026-12-22T07:30:00Z"))
+      expect(dates.first).to eq Date.new(2026, 12, 21)
+      expect(dates.size).to eq 8
+    end
+  end
+
+  describe "GET /v1/latest.json keeps the current and tide to 3 days" do
+    it "leaves out what's further ahead" do
+      get "/v1/latest.json"
+      last = response.parsed_body.dig("current", "curve").map { Time.zone.parse(_1["t"]) }.max
+      expect(last).to be <= fetched_at + 3.days
+    end
+  end
+
   describe "GET /v1/bay.json" do
     it "returns the bay stations" do
       get "/v1/bay.json"

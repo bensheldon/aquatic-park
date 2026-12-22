@@ -5,6 +5,9 @@
 # Sections that can't be built are left out and listed under "failed".
 class LatestPayload
   PAST = 48.hours
+  # The current and tide reach far ahead for v1/days; latest.json keeps them to 3 days, about
+  # what it had before, so it stays small.
+  FUTURE = 3.days
   # Water quality is sampled about weekly; the app shows the last few samples.
   QUALITY_PAST = 120.days
   QUALITY_SOURCES = %w[datasf-entero bwtf-replay bwtf-surfrider].freeze
@@ -45,22 +48,23 @@ class LatestPayload
   private
 
   # A stored series from 48 hours back, without the storage fields.
-  def points(source, key, *fields)
+  def points(source, key, *fields, future: nil)
     list = @series.dig(source, key) or raise "no #{source} #{key}"
     from = (@now - PAST).utc.iso8601
-    list.select { |p| p["t"] >= from }.map { |p| p.slice("t", *fields) }
+    to = future && (@now + future).utc.iso8601
+    list.select { |p| p["t"] >= from && (to.nil? || p["t"] <= to) }.map { |p| p.slice("t", *fields) }
   end
 
   def tide
     { "station" => "9414305", "name" => "North Point, Pier 41", "datum" => "MLLW", "units" => "ft",
-      "hilo" => points("noaa-tide-hilo", "hilo", "type", "v") }
+      "hilo" => points("noaa-tide-hilo", "hilo", "type", "v", future: FUTURE) }
   end
 
   def current
     { "station" => "SFB1204", "name" => "Alcatraz Island, southwest of", "bin" => 18, "depthFt" => 2, "units" => "kt",
       "note" => "positive = flood, negative = ebb",
-      "curve" => points("noaa-current-curve", "curve", "v"),
-      "events" => points("noaa-current-events", "events", "type", "v") }
+      "curve" => points("noaa-current-curve", "curve", "v", future: FUTURE),
+      "events" => points("noaa-current-events", "events", "type", "v", future: FUTURE) }
   end
 
   # NOAA's SFBOFS model at Pier 41. "latest" is the hour at or before now.
