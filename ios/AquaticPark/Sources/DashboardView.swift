@@ -102,7 +102,7 @@ struct DashboardView: View {
                 }
             }
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
-                .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon)) } }
+                .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon(selected: tab == .current))) } }
                 .tag(Tab.current)
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .conditions) }
             .tag(Tab.water)
@@ -115,14 +115,14 @@ struct DashboardView: View {
                 .tabItem { Label { Text(title(.schedule, "Schedule")) } icon: { icon(.schedule, Image(systemName: "figure.open.water.swim")) } }
                 .tag(Tab.schedule)
             }
-            // Controls in every tab, and in the sheets they open, are blue. Without this they take
-            // the tab bar's tint below, which is green on an ebb.
+            // Controls in every tab, and in the sheets they open. Without this they take the tab
+            // bar's tint below, which turns gray during a refresh.
             .tint(Palette.control)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: reloadTaps)
-        // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
+        // The selected tab is the same blue as the controls, whatever the current is doing.
         // Gray while the selected tab shows "Loading" or "Offline", to match its gray icon.
-        .tint(store.userRefresh == .idle ? preview.currentColor : Color(uiColor: Palette.secondaryUIColor))
+        .tint(store.userRefresh == .idle ? Palette.control : Color(uiColor: Palette.secondaryUIColor))
         // Turns the refresh arrow 30 times a second, only while a refresh runs.
         .task(id: store.userRefresh == .loading) {
             while store.userRefresh == .loading, !Task.isCancelled {
@@ -253,7 +253,8 @@ struct DashboardView: View {
     }
 
     /// Wavy arrow matching the chart: ebb points left, flood right, slack is a wave with no head.
-    var currentIcon: UIImage {
+    /// In the current's color, or in the selected tab's blue.
+    func currentIcon(selected: Bool) -> UIImage {
         let v = velocity ?? 0
         // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
         let dir: Int = velocity == nil || abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
@@ -261,9 +262,9 @@ struct DashboardView: View {
         let tilt = dir == 0 ? 0 : (CurrentTilt.degrees(at: now, events: store.currentEvents) / 5).rounded() * 5
         // Shaft length for the speed, in tenths, for the same reason.
         let length = (CurrentTilt.length(speed: v, at: now, events: store.currentEvents) * 10).rounded() / 10
-        let key = "\(dir) \(Int(tilt)) \(length)"
+        let key = "\(dir) \(Int(tilt)) \(length) \(selected)"
         if let cached = Self.arrowCache[key] { return cached }
-        let img = Self.wavyArrow(direction: dir, color: UIColor(currentColor), tilt: tilt, length: length)
+        let img = Self.wavyArrow(direction: dir, color: UIColor(selected ? Palette.control : currentColor), tilt: tilt, length: length)
         Self.arrowCache[key] = img
         return img
     }
