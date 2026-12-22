@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
 # Uploads the app to TestFlight from the current commit, then tags that commit build-N with the
 # build number App Store Connect gave it, and pushes the tag. Run from main, with everything
-# committed and pushed, and the Mac awake and unlocked (Xcode's sign-in is in the login keychain).
+# committed and pushed.
 #
 #   bin/testflight
+#
+# It signs in to App Store Connect with an API key, not Xcode's account, so it doesn't need Xcode's
+# sign-in. Code signing still uses the Apple Distribution certificate in the login keychain, so if
+# signing fails while the Mac is locked, unlock it and run again.
+#
+# The key's settings come from environment variables, or else from ~/.appstoreconnect/aquatic-park.env
+# (chmod 600, outside the repo):
+#
+#   ASC_KEY_ID=...      # the Key ID, also in the key's file name
+#   ASC_ISSUER_ID=...   # Users and Access → Integrations → App Store Connect API
+#   ASC_KEY_PATH=...    # optional; defaults to ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
 #
 # The Apple team ID comes from DEVELOPMENT_TEAM, or else from the Apple Distribution certificate in
 # the keychain, so it never goes in git.
@@ -11,6 +22,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM:-$(security find-identity -v -p codesigning | grep -m1 "Apple Distribution" | sed -E 's/.*\(([A-Z0-9]{10})\)".*/\1/')}
 [ -n "$DEVELOPMENT_TEAM" ] || { echo "No Apple Distribution certificate found; set DEVELOPMENT_TEAM." >&2; exit 1; }
+config=${ASC_CONFIG:-$HOME/.appstoreconnect/aquatic-park.env}
+if [ -f "$config" ]; then
+  # Environment variables win over the file.
+  saved_key_id=${ASC_KEY_ID-} saved_issuer_id=${ASC_ISSUER_ID-} saved_key_path=${ASC_KEY_PATH-}
+  # shellcheck disable=SC1090
+  . "$config"
+  ASC_KEY_ID=${saved_key_id:-${ASC_KEY_ID-}} ASC_ISSUER_ID=${saved_issuer_id:-${ASC_ISSUER_ID-}} ASC_KEY_PATH=${saved_key_path:-${ASC_KEY_PATH-}}
+fi
+[ -n "${ASC_KEY_ID-}" ] || { echo "Set ASC_KEY_ID, or put it in $config. See the top of bin/testflight." >&2; exit 1; }
+[ -n "${ASC_ISSUER_ID-}" ] || { echo "Set ASC_ISSUER_ID, or put it in $config. See the top of bin/testflight." >&2; exit 1; }
+ASC_KEY_PATH=${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}
+case "$ASC_KEY_PATH" in /*) ;; *) ASC_KEY_PATH="$PWD/$ASC_KEY_PATH" ;; esac
+[ -r "$ASC_KEY_PATH" ] || { echo "No App Store Connect key at $ASC_KEY_PATH." >&2; exit 1; }
+auth=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID"
+  -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+
 [ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
 commit=$(git rev-parse HEAD)
 git fetch -q origin main
@@ -21,11 +48,11 @@ rm -rf "$out"
 cd ios
 xcodegen generate -q
 xcodebuild archive -quiet -project AquaticPark.xcodeproj -scheme AquaticPark -destination 'generic/platform=iOS' \
-  -archivePath "../$out/AquaticPark.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM"
+  -archivePath "../$out/AquaticPark.xcarchive" "${auth[@]}" DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM"
 log=$(mktemp)
 xcodebuild -exportArchive -archivePath "../$out/AquaticPark.xcarchive" -exportOptionsPlist ExportOptions.plist \
-  -exportPath "../$out/export" -allowProvisioningUpdates 2>&1 | tee "$log" | grep -E "Upload succeeded|EXPORT|error" || true
-grep -q "Upload succeeded" "$log" || { echo "Upload failed. If it says \"missing Xcode-Token\", unlock the Mac and run again." >&2; exit 1; }
+  -exportPath "../$out/export" "${auth[@]}" 2>&1 | tee "$log" | grep -E "Upload succeeded|EXPORT|error" || true
+grep -q "Upload succeeded" "$log" || { echo "Upload failed. If it's a signing error, unlock the Mac and run again; if it's about the key's permissions, the key may need the Admin role." >&2; exit 1; }
 
 # App Store Connect numbers the builds; Xcode's distribution log has the number it used.
 logs=$(grep -oE '/[^ ]+\.xcdistributionlogs' "$log" | head -1)
