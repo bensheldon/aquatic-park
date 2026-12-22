@@ -49,7 +49,9 @@ struct Glance: Equatable {
                 tilt = CurrentTilt.degrees(at: time, events: events)
                 length = CurrentTilt.length(speed: v, at: time, events: events)
             }
-            next = events.filter { $0.t > time }.min { $0.t < $1.t }
+            // At slack, the next slack is the one it's at, so the next event is the peak after it.
+            let atSlack = abs(v) < Self.slack
+            next = events.filter { $0.t > time && !(atSlack && $0.type == "slack") }.min { $0.t < $1.t }
         }
         if let h = covered(f.tide) {
             tide = h

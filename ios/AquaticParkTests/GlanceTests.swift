@@ -39,6 +39,13 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.tilt, 0)
     }
 
+    func testAtSlackTheNextEventIsThePeakNotTheSameSlack() {
+        // Just before the 6 h slack: already 0.0 kt, so "Slack" with "Slack 6:00" under it would repeat itself.
+        let g = Glance(at: at(5.99), feeds: feeds)
+        XCTAssertEqual(g.kind, "Slack")
+        XCTAssertEqual(g.next?.type, "ebb")
+    }
+
     func testTheTideRisesToTheHigh() {
         let g = Glance(at: at(2), feeds: feeds)
         XCTAssertEqual(g.tideRising, true)
