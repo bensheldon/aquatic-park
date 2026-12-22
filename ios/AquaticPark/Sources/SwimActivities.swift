@@ -35,12 +35,11 @@ import Foundation
         }
         for alert in plan.request {
             let o = alert.occurrence
-            let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.prep)
+            let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay)
             let name = o.session.label.isEmpty ? "Swim" : o.session.label
-            let hours = o.session.leadHours == 1 ? "1 hour" : "\(o.session.leadHours) hours"
-            let alertConfig = alert.prep
-                ? AlertConfiguration(title: "\(name) \(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))", body: "Check the conditions to decide whether to swim.", sound: .default)
-                : AlertConfiguration(title: "Swim in \(hours)", body: "\(name) at \(Glance.clock(o.start))", sound: .default)
+            let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
+            let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
+            let alertConfig = AlertConfiguration(title: "Swim in \(hours)", body: "\(name) \(when)", sound: .default)
             do {
                 if let startAt = alert.startAt {
                     _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil,
@@ -50,6 +49,9 @@ import Foundation
                     _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil)
                 }
                 log.requested([alert], now: now)
+            } catch let error as ActivityAuthorizationError where error == .targetMaximumExceeded || error == .globalMaximumExceeded {
+                // iOS is at its limit: the rest wait for the next sync, nearest first.
+                break
             } catch {
                 print("Swim Live Activity not requested: \(error)")
             }
@@ -62,9 +64,7 @@ import Foundation
     static func dismissedSwims(now: Date = AppClock.now()) -> Set<String> {
         let live = Set(Activity<SwimActivityAttributes>.activities
             .filter { $0.activityState == .active || $0.activityState == .pending }.map(\.attributes.occurrenceID))
-        return Set(SwimActivityLog.load().dismissed(live: live, now: now).compactMap { id in
-            id.range(of: "|prep|").map { String(id[..<$0.lowerBound]) } ?? id.range(of: "|swim|").map { String(id[..<$0.lowerBound]) }
-        })
+        return Set(SwimActivityLog.load().dismissed(live: live, now: now).map(SwimActivityLog.occurrence(of:)))
     }
 
     /// "Show on lock screen": asks for a dismissed swim's Live Activity again.

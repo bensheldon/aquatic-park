@@ -100,7 +100,7 @@ struct SwimLockScreenView: View {
                 SwimArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(attributes.label.isEmpty ? "Swim" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
-                    Text(attributes.prep ? "Preparation · Aquatic Park" : "Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
+                    Text("Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
                 }
                 Spacer(minLength: 4)
                 Text(attributes.timeText).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
