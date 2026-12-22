@@ -3,20 +3,16 @@ import BackgroundTasks
 import Foundation
 
 /// Requests, updates and ends the swims' Live Activities, following `SwimPlanner`. Each one is
-/// scheduled to start 4 hours before its swim, so it appears even if the app isn't open then.
+/// scheduled ahead with its start time, so it appears even if the app isn't open then.
 /// There's no push server, so the app updates their conditions when it gets new data.
 @MainActor enum SwimActivities {
     /// Runs on launch, when the sessions change, after each refresh and in a background refresh.
     static func sync(feeds: ParsedFeeds, sessions: [SwimSession] = SwimSessions.load(), now: Date = AppClock.now()) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let lead = SwimPlanner.leadHours()
-        var activities = Activity<SwimActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .pending }
-        // The user changed how long before a swim it appears: the ones still waiting are rescheduled.
-        for activity in activities where activity.activityState == .pending && activity.attributes.leadHours != lead {
-            await activity.end(nil, dismissalPolicy: .immediate)
-        }
-        activities.removeAll { $0.activityState == .pending && $0.attributes.leadHours != lead }
-        let plan = SwimPlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), leadHours: lead)
+        let activities = Activity<SwimActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .pending }
+        var log = SwimActivityLog.load()
+        log.prune(now: now)
+        let plan = SwimPlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), requested: log.ids)
         // Swims beyond v1/latest.json get their day file.
         let starts = activities.map(\.attributes.start) + plan.request.map(\.occurrence.start)
         let days = await DayFeed.load(DayFeed.needed(for: starts, latest: feeds))
@@ -37,20 +33,46 @@ import Foundation
             let new = content(activity.attributes.start)
             if new.state != activity.content.state { await activity.update(new) }
         }
-        for (o, startAt) in plan.request {
-            let attributes = SwimActivityAttributes(occurrenceID: o.id, label: o.session.label, start: o.start, leadHours: lead)
+        for alert in plan.request {
+            let o = alert.occurrence
+            let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.prep)
+            let name = o.session.label.isEmpty ? "Swim" : o.session.label
+            let hours = o.session.leadHours == 1 ? "1 hour" : "\(o.session.leadHours) hours"
+            let alertConfig = alert.prep
+                ? AlertConfiguration(title: "\(name) \(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))", body: "Check the conditions to decide whether to swim.", sound: .default)
+                : AlertConfiguration(title: "Swim in \(hours)", body: "\(name) at \(Glance.clock(o.start))", sound: .default)
             do {
-                if let startAt {
+                if let startAt = alert.startAt {
                     _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil,
-                                             style: .standard, alertConfiguration: AlertConfiguration(title: "Swim in \(lead == 1 ? "1 hour" : "\(lead) hours")", body: "\(o.session.label.isEmpty ? "Swim" : o.session.label) at \(Glance.clock(o.start))", sound: .default),
+                                             style: .standard, alertConfiguration: alertConfig,
                                              start: startAt)
                 } else {
                     _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil)
                 }
+                log.requested([alert], now: now)
             } catch {
                 print("Swim Live Activity not requested: \(error)")
             }
         }
+        log.save()
+    }
+
+    /// The swims (by `SwimOccurrence.id`) whose Live Activity the user dismissed before its time
+    /// was up, so the Swims tab can offer "Show on lock screen".
+    static func dismissedSwims(now: Date = AppClock.now()) -> Set<String> {
+        let live = Set(Activity<SwimActivityAttributes>.activities
+            .filter { $0.activityState == .active || $0.activityState == .pending }.map(\.attributes.occurrenceID))
+        return Set(SwimActivityLog.load().dismissed(live: live, now: now).compactMap { id in
+            id.range(of: "|prep|").map { String(id[..<$0.lowerBound]) } ?? id.range(of: "|swim|").map { String(id[..<$0.lowerBound]) }
+        })
+    }
+
+    /// "Show on lock screen": asks for a dismissed swim's Live Activity again.
+    static func show(_ occurrenceID: String, feeds: ParsedFeeds) async {
+        var log = SwimActivityLog.load()
+        log.forget(occurrence: occurrenceID)
+        log.save()
+        await sync(feeds: feeds)
     }
 
     // MARK: - Background refresh
