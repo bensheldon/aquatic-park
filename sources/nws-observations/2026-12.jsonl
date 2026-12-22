@@ -275,3 +275,5 @@
 {"series":"temperatureF","t":"2026-12-22T12:43:00Z","v":46.4,"kind":"measured"}
 {"series":"temperatureF","t":"2026-12-22T13:43:00Z","v":46.8,"kind":"measured"}
 {"series":"temperatureF","t":"2026-12-22T16:43:00Z","v":46.1,"kind":"measured"}
+{"series":"temperatureF","t":"2026-12-22T17:43:00Z","v":49.3,"kind":"measured"}
+{"series":"temperatureF","t":"2026-12-22T18:43:00Z","v":50.8,"kind":"measured"}
