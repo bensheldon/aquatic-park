@@ -46,6 +46,13 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.next?.type, "ebb")
     }
 
+    func testAtMaxTheNextEventIsTheSlackNotTheSamePeak() {
+        // Just before the 3 h peak of 2 kt: within 5% of it, so "Max flood".
+        let g = Glance(at: at(2.9), feeds: feeds)
+        XCTAssertEqual(g.kind, "Max flood")
+        XCTAssertEqual(g.next?.type, "slack")
+    }
+
     func testTheTideRisesToTheHigh() {
         let g = Glance(at: at(2), feeds: feeds)
         XCTAssertEqual(g.tideRising, true)
