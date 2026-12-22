@@ -36,6 +36,49 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(starts[1].start.timeIntervalSince(starts[0].start), 23 * 3600)
     }
 
+    func testTurningRepeatsOnPreselectsTheDatesWeekday() {
+        // Dec 22, 2026 is a Tuesday.
+        var s = Schedule(start: sf(2026, 12, 22, 16)), days = RepeatDays(s)
+        days.setRepeats(true, for: &s, now: sf(2026, 12, 21))
+        XCTAssertEqual(s.weekdays, [3])
+        // The user didn't choose Tuesday, so with another date, it's that date's weekday.
+        days.setRepeats(false, for: &s, now: sf(2026, 12, 21))
+        s.start = sf(2026, 12, 24, 16)
+        days.setRepeats(true, for: &s, now: sf(2026, 12, 21))
+        XCTAssertEqual(s.weekdays, [5])
+    }
+
+    func testTurningRepeatsOffTakesTheNextUpcomingDate() {
+        // Mondays and Thursdays at 4 pm, saved long ago. Dec 21, 2026 is a Monday.
+        let saved = Schedule(start: sf(2026, 1, 1, 16), weekdays: [2, 5])
+        for (now, next) in [(sf(2026, 12, 21, 15), sf(2026, 12, 21, 16)), (sf(2026, 12, 21, 17), sf(2026, 12, 24, 16))] {
+            var s = saved, days = RepeatDays(s)
+            days.setRepeats(false, for: &s, now: now)
+            XCTAssertFalse(s.repeats)
+            XCTAssertEqual(s.start, next)
+        }
+        // Only today, already started: a week from now.
+        var s = Schedule(start: sf(2026, 1, 1, 16), weekdays: [2]), days = RepeatDays(s)
+        days.setRepeats(false, for: &s, now: sf(2026, 12, 21, 17))
+        XCTAssertEqual(s.start, sf(2026, 12, 28, 16))
+    }
+
+    func testTurningRepeatsOffAndOnKeepsTheChosenDays() {
+        var s = Schedule(start: sf(2026, 1, 1, 16), weekdays: [2, 5]), days = RepeatDays(s)
+        days.toggle(7, for: &s)
+        days.setRepeats(false, for: &s, now: sf(2026, 12, 21))
+        s.start = sf(2026, 12, 23, 16)
+        days.setRepeats(true, for: &s, now: sf(2026, 12, 21))
+        XCTAssertEqual(s.weekdays, [2, 5, 7])
+    }
+
+    func testTheLastSelectedDayCantBeTurnedOff() {
+        var s = Schedule(start: sf(2026, 1, 1, 16), weekdays: [2, 5]), days = RepeatDays(s)
+        days.toggle(2, for: &s)
+        days.toggle(5, for: &s)
+        XCTAssertEqual(s.weekdays, [5])
+    }
+
     func testTheRepeatTextReadsLikeTheClockApp() {
         let t = sf(2027, 1, 1, 8, 40)
         XCTAssertEqual(Schedule(start: t, weekdays: Set(1...7)).repeatText, "Every day")

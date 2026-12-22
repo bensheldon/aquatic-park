@@ -87,6 +87,7 @@ struct DashboardView: View {
             tab = new
         })
         return TabView(selection: selection) {
+            Group {
             // The same Back to now bar as the other tabs, in place of the tab bar, while the summary is away from now.
             page("Live", tab: .live, traveling: livePicked != nil, backToNow: { livePicked = nil },
                  bottom: { date in AnyView(ConditionsSummaryView(store: store, now: date, part: .dial, picked: $livePicked)) }) { date in
@@ -113,6 +114,10 @@ struct DashboardView: View {
             ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
                 .tabItem { Label { Text(title(.schedule, "Schedule")) } icon: { icon(.schedule, Image(systemName: "figure.open.water.swim")) } }
                 .tag(Tab.schedule)
+            }
+            // Controls in every tab, and in the sheets they open, are blue. Without this they take
+            // the tab bar's tint below, which is green on an ebb.
+            .tint(Palette.control)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: reloadTaps)
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
