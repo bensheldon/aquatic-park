@@ -11,6 +11,32 @@ struct SwimSession: Codable, Identifiable, Equatable, Hashable {
     /// The weekdays it repeats on, as `Calendar` numbers it: 1 is Sunday, 7 is Saturday. Empty
     /// means it happens once, on `start`'s date.
     var weekdays: Set<Int> = []
+    /// How many hours before the swim its Live Activity appears: 1 to 7 (see `SwimPlanner`).
+    var leadHours = SwimPlanner.defaultLeadHours
+    /// The time of day of an optional preparation Live Activity, to decide whether to swim: the
+    /// last such time before the swim's own Live Activity appears. For a 6:30 am swim, 8 pm the
+    /// night before; for a 5 pm swim after work, 7 am that morning. Nil means none.
+    var prepTime: Date?
+
+    init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
+         leadHours: Int = SwimPlanner.defaultLeadHours, prepTime: Date? = nil) {
+        self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
+        self.leadHours = leadHours; self.prepTime = prepTime
+    }
+
+    /// Sessions saved before these choices existed get the defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        start = try c.decode(Date.self, forKey: .start)
+        weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? []
+        // Before each session had its own, build 32 had one setting for all of them.
+        let saved = AppGroup.defaults.integer(forKey: "swimLeadHours")
+        let lead = try c.decodeIfPresent(Int.self, forKey: .leadHours) ?? (SwimPlanner.leadChoices.contains(saved) ? saved : SwimPlanner.defaultLeadHours)
+        leadHours = SwimPlanner.leadChoices.contains(lead) ? lead : SwimPlanner.defaultLeadHours
+        prepTime = try c.decodeIfPresent(Date.self, forKey: .prepTime)
+    }
 
     var repeats: Bool { !weekdays.isEmpty }
 
@@ -109,60 +135,109 @@ enum SwimSessions {
     }
 }
 
-/// Decides which swims get a Live Activity. Pure, so tests can give it any time.
+/// One Live Activity to have: a swim's own, or its preparation.
+struct SwimAlert: Equatable {
+    var occurrence: SwimOccurrence
+    /// A preparation, to decide whether to swim, rather than the swim's own.
+    var prep: Bool
+    /// When it should appear, or nil for now.
+    var startAt: Date?
+    /// When the app ends it.
+    var endAt: Date
+    /// Changes when anything about it changes, so an old one is ended and a new one requested.
+    var id: String
+}
+
+/// Decides which Live Activities to have. Pure, so tests can give it any time.
+///
+/// iOS ends a Live Activity 8 hours after it starts, and an app can't extend that. Each session
+/// picks how many of those hours come before the swim (1 to 7, 4 by default); the rest come after
+/// it starts, showing the latest conditions. A session can also have a preparation Live Activity
+/// at a time of day before that, which lasts until the swim's own appears:
+/// - A 6:30 am swim: a preparation at 8 pm the night before, to decide whether to swim in the
+///   morning, then the swim's own at 4:30 am (2 hours before), in case the predictions changed.
+/// - A 5 pm swim after work: a preparation at 7 am that morning, to decide whether to pack the
+///   gear, then the swim's own at 1 pm (4 hours before).
 enum SwimPlanner {
-    /// A swim's Live Activity starts this long before it.
-    /// iOS ends a Live Activity 8 hours after it starts, and an app can't extend that. The user
-    /// picks how many of those hours come before the swim (1 to 7, 4 by default); the rest come
-    /// after it starts, showing the latest conditions.
     static let totalHours = 8
     static let leadChoices = 1...7
     static let defaultLeadHours = 4
-    static let leadKey = "swimLeadHours"
-
-    /// The saved choice, kept within the limits.
-    static func leadHours(_ defaults: UserDefaults = AppGroup.defaults) -> Int {
-        let h = defaults.integer(forKey: leadKey)
-        return leadChoices.contains(h) ? h : defaultLeadHours
-    }
     static func afterHours(lead: Int) -> Int { totalHours - lead }
 
-    /// "Appears 4 hours before your swim and stays 4 hours after it starts."
-    static func explanation(lead: Int) -> String {
+    /// "Appears 2 hours before your swim and stays 6 hours after it starts. The preparation
+    /// appears at 8:00 pm the day before and stays until then. iOS shows a Live Activity for at
+    /// most 8 hours."
+    static func explanation(_ s: SwimSession) -> String {
         func hours(_ n: Int) -> String { n == 1 ? "1 hour" : "\(n) hours" }
-        return "Appears \(hours(lead)) before your swim and stays \(hours(afterHours(lead: lead))) after it starts. iOS shows a Live Activity for at most 8 hours."
+        var parts = ["Appears \(hours(s.leadHours)) before your swim and stays \(hours(afterHours(lead: s.leadHours))) after it starts."]
+        if let prep = s.prepTime {
+            let o = SwimOccurrence(session: s, start: s.start)
+            let at = prepStart(o, clock: prep)
+            let dayBefore = !SwimSession.calendar.isDate(at, inSameDayAs: s.start)
+            parts.append("The preparation appears at \(Glance.clock(at).replacingOccurrences(of: "\u{00A0}", with: " "))\(dayBefore ? " the day before" : "") and stays until then.")
+        }
+        parts.append("iOS shows a Live Activity for at most 8 hours.")
+        return parts.joined(separator: " ")
     }
+
     /// Only swims this soon are scheduled. The app checks again on each launch, refresh and
     /// background refresh, so later swims get scheduled as they come closer.
     static let horizon: TimeInterval = 3 * 24 * 3600
-    /// At most this many Live Activities at once, started or waiting to start.
+    /// At most this many swims at once get Live Activities, started or waiting to start.
     static let limit = 4
 
     struct Plan: Equatable {
-        /// Swims to request a Live Activity for, with when it should start: 4 hours before the
-        /// swim, or now if that's already past (nil).
-        var request: [(occurrence: SwimOccurrence, startAt: Date?)]
-        /// Activities (by occurrence id) to end: their swim was deleted or changed, or started longer ago than the hours it stays after.
+        /// Live Activities to request.
+        var request: [SwimAlert]
+        /// Live Activities (by id) to end: deleted, changed or over.
         var end: [String]
-
-        static func == (a: Plan, b: Plan) -> Bool {
-            a.request.map(\.occurrence) == b.request.map(\.occurrence) && a.request.map(\.startAt) == b.request.map(\.startAt) && a.end == b.end
-        }
     }
 
     /// The time whose conditions a swim's Live Activity shows: the swim's start until then, and
     /// after that, now.
     static func conditionsTime(start: Date, now: Date) -> Date { max(start, now) }
 
-    /// `existing`: the occurrence ids of the Live Activities already requested.
-    static func plan(sessions: [SwimSession], now: Date, existing: [String], leadHours: Int = defaultLeadHours) -> Plan {
-        let lead = TimeInterval(leadHours * 3600), after = TimeInterval(afterHours(lead: leadHours) * 3600)
-        let wanted = Array(SwimOccurrence.upcoming(sessions, from: now - after, to: now + horizon).prefix(limit))
-        let wantedIDs = Set(wanted.map(\.id)), have = Set(existing)
-        let request = wanted.filter { !have.contains($0.id) }.map { o -> (SwimOccurrence, Date?) in
-            let at = o.start - lead
-            return (o, at > now ? at : nil)
+    /// When a swim's own Live Activity appears.
+    static func swimStart(_ o: SwimOccurrence) -> Date { o.start - TimeInterval(o.session.leadHours * 3600) }
+
+    /// The last time `clock` (a time of day) comes before the swim's own Live Activity.
+    static func prepStart(_ o: SwimOccurrence, clock: Date) -> Date {
+        let cal = SwimSession.calendar, c = cal.dateComponents([.hour, .minute], from: clock)
+        let main = swimStart(o)
+        var day = cal.startOfDay(for: main)
+        for _ in 0..<3 {
+            if let t = cal.date(bySettingHour: c.hour ?? 0, minute: c.minute ?? 0, second: 0, of: day), t < main { return t }
+            day = cal.date(byAdding: .day, value: -1, to: day) ?? day - 86400
         }
-        return Plan(request: request.map { (occurrence: $0.0, startAt: $0.1) }, end: existing.filter { !wantedIDs.contains($0) })
+        return main
+    }
+
+    /// Every Live Activity the sessions call for, preparation first.
+    static func alerts(_ o: SwimOccurrence) -> [SwimAlert] {
+        let main = swimStart(o)
+        var out: [SwimAlert] = []
+        if let clock = o.session.prepTime {
+            let at = prepStart(o, clock: clock)
+            let c = SwimSession.calendar.dateComponents([.hour, .minute], from: clock)
+            out.append(SwimAlert(occurrence: o, prep: true, startAt: at, endAt: main,
+                                 id: "\(o.id)|prep|\(c.hour ?? 0):\(c.minute ?? 0)|\(o.session.leadHours)"))
+        }
+        out.append(SwimAlert(occurrence: o, prep: false, startAt: main, endAt: main + TimeInterval(totalHours * 3600),
+                             id: "\(o.id)|swim|\(o.session.leadHours)"))
+        return out
+    }
+
+    /// `existing`: the ids of the Live Activities already requested.
+    static func plan(sessions: [SwimSession], now: Date, existing: [String]) -> Plan {
+        let swims = SwimOccurrence.upcoming(sessions, from: now - TimeInterval(totalHours * 3600), to: now + horizon)
+        let wanted = swims.flatMap(alerts).filter { $0.endAt > now }
+        let kept = Array(Dictionary(grouping: wanted, by: \.occurrence).keys.sorted { $0.start < $1.start }.prefix(limit))
+        let keep = Set(kept)
+        let chosen = wanted.filter { keep.contains($0.occurrence) }
+        let have = Set(existing), chosenIDs = Set(chosen.map(\.id))
+        let request = chosen.filter { !have.contains($0.id) }.map { a -> SwimAlert in
+            var a = a; if let at = a.startAt, at <= now { a.startAt = nil }; return a
+        }
+        return Plan(request: request, end: existing.filter { !chosenIDs.contains($0) })
     }
 }

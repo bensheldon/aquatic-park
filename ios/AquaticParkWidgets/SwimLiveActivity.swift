@@ -19,7 +19,7 @@ struct SwimLiveActivity: Widget {
                     SwimArrow(state: c, size: 34).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(Glance.clock(a.start)).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
+                    Text(a.timeText).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(a.label.isEmpty ? "Swim" : a.label)
@@ -100,10 +100,10 @@ struct SwimLockScreenView: View {
                 SwimArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(attributes.label.isEmpty ? "Swim" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
-                    Text("Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
+                    Text(attributes.prep ? "Preparation · Aquatic Park" : "Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
                 }
                 Spacer(minLength: 4)
-                Text(Glance.clock(attributes.start)).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
+                Text(attributes.timeText).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
             }
             SwimConditionsView(state: state, start: attributes.start)
         }

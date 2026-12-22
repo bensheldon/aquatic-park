@@ -36,14 +36,23 @@ struct SwimConditions: Codable, Hashable {
     var windText: String? { windKt.map { [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ") } }
 }
 
-/// A Live Activity for one swim. It starts 4 hours before the swim.
+/// A Live Activity for one swim: its own, or its preparation (see `SwimPlanner`).
 struct SwimActivityAttributes: ActivityAttributes {
     typealias ContentState = SwimConditions
-    /// `SwimOccurrence.id`, so the app can find the activity for each swim.
+    /// `SwimAlert.id`, so the app can find the activity it asked for.
     var occurrenceID: String
     var label: String
     var start: Date
-    /// How many hours before the swim it was set to appear, so a change to that choice
-    /// reschedules the ones still waiting.
-    var leadHours = SwimPlanner.defaultLeadHours
+    /// A preparation, to decide whether to swim. It shows the swim's day, since it can come the
+    /// day before.
+    var prep = false
+
+    /// "Tue": the swim's day, as a preparation shows it.
+    static func day(_ t: Date) -> String { dayFormatter.string(from: t) }
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "EEE"; return f
+    }()
+
+    /// "6:30 am", or "Tue 6:30 am" for a preparation.
+    var timeText: String { prep ? "\(Self.day(start)) \(Glance.clock(start))" : Glance.clock(start) }
 }

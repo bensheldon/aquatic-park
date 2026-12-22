@@ -28,8 +28,6 @@ struct SwimsView: View {
     @State private var editing: SwimSession?
     /// Day files for swims beyond v1/latest.json, by date (see `DayFeed`).
     @State private var days: [String: ParsedFeeds] = [:]
-    /// How many hours before a swim its Live Activity appears (see `SwimPlanner`).
-    @AppStorage(SwimPlanner.leadKey, store: AppGroup.defaults) private var leadHours = SwimPlanner.defaultLeadHours
 
     /// The list shows every swim in this many days, and the next swim of any session beyond.
     static let listDays = 7
@@ -57,7 +55,6 @@ struct SwimsView: View {
             let needed = neededDays
             if !needed.isEmpty { days = await DayFeed.load(needed) }
         }
-        .onChange(of: leadHours) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
         .onChange(of: swims.sessions) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
     }
 
@@ -72,7 +69,7 @@ struct SwimsView: View {
             ContentUnavailableView {
                 Label("No swims", systemImage: "figure.open.water.swim")
             } description: {
-                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen. " + SwimPlanner.explanation(lead: leadHours))
+                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen before each swim.")
             } actions: {
                 Button("Add swim") { editing = SwimSession(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
             }
@@ -87,15 +84,6 @@ struct SwimsView: View {
                         }
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { swims.delete(o.session.id) } }
                     }
-                }
-                Section {
-                    Picker("Appears", selection: $leadHours) {
-                        ForEach(SwimPlanner.leadChoices, id: \.self) { h in Text(h == 1 ? "1 hour before" : "\(h) hours before").tag(h) }
-                    }
-                } header: {
-                    Text("Live Activity")
-                } footer: {
-                    Text(SwimPlanner.explanation(lead: leadHours))
                 }
             }
         }
@@ -205,6 +193,21 @@ struct SwimEditor: View {
                         TextField("Swim", text: $session.label).multilineTextAlignment(.trailing)
                     }
                 }
+                Section {
+                    Picker("Appears", selection: $session.leadHours) {
+                        ForEach(SwimPlanner.leadChoices, id: \.self) { h in Text(h == 1 ? "1 hour before" : "\(h) hours before").tag(h) }
+                    }
+                    Toggle("Preparation", isOn: Binding(get: { session.prepTime != nil },
+                                                        set: { session.prepTime = $0 ? Self.defaultPrep(for: session) : nil }))
+                        .accessibilityIdentifier("prepToggle")
+                    if let prep = session.prepTime {
+                        DatePicker("Preparation at", selection: Binding(get: { prep }, set: { session.prepTime = $0 }), displayedComponents: .hourAndMinute)
+                    }
+                } header: {
+                    Text("Live Activity")
+                } footer: {
+                    Text(SwimPlanner.explanation(session))
+                }
                 if !isNew {
                     Section {
                         Button("Delete swim", role: .destructive) { onDelete(session.id); dismiss() }
@@ -222,6 +225,13 @@ struct SwimEditor: View {
                 }
             }
         }
+    }
+
+    /// A morning swim's preparation is at 8 pm the night before; a later one's at 7 am that day.
+    static func defaultPrep(for s: SwimSession) -> Date {
+        let cal = SwimSession.calendar
+        let hour = cal.component(.hour, from: s.start) < 12 ? 20 : 7
+        return cal.date(bySettingHour: hour, minute: 0, second: 0, of: s.start) ?? s.start
     }
 
     private var repeatValue: String { session.repeats ? session.repeatText : "Never" }
