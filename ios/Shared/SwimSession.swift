@@ -227,17 +227,51 @@ enum SwimPlanner {
         return out
     }
 
-    /// `existing`: the ids of the Live Activities already requested.
-    static func plan(sessions: [SwimSession], now: Date, existing: [String]) -> Plan {
+    /// `existing`: the ids of the Live Activities showing or waiting to show. `requested`: every
+    /// id the app has asked for and not forgotten, so one the user dismissed isn't asked for again.
+    static func plan(sessions: [SwimSession], now: Date, existing: [String], requested: Set<String> = []) -> Plan {
         let swims = SwimOccurrence.upcoming(sessions, from: now - TimeInterval(totalHours * 3600), to: now + horizon)
         let wanted = swims.flatMap(alerts).filter { $0.endAt > now }
         let kept = Array(Dictionary(grouping: wanted, by: \.occurrence).keys.sorted { $0.start < $1.start }.prefix(limit))
         let keep = Set(kept)
         let chosen = wanted.filter { keep.contains($0.occurrence) }
         let have = Set(existing), chosenIDs = Set(chosen.map(\.id))
-        let request = chosen.filter { !have.contains($0.id) }.map { a -> SwimAlert in
+        let request = chosen.filter { !have.contains($0.id) && !requested.contains($0.id) }.map { a -> SwimAlert in
             var a = a; if let at = a.startAt, at <= now { a.startAt = nil }; return a
         }
         return Plan(request: request, end: existing.filter { !chosenIDs.contains($0) })
+    }
+}
+
+/// The Live Activities the app has asked for, by id, with when each one's time is up. One that's
+/// gone before then was dismissed by the user, so the app doesn't ask for it again until the user
+/// taps "Show on lock screen". Saved in the App Group.
+struct SwimActivityLog: Codable, Equatable {
+    var ends: [String: Date] = [:]
+
+    var ids: Set<String> { Set(ends.keys) }
+
+    mutating func requested(_ alerts: [SwimAlert], now: Date) {
+        for a in alerts { ends[a.id] = a.endAt }
+    }
+
+    /// The ids asked for, still within their time, that aren't showing or waiting to show.
+    func dismissed(live: Set<String>, now: Date) -> Set<String> {
+        Set(ends.filter { $0.value > now && !live.contains($0.key) }.keys)
+    }
+
+    /// Forgets a swim's Live Activities, so they're asked for again.
+    mutating func forget(occurrence: String) {
+        ends = ends.filter { !$0.key.hasPrefix(occurrence + "|") }
+    }
+
+    mutating func prune(now: Date) { ends = ends.filter { $0.value > now } }
+
+    static let key = "swimActivityLog"
+    static func load(_ d: UserDefaults = AppGroup.defaults) -> SwimActivityLog {
+        d.data(forKey: key).flatMap { try? JSONDecoder().decode(SwimActivityLog.self, from: $0) } ?? SwimActivityLog()
+    }
+    func save(_ d: UserDefaults = AppGroup.defaults) {
+        if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: Self.key) }
     }
 }

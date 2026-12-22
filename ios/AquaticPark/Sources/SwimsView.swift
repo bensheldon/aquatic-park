@@ -26,6 +26,8 @@ struct SwimsView: View {
     @Bindable var swims: SwimStore
     let fahrenheit: Bool
     @State private var editing: SwimSession?
+    /// Swims whose Live Activity the user dismissed (see `SwimActivityLog`).
+    @State private var dismissed: Set<String> = []
     /// Day files for swims beyond v1/latest.json, by date (see `DayFeed`).
     @State private var days: [String: ParsedFeeds] = [:]
 
@@ -55,6 +57,9 @@ struct SwimsView: View {
             let needed = neededDays
             if !needed.isEmpty { days = await DayFeed.load(needed) }
         }
+        // Checked when the tab appears and as the clock ticks, since a dismissal happens outside the app.
+        .onAppear { dismissed = SwimActivities.dismissedSwims() }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in dismissed = SwimActivities.dismissedSwims() }
         .onChange(of: swims.sessions) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
     }
 
@@ -83,6 +88,15 @@ struct SwimsView: View {
                             UpcomingSwimRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days)), now: now, fahrenheit: fahrenheit)
                         }
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { swims.delete(o.session.id) } }
+                        // A dismissed Live Activity stays dismissed until the user asks for it again.
+                        if dismissed.contains(o.id) {
+                            Button {
+                                Task { await SwimActivities.show(o.id, feeds: store.feeds); dismissed = SwimActivities.dismissedSwims() }
+                            } label: {
+                                Label("Show on lock screen", systemImage: "lock.rectangle.on.rectangle")
+                            }
+                            .accessibilityIdentifier("showLiveActivity")
+                        }
                     }
                 }
             }

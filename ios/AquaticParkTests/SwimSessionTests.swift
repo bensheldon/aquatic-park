@@ -153,6 +153,28 @@ final class SwimSessionTests: XCTestCase {
         XCTAssertNil(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: []).request.first?.startAt)
     }
 
+    func testADismissedLiveActivityStaysDismissedUntilShownAgain() {
+        let s = SwimSession(start: sf(2026, 12, 22, 16))
+        let first = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 13), existing: [])
+        let id = first.request[0].id
+        var log = SwimActivityLog()
+        log.requested(first.request, now: sf(2026, 12, 22, 13))
+        // The user dismissed it: it isn't showing, and it isn't requested again.
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 14), existing: [], requested: log.ids).request.count, 0)
+        XCTAssertEqual(log.dismissed(live: [], now: sf(2026, 12, 22, 14)), [id])
+        XCTAssertEqual(log.dismissed(live: [id], now: sf(2026, 12, 22, 14)), [])
+        // "Show on lock screen" forgets it, so it's requested again, starting now.
+        log.forget(occurrence: first.request[0].occurrence.id)
+        let again = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 14), existing: [], requested: log.ids)
+        XCTAssertEqual(again.request.map(\.id), [id])
+        XCTAssertNil(again.request[0].startAt)
+        // After its time is up, it's forgotten and not counted as dismissed.
+        log.requested(again.request, now: sf(2026, 12, 22, 14))
+        XCTAssertEqual(log.dismissed(live: [], now: sf(2026, 12, 22, 20, 1)), [])
+        log.prune(now: sf(2026, 12, 22, 20, 1))
+        XCTAssertTrue(log.ids.isEmpty)
+    }
+
     func testTheEditorExplainsWhenEachAppears() {
         var s = SwimSession(start: sf(2026, 12, 23, 6, 30))
         XCTAssertEqual(SwimPlanner.explanation(s), "Appears 4 hours before your swim and stays 4 hours after it starts. iOS shows a Live Activity for at most 8 hours.")

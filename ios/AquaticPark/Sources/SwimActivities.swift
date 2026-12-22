@@ -10,7 +10,9 @@ import Foundation
     static func sync(feeds: ParsedFeeds, sessions: [SwimSession] = SwimSessions.load(), now: Date = AppClock.now()) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let activities = Activity<SwimActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .pending }
-        let plan = SwimPlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID))
+        var log = SwimActivityLog.load()
+        log.prune(now: now)
+        let plan = SwimPlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), requested: log.ids)
         // Swims beyond v1/latest.json get their day file.
         let starts = activities.map(\.attributes.start) + plan.request.map(\.occurrence.start)
         let days = await DayFeed.load(DayFeed.needed(for: starts, latest: feeds))
@@ -47,10 +49,30 @@ import Foundation
                 } else {
                     _ = try Activity.request(attributes: attributes, content: content(o.start), pushType: nil)
                 }
+                log.requested([alert], now: now)
             } catch {
                 print("Swim Live Activity not requested: \(error)")
             }
         }
+        log.save()
+    }
+
+    /// The swims (by `SwimOccurrence.id`) whose Live Activity the user dismissed before its time
+    /// was up, so the Swims tab can offer "Show on lock screen".
+    static func dismissedSwims(now: Date = AppClock.now()) -> Set<String> {
+        let live = Set(Activity<SwimActivityAttributes>.activities
+            .filter { $0.activityState == .active || $0.activityState == .pending }.map(\.attributes.occurrenceID))
+        return Set(SwimActivityLog.load().dismissed(live: live, now: now).compactMap { id in
+            id.range(of: "|prep|").map { String(id[..<$0.lowerBound]) } ?? id.range(of: "|swim|").map { String(id[..<$0.lowerBound]) }
+        })
+    }
+
+    /// "Show on lock screen": asks for a dismissed swim's Live Activity again.
+    static func show(_ occurrenceID: String, feeds: ParsedFeeds) async {
+        var log = SwimActivityLog.load()
+        log.forget(occurrence: occurrenceID)
+        log.save()
+        await sync(feeds: feeds)
     }
 
     // MARK: - Background refresh
