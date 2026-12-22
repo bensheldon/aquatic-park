@@ -19,10 +19,10 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `CurrentTiltTests`.
    The Current tab's header shows the speed over its kind: "Building flood" from slack to the peak, "Max flood" while the speed is within 5% of this cycle's peak, then "Dying flood" (ebb likewise), and "Slack" at 0.0 kt.
    Tests: `CurrentTiltTests.testBuildingBeforeThePeakDyingAfter`, `CurrentTiltTests.testMaxWithinFivePercentOfThePeak`, `CurrentTiltTests.testTheFirstAndLastStretchesHaveAKindToo` (the first and last stretches of data had only one event beside them, so they showed no "Building" or "Dying" and a level arrow; now, before the first event, a slack next means dying and a max next means building, and after the last event, a slack before means building and a max before means dying).
-3. The current counts as slack only below 0.05 kt, which shows as 0.0 kt. Any current above that shows its direction, its name (flood or ebb) and its color, in the tab bar (where the selected tab is blue, see rule 4), the Current tab and the summary.
+3. The current counts as slack only below 0.05 kt, which shows as 0.0 kt. Any current above that shows its direction, its name (flood or ebb) and its color, in the tab bar (where the selected tab is white, see rule 4), the Current tab and the summary.
    Test: manual.
 
-4. Switches, buttons, menus, the selected weekdays and the selected tab are always the same blue (`Palette.control`), whatever the current is doing. The Current tab's arrow is this blue while its tab is selected, and in the ebb or flood color otherwise. The weather and water tab's icon always keeps its air and water quality colors. Green and the ebb and flood colors are only for data.
+4. Switches, buttons, menus and the selected weekdays are always the same blue (`Palette.control`). The selected tab's icon and label are white, with iOS's highlight behind them, whatever the current is doing. The Current tab's arrow is white while its tab is selected, and in the ebb or flood color otherwise. The weather and water tab's icon always keeps its air and water quality colors. Green and the ebb and flood colors are only for data.
    Test: manual.
 
 ## Time and Back to now

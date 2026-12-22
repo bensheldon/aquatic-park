@@ -116,13 +116,13 @@ struct DashboardView: View {
                 .tag(Tab.schedule)
             }
             // Controls in every tab, and in the sheets they open. Without this they take the tab
-            // bar's tint below, which turns gray during a refresh.
+            // bar's tint below.
             .tint(Palette.control)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: reloadTaps)
-        // The selected tab is the same blue as the controls, whatever the current is doing.
+        // The selected tab is white, with iOS's highlight behind it.
         // Gray while the selected tab shows "Loading" or "Offline", to match its gray icon.
-        .tint(store.userRefresh == .idle ? Palette.control : Color(uiColor: Palette.secondaryUIColor))
+        .tint(store.userRefresh == .idle ? .white : Color(uiColor: Palette.secondaryUIColor))
         // Turns the refresh arrow 30 times a second, only while a refresh runs.
         .task(id: store.userRefresh == .loading) {
             while store.userRefresh == .loading, !Task.isCancelled {
@@ -253,7 +253,7 @@ struct DashboardView: View {
     }
 
     /// Wavy arrow matching the chart: ebb points left, flood right, slack is a wave with no head.
-    /// In the current's color, or in the selected tab's blue.
+    /// In the current's color, or white on the selected tab.
     func currentIcon(selected: Bool) -> UIImage {
         let v = velocity ?? 0
         // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
@@ -264,7 +264,7 @@ struct DashboardView: View {
         let length = (CurrentTilt.length(speed: v, at: now, events: store.currentEvents) * 10).rounded() / 10
         let key = "\(dir) \(Int(tilt)) \(length) \(selected)"
         if let cached = Self.arrowCache[key] { return cached }
-        let img = Self.wavyArrow(direction: dir, color: UIColor(selected ? Palette.control : currentColor), tilt: tilt, length: length)
+        let img = Self.wavyArrow(direction: dir, color: UIColor(selected ? .white : currentColor), tilt: tilt, length: length)
         Self.arrowCache[key] = img
         return img
     }
