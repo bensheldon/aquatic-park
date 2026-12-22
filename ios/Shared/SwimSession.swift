@@ -11,31 +11,56 @@ struct SwimSession: Codable, Identifiable, Equatable, Hashable {
     /// The weekdays it repeats on, as `Calendar` numbers it: 1 is Sunday, 7 is Saturday. Empty
     /// means it happens once, on `start`'s date.
     var weekdays: Set<Int> = []
-    /// How many hours before the swim its Live Activity appears: 1 to 7 (see `SwimPlanner`).
-    var leadHours = SwimPlanner.defaultLeadHours
-    /// The time of day of an optional preparation Live Activity, to decide whether to swim: the
-    /// last such time before the swim's own Live Activity appears. For a 6:30 am swim, 8 pm the
-    /// night before; for a 5 pm swim after work, 7 am that morning. Nil means none.
-    var prepTime: Date?
-
-    init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
-         leadHours: Int = SwimPlanner.defaultLeadHours, prepTime: Date? = nil) {
-        self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
-        self.leadHours = leadHours; self.prepTime = prepTime
+    /// How many hours before the swim each of its Live Activities appears, from 1 to 24, sorted
+    /// and without duplicates. For a 4 pm swim, [2, 10] means 2 pm and 6 am.
+    var hoursBefore: [Int] = [SwimPlanner.defaultHours] {
+        didSet { hoursBefore = SwimPlanner.normalized(hoursBefore) }
     }
 
-    /// Sessions saved before these choices existed get the defaults.
+    init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
+         hoursBefore: [Int] = [SwimPlanner.defaultHours]) {
+        self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
+        self.hoursBefore = SwimPlanner.normalized(hoursBefore)
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, leadHours, prepTime }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(label, forKey: .label); try c.encode(start, forKey: .start)
+        try c.encode(weekdays, forKey: .weekdays); try c.encode(hoursBefore, forKey: .hoursBefore)
+    }
+
+    /// Sessions saved by builds 32 and 33 had one "Appears" choice (or none: 4 hours, or build
+    /// 32's setting for all swims) and an optional preparation at a time of day. Each becomes an
+    /// entry: the preparation as the nearest whole number of hours before the swim.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
         start = try c.decode(Date.self, forKey: .start)
         weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? []
-        // Before each session had its own, build 32 had one setting for all of them.
+        if let hours = try c.decodeIfPresent([Int].self, forKey: .hoursBefore) {
+            hoursBefore = SwimPlanner.normalized(hours)
+            return
+        }
         let saved = AppGroup.defaults.integer(forKey: "swimLeadHours")
-        let lead = try c.decodeIfPresent(Int.self, forKey: .leadHours) ?? (SwimPlanner.leadChoices.contains(saved) ? saved : SwimPlanner.defaultLeadHours)
-        leadHours = SwimPlanner.leadChoices.contains(lead) ? lead : SwimPlanner.defaultLeadHours
-        prepTime = try c.decodeIfPresent(Date.self, forKey: .prepTime)
+        var lead = try c.decodeIfPresent(Int.self, forKey: .leadHours) ?? ((1...7).contains(saved) ? saved : 4)
+        if !(1...7).contains(lead) { lead = 4 }
+        var hours = [lead]
+        if let prep = try c.decodeIfPresent(Date.self, forKey: .prepTime) {
+            // The last time `prep` came before the swim's own Live Activity.
+            let cal = Self.calendar, hm = cal.dateComponents([.hour, .minute], from: prep)
+            let main = start - TimeInterval(lead * 3600)
+            var day = cal.startOfDay(for: main)
+            for _ in 0..<3 {
+                if let t = cal.date(bySettingHour: hm.hour ?? 0, minute: hm.minute ?? 0, second: 0, of: day), t < main {
+                    hours.append(Int((start.timeIntervalSince(t) / 3600).rounded())); break
+                }
+                day = cal.date(byAdding: .day, value: -1, to: day) ?? day - 86400
+            }
+        }
+        hoursBefore = SwimPlanner.normalized(hours)
     }
 
     var repeats: Bool { !weekdays.isEmpty }
@@ -135,61 +160,72 @@ enum SwimSessions {
     }
 }
 
-/// One Live Activity to have: a swim's own, or its preparation.
+/// One Live Activity to have: one of a swim's "hours before" entries.
 struct SwimAlert: Equatable {
     var occurrence: SwimOccurrence
-    /// A preparation, to decide whether to swim, rather than the swim's own.
-    var prep: Bool
+    /// How many hours before the swim it appears.
+    var hours: Int
     /// When it should appear, or nil for now.
     var startAt: Date?
-    /// When the app ends it.
+    /// When the app ends it: when the next entry appears, or 8 hours after it appears.
     var endAt: Date
+    /// It appears on a day before the swim's, so it shows the swim's day.
+    var otherDay: Bool
     /// Changes when anything about it changes, so an old one is ended and a new one requested.
     var id: String
 }
 
 /// Decides which Live Activities to have. Pure, so tests can give it any time.
 ///
-/// iOS ends a Live Activity 8 hours after it starts, and an app can't extend that. Each session
-/// picks how many of those hours come before the swim (1 to 7, 4 by default); the rest come after
-/// it starts, showing the latest conditions. A session can also have a preparation Live Activity
-/// at a time of day before that, which lasts until the swim's own appears:
-/// - A 6:30 am swim: a preparation at 8 pm the night before, to decide whether to swim in the
-///   morning, then the swim's own at 4:30 am (2 hours before), in case the predictions changed.
-/// - A 5 pm swim after work: a preparation at 7 am that morning, to decide whether to pack the
-///   gear, then the swim's own at 1 pm (4 hours before).
+/// Each session lists how many hours before the swim a Live Activity appears, from 1 to 24. For a
+/// 4 pm swim with 2 and 10 hours before, one appears at 6 am and another at 2 pm, the same day; for
+/// a 6:30 am swim, 10 hours before is 8:30 pm the day before. Only one shows at a time: each ends
+/// when the next appears, or after 8 hours, iOS's limit, if that comes first. The last stays its
+/// full 8 hours, past the swim's start, showing the latest conditions.
 enum SwimPlanner {
+    /// iOS ends a Live Activity 8 hours after it starts, and an app can't extend that.
     static let totalHours = 8
-    static let leadChoices = 1...7
-    static let defaultLeadHours = 4
-    static func afterHours(lead: Int) -> Int { totalHours - lead }
+    static let hourChoices = 1...24
+    static let defaultHours = 2
 
-    /// "Appears 2 hours before your swim and stays 6 hours after it starts. The preparation
-    /// appears at 8:00 pm the day before and stays until then. iOS shows a Live Activity for at
-    /// most 8 hours."
+    /// Sorted, without duplicates, from 1 to 24.
+    static func normalized(_ hours: [Int]) -> [Int] { Array(Set(hours.filter(hourChoices.contains))).sorted() }
+
+    /// "6:00 AM", or "8:30 PM the day before": when an entry appears for a swim at `start`.
+    static func appearsText(start: Date, hours: Int) -> String {
+        let at = start - TimeInterval(hours * 3600)
+        let day = SwimSession.calendar.isDate(at, inSameDayAs: start) ? "" : " the day before"
+        return clockFormatter.string(from: at) + day
+    }
+    private static let clockFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "h:mm a"; return f
+    }()
+
+    /// The editor's footer.
     static func explanation(_ s: SwimSession) -> String {
-        func hours(_ n: Int) -> String { n == 1 ? "1 hour" : "\(n) hours" }
-        var parts = ["Appears \(hours(s.leadHours)) before your swim and stays \(hours(afterHours(lead: s.leadHours))) after it starts."]
-        if let prep = s.prepTime {
-            let o = SwimOccurrence(session: s, start: s.start)
-            let at = prepStart(o, clock: prep)
-            let dayBefore = !SwimSession.calendar.isDate(at, inSameDayAs: s.start)
-            parts.append("The preparation appears at \(Glance.clock(at).replacingOccurrences(of: "\u{00A0}", with: " "))\(dayBefore ? " the day before" : "") and stays until then.")
+        var parts = ["Each appears that many hours before your swim."]
+        let h = s.hoursBefore.sorted(by: >)
+        if h.count > 1 {
+            parts.append("One shows at a time: each ends when the next appears.")
+            if zip(h, h.dropFirst()).contains(where: { $0 - $1 > totalHours }) {
+                parts.append("iOS ends a Live Activity after 8 hours, so there can be a gap.")
+            }
         }
-        parts.append("iOS shows a Live Activity for at most 8 hours.")
+        parts.append("The last stays until 8 hours after it appears.")
         return parts.joined(separator: " ")
     }
 
     /// Only swims this soon are scheduled. The app checks again on each launch, refresh and
     /// background refresh, so later swims get scheduled as they come closer.
     static let horizon: TimeInterval = 3 * 24 * 3600
-    /// At most this many swims at once get Live Activities, started or waiting to start.
+    /// At most this many Live Activities at once, showing or waiting to show, nearest first. iOS
+    /// limits how many an app can have (it doesn't say how many), so the app keeps it small and
+    /// stops asking when iOS says it's at its limit.
     static let limit = 4
 
     struct Plan: Equatable {
-        /// Live Activities to request.
         var request: [SwimAlert]
-        /// Live Activities (by id) to end: deleted, changed or over.
+        /// Live Activities (by id) to end: deleted, changed, handed over or over.
         var end: [String]
     }
 
@@ -197,44 +233,24 @@ enum SwimPlanner {
     /// after that, now.
     static func conditionsTime(start: Date, now: Date) -> Date { max(start, now) }
 
-    /// When a swim's own Live Activity appears.
-    static func swimStart(_ o: SwimOccurrence) -> Date { o.start - TimeInterval(o.session.leadHours * 3600) }
-
-    /// The last time `clock` (a time of day) comes before the swim's own Live Activity.
-    static func prepStart(_ o: SwimOccurrence, clock: Date) -> Date {
-        let cal = SwimSession.calendar, c = cal.dateComponents([.hour, .minute], from: clock)
-        let main = swimStart(o)
-        var day = cal.startOfDay(for: main)
-        for _ in 0..<3 {
-            if let t = cal.date(bySettingHour: c.hour ?? 0, minute: c.minute ?? 0, second: 0, of: day), t < main { return t }
-            day = cal.date(byAdding: .day, value: -1, to: day) ?? day - 86400
-        }
-        return main
-    }
-
-    /// Every Live Activity the sessions call for, preparation first.
+    /// A swim's Live Activities, earliest first, each ending when the next appears.
     static func alerts(_ o: SwimOccurrence) -> [SwimAlert] {
-        let main = swimStart(o)
-        var out: [SwimAlert] = []
-        if let clock = o.session.prepTime {
-            let at = prepStart(o, clock: clock)
-            let c = SwimSession.calendar.dateComponents([.hour, .minute], from: clock)
-            out.append(SwimAlert(occurrence: o, prep: true, startAt: at, endAt: main,
-                                 id: "\(o.id)|prep|\(c.hour ?? 0):\(c.minute ?? 0)|\(o.session.leadHours)"))
+        let starts = o.session.hoursBefore.sorted(by: >).map { ($0, o.start - TimeInterval($0 * 3600)) }
+        return starts.enumerated().map { i, entry in
+            let (hours, at) = entry
+            let full = at + TimeInterval(totalHours * 3600)
+            let end = i + 1 < starts.count ? min(full, starts[i + 1].1) : full
+            return SwimAlert(occurrence: o, hours: hours, startAt: at, endAt: end,
+                             otherDay: !SwimSession.calendar.isDate(at, inSameDayAs: o.start), id: "\(o.id)|h\(hours)")
         }
-        out.append(SwimAlert(occurrence: o, prep: false, startAt: main, endAt: main + TimeInterval(totalHours * 3600),
-                             id: "\(o.id)|swim|\(o.session.leadHours)"))
-        return out
     }
 
     /// `existing`: the ids of the Live Activities showing or waiting to show. `requested`: every
     /// id the app has asked for and not forgotten, so one the user dismissed isn't asked for again.
     static func plan(sessions: [SwimSession], now: Date, existing: [String], requested: Set<String> = []) -> Plan {
         let swims = SwimOccurrence.upcoming(sessions, from: now - TimeInterval(totalHours * 3600), to: now + horizon)
-        let wanted = swims.flatMap(alerts).filter { $0.endAt > now }
-        let kept = Array(Dictionary(grouping: wanted, by: \.occurrence).keys.sorted { $0.start < $1.start }.prefix(limit))
-        let keep = Set(kept)
-        let chosen = wanted.filter { keep.contains($0.occurrence) }
+        let chosen = Array(swims.flatMap(alerts).filter { $0.endAt > now }
+            .sorted { ($0.startAt ?? now, $0.id) < ($1.startAt ?? now, $1.id) }.prefix(limit))
         let have = Set(existing), chosenIDs = Set(chosen.map(\.id))
         let request = chosen.filter { !have.contains($0.id) && !requested.contains($0.id) }.map { a -> SwimAlert in
             var a = a; if let at = a.startAt, at <= now { a.startAt = nil }; return a
@@ -263,6 +279,11 @@ struct SwimActivityLog: Codable, Equatable {
     /// Forgets a swim's Live Activities, so they're asked for again.
     mutating func forget(occurrence: String) {
         ends = ends.filter { !$0.key.hasPrefix(occurrence + "|") }
+    }
+
+    /// The swim (`SwimOccurrence.id`) an id belongs to.
+    static func occurrence(of id: String) -> String {
+        id.range(of: "|", options: .backwards).map { String(id[..<$0.lowerBound]) } ?? id
     }
 
     mutating func prune(now: Date) { ends = ends.filter { $0.value > now } }

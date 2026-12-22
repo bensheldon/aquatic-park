@@ -43,8 +43,7 @@ struct SwimActivityAttributes: ActivityAttributes {
     var occurrenceID: String
     var label: String
     var start: Date
-    /// A preparation, to decide whether to swim. It shows the swim's day, since it can come the
-    /// day before.
+    /// It appears on a day before the swim's, so it shows the swim's day ("Tue 6:30 am").
     var prep = false
 
     /// "Tue": the swim's day, as a preparation shows it.

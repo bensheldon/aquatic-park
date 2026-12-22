@@ -71,33 +71,64 @@ final class SwimSessionTests: XCTestCase {
     // MARK: - Live Activities
 
     private func ids(_ p: SwimPlanner.Plan) -> [String] { p.request.map(\.id) }
+    private func hm(_ d: Date) -> [Int] { let c = cal.dateComponents([.hour, .minute], from: d); return [c.hour!, c.minute!] }
 
-    func testALiveActivityIsScheduledTheSwimsHoursAhead() {
-        let s = SwimSession(start: sf(2026, 12, 22, 16))
+    func testA4pmSwimWith2And10HoursBefore() {
+        // 10 hours before is 6 am and 2 hours before is 2 pm, the same day.
+        let s = SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
+        let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
+        XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 23, 6), sf(2026, 12, 23, 14)])
+        XCTAssertEqual(plan.request.map(\.hours), [10, 2])
+        XCTAssertEqual(SwimPlanner.appearsText(start: s.start, hours: 10), "6:00 AM")
+        XCTAssertEqual(SwimPlanner.appearsText(start: s.start, hours: 2), "2:00 PM")
+    }
+
+    func testAnEarlySwimsEntryCanFallOnThePreviousDay() {
+        let s = SwimSession(start: sf(2026, 12, 23, 6, 30), hoursBefore: [2, 10])
+        let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 12), existing: [])
+        XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 22, 20, 30), sf(2026, 12, 23, 4, 30)])
+        XCTAssertEqual(plan.request.map(\.otherDay), [true, false])
+        XCTAssertEqual(SwimPlanner.appearsText(start: s.start, hours: 10), "8:30 PM the day before")
+    }
+
+    func testEachEntryHandsOverToTheNext() {
+        // Only one at a time: 6 am hands over to 2 pm; the last stays 8 hours, to 10 pm.
+        let s = SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
+        let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
+        XCTAssertEqual(plan.request.map(\.endAt), [sf(2026, 12, 23, 14), sf(2026, 12, 23, 22)])
+        let both = ids(plan)
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 13, 59), existing: both).end, [])
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 14, 1), existing: both).end, [both[0]])
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 22, 1), existing: [both[1]]).end, [both[1]])
+        // 20 hours before leaves a gap: iOS ends it after 8 hours, at 4 am, before 2 pm.
+        let far = SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2, 20])
+        XCTAssertEqual(SwimPlanner.plan(sessions: [far], now: sf(2026, 12, 22, 12), existing: []).request.first?.endAt, sf(2026, 12, 23, 4))
+    }
+
+    func testASwimCloserThanAnEntryStartsItNow() {
+        let s = SwimSession(start: sf(2026, 12, 22, 16), hoursBefore: [2, 10])
         let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: [])
-        XCTAssertEqual(plan.request.map(\.occurrence.start), [sf(2026, 12, 22, 16)])
-        XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 22, 12)])
-        XCTAssertEqual(plan.request.map(\.prep), [false])
-        var two = s; two.leadHours = 2
-        XCTAssertEqual(SwimPlanner.plan(sessions: [two], now: sf(2026, 12, 22, 9), existing: []).request.map(\.startAt), [sf(2026, 12, 22, 14)])
+        // 10 hours before (6 am) is past but still before 2 pm, so it starts now.
+        XCTAssertEqual(plan.request.map(\.startAt), [nil, sf(2026, 12, 22, 14)])
     }
 
-    func testASwimCloserThanItsHoursStartsNow() {
-        let s = SwimSession(start: sf(2026, 12, 22, 16))
-        let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 14), existing: [])
-        XCTAssertEqual(plan.request.count, 1)
-        XCTAssertNil(plan.request[0].startAt)
+    func testEntriesAreSortedWithoutDuplicatesWithinADay() {
+        var s = SwimSession(start: sf(2026, 12, 23, 16))
+        XCTAssertEqual(s.hoursBefore, [SwimPlanner.defaultHours])
+        s.hoursBefore = [10, 2, 10, 0, 30]
+        XCTAssertEqual(s.hoursBefore, [2, 10])
+        XCTAssertEqual(SwimPlanner.hourChoices, 1...24)
     }
 
-    func testOnlySwimsWithinAFewDaysAndAtMostFour() {
-        let s = SwimSession(start: sf(2026, 1, 1, 7), weekdays: Set(1...7))
+    func testOnlyAFewNearestLiveActivitiesAreScheduled() {
+        let s = SwimSession(start: sf(2026, 1, 1, 7), weekdays: Set(1...7), hoursBefore: [2, 10])
         let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 21, 12), existing: [])
-        XCTAssertEqual(plan.request.map(\.occurrence.start), [sf(2026, 12, 22, 7), sf(2026, 12, 23, 7), sf(2026, 12, 24, 7)])
-        let busy = SwimSession(start: sf(2026, 1, 1, 18), weekdays: Set(1...7))
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s, busy], now: sf(2026, 12, 21, 8), existing: []).request.count, SwimPlanner.limit)
+        XCTAssertEqual(plan.request.count, SwimPlanner.limit)
+        XCTAssertEqual(plan.request.compactMap(\.startAt), plan.request.compactMap(\.startAt).sorted())
+        XCTAssertEqual(plan.request.compactMap(\.startAt).first, sf(2026, 12, 21, 21))
     }
 
-    func testAlreadyRequestedSwimsAreLeftAlone() {
+    func testAlreadyRequestedOnesAreLeftAlone() {
         let s = SwimSession(start: sf(2026, 12, 22, 16))
         let first = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: [])
         let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 10), existing: ids(first))
@@ -113,82 +144,54 @@ final class SwimSessionTests: XCTestCase {
         let changed = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: old)
         XCTAssertEqual(changed.end, old)
         XCTAssertEqual(changed.request.map(\.occurrence.start), [sf(2026, 12, 22, 17)])
-        // Changing how long before also reschedules it.
-        var sooner = SwimSession(start: sf(2026, 12, 22, 16)); sooner.id = s.id; sooner.label = "Moved"; sooner.start = sf(2026, 12, 22, 17); sooner.leadHours = 1
-        XCTAssertEqual(SwimPlanner.plan(sessions: [sooner], now: sf(2026, 12, 22, 9), existing: ids(changed)).end, ids(changed))
+        // Removing an entry ends its Live Activity; the others stay.
+        s.hoursBefore = [2, 6]
+        let two = ids(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: []))
+        s.hoursBefore = [2]
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: two).end, [two[0]])
     }
 
-    func testAStartedSwimKeepsItsActivityForTheRestOfEightHours() {
-        var s = SwimSession(start: sf(2026, 12, 22, 16))
-        let id = ids(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: []))
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 19, 59), existing: id).end, [])
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 20, 1), existing: id).end, id)
-        // 6 hours before leaves 2 after.
-        s.leadHours = 6
-        let six = ids(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: []))
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 17, 59), existing: six).end, [])
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 18, 1), existing: six).end, six)
-    }
-
-    func testAPreparationActivityAppearsTheEveningBeforeAndEndsWhenTheSwimsAppears() {
-        // A 6:30 am swim, its Live Activity at 4:30 am, a preparation at 8 pm the night before.
-        var s = SwimSession(start: sf(2026, 12, 23, 6, 30))
-        s.leadHours = 2; s.prepTime = sf(2026, 1, 1, 20)
-        let plan = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: [])
-        XCTAssertEqual(plan.request.map(\.prep), [true, false])
-        XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 22, 20), sf(2026, 12, 23, 4, 30)])
-        let both = ids(plan)
-        // At 4:30 am the preparation ends and the swim's stays.
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 4, 29), existing: both).end, [])
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 23, 4, 31), existing: both).end, [both[0]])
-        // A 5 pm swim after work, with a preparation at 7 am that morning to decide whether to
-        // pack the gear: the same day, ending when the swim's appears at 1 pm.
-        var work = SwimSession(start: sf(2026, 12, 23, 17)); work.prepTime = sf(2026, 1, 1, 7)
-        XCTAssertEqual(SwimPlanner.plan(sessions: [work], now: sf(2026, 12, 22, 21), existing: []).request.map(\.startAt), [sf(2026, 12, 23, 7), sf(2026, 12, 23, 13)])
-        // A preparation time after the swim's Live Activity on its day means the day before.
-        s.prepTime = sf(2026, 1, 1, 5)
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 1), existing: []).request.first?.startAt, sf(2026, 12, 22, 5))
-        // Asked for while it's already preparation time, it starts now.
-        s.prepTime = sf(2026, 1, 1, 20)
-        XCTAssertNil(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: []).request.first?.startAt)
-    }
-
-    func testADismissedLiveActivityStaysDismissedUntilShownAgain() {
-        let s = SwimSession(start: sf(2026, 12, 22, 16))
-        let first = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 13), existing: [])
-        let id = first.request[0].id
+    func testDismissingOneEntryKeepsTheOthersAndShowOnLockScreenBringsItBack() {
+        let s = SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
+        let now = sf(2026, 12, 23, 7)
+        let first = SwimPlanner.plan(sessions: [s], now: now, existing: [])
         var log = SwimActivityLog()
-        log.requested(first.request, now: sf(2026, 12, 22, 13))
-        // The user dismissed it: it isn't showing, and it isn't requested again.
-        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 14), existing: [], requested: log.ids).request.count, 0)
-        XCTAssertEqual(log.dismissed(live: [], now: sf(2026, 12, 22, 14)), [id])
-        XCTAssertEqual(log.dismissed(live: [id], now: sf(2026, 12, 22, 14)), [])
-        // "Show on lock screen" forgets it, so it's requested again, starting now.
+        log.requested(first.request, now: now)
+        let (early, late) = (first.request[0].id, first.request[1].id)
+        // The 6 am one is dismissed; the 2 pm one is still waiting.
+        XCTAssertEqual(log.dismissed(live: [late], now: now), [early])
+        XCTAssertEqual(SwimPlanner.plan(sessions: [s], now: now, existing: [late], requested: log.ids).request.count, 0)
+        // Once the 2 pm one takes over, the 6 am one no longer counts as dismissed.
+        XCTAssertEqual(log.dismissed(live: [late], now: sf(2026, 12, 23, 14, 1)), [])
+        // "Show on lock screen" brings back the dismissed one, starting now.
         log.forget(occurrence: first.request[0].occurrence.id)
-        let again = SwimPlanner.plan(sessions: [s], now: sf(2026, 12, 22, 14), existing: [], requested: log.ids)
-        XCTAssertEqual(again.request.map(\.id), [id])
+        let again = SwimPlanner.plan(sessions: [s], now: now, existing: [late], requested: log.ids)
+        XCTAssertEqual(again.request.map(\.id), [early])
         XCTAssertNil(again.request[0].startAt)
-        // After its time is up, it's forgotten and not counted as dismissed.
-        log.requested(again.request, now: sf(2026, 12, 22, 14))
-        XCTAssertEqual(log.dismissed(live: [], now: sf(2026, 12, 22, 20, 1)), [])
-        log.prune(now: sf(2026, 12, 22, 20, 1))
-        XCTAssertTrue(log.ids.isEmpty)
+        XCTAssertEqual(SwimActivityLog.occurrence(of: early), first.request[0].occurrence.id)
     }
 
-    func testTheEditorExplainsWhenEachAppears() {
-        var s = SwimSession(start: sf(2026, 12, 23, 6, 30))
-        XCTAssertEqual(SwimPlanner.explanation(s), "Appears 4 hours before your swim and stays 4 hours after it starts. iOS shows a Live Activity for at most 8 hours.")
-        s.leadHours = 2; s.prepTime = sf(2026, 1, 1, 20)
-        XCTAssertEqual(SwimPlanner.explanation(s), "Appears 2 hours before your swim and stays 6 hours after it starts. The preparation appears at 8:00 pm the day before and stays until then. iOS shows a Live Activity for at most 8 hours.")
-        s.leadHours = 1; s.prepTime = sf(2026, 1, 1, 5)
-        XCTAssertEqual(SwimPlanner.explanation(s), "Appears 1 hour before your swim and stays 7 hours after it starts. The preparation appears at 5:00 am and stays until then. iOS shows a Live Activity for at most 8 hours.")
+    func testSessionsSavedByBuilds32And33KeepTheirTimes() throws {
+        func decode(_ json: String) throws -> SwimSession { try JSONDecoder().decode(SwimSession.self, from: Data(json.utf8)) }
+        let start = sf(2026, 12, 23, 6, 30).timeIntervalSinceReferenceDate
+        // Build 32: no choice saved, so the default.
+        XCTAssertEqual(try decode(#"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":\#(start),"weekdays":[]}"#).hoursBefore, [4])
+        // Build 33: "Appears" 2 hours before, a preparation at 8 pm: 10.5 hours, so 10 or 11.
+        let prep = sf(2026, 1, 1, 20).timeIntervalSinceReferenceDate
+        let b33 = try decode(#"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":\#(start),"weekdays":[2],"leadHours":2,"prepTime":\#(prep)}"#)
+        XCTAssertEqual(b33.hoursBefore, [2, 11])
+        // A 4 pm swim with a preparation at 8 am: 8 hours before.
+        let four = sf(2026, 12, 23, 16).timeIntervalSinceReferenceDate, eight = sf(2026, 1, 1, 8).timeIntervalSinceReferenceDate
+        XCTAssertEqual(try decode(#"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":\#(four),"weekdays":[],"leadHours":4,"prepTime":\#(eight)}"#).hoursBefore, [4, 8])
+        // Saved again, it keeps the list.
+        XCTAssertEqual(try JSONDecoder().decode(SwimSession.self, from: JSONEncoder().encode(b33)).hoursBefore, [2, 11])
     }
 
-    func testOlderSavedSessionsGetTheDefaults() throws {
-        let json = #"[{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[]}]"#
-        let s = try JSONDecoder().decode([SwimSession].self, from: Data(json.utf8))
-        XCTAssertEqual(s.first?.leadHours, 4)
-        XCTAssertNil(s.first?.prepTime)
+    func testTheFooterSaysOneAtATime() {
+        XCTAssertEqual(SwimPlanner.explanation(SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2])),
+                       "Each appears that many hours before your swim. The last stays until 8 hours after it appears.")
+        XCTAssertEqual(SwimPlanner.explanation(SwimSession(start: sf(2026, 12, 23, 16), hoursBefore: [2, 20])),
+                       "Each appears that many hours before your swim. One shows at a time: each ends when the next appears. iOS ends a Live Activity after 8 hours, so there can be a gap. The last stays until 8 hours after it appears.")
     }
 
     func testAfterTheStartTheActivityShowsTheLatestConditions() {

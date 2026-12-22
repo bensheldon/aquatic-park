@@ -207,15 +207,36 @@ struct SwimEditor: View {
                         TextField("Swim", text: $session.label).multilineTextAlignment(.trailing)
                     }
                 }
+                // Each entry: how many hours before, and the time that comes to, which updates with
+                // the hours and the swim's time. The choices show their times too.
                 Section {
-                    Picker("Appears", selection: $session.leadHours) {
-                        ForEach(SwimPlanner.leadChoices, id: \.self) { h in Text(h == 1 ? "1 hour before" : "\(h) hours before").tag(h) }
+                    ForEach(session.hoursBefore, id: \.self) { h in
+                        HStack {
+                            Menu {
+                                Picker(Self.hoursText(h), selection: Binding(get: { h }, set: { new in session.hoursBefore = session.hoursBefore.map { $0 == h ? new : $0 } })) {
+                                    ForEach(SwimPlanner.hourChoices.filter { $0 == h || !session.hoursBefore.contains($0) }, id: \.self) { c in
+                                        Text(Self.entryText(c, start: session.start)).tag(c)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(Self.hoursText(h))
+                                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                                }
+                            }
+                            .accessibilityIdentifier("hoursBefore\(h)")
+                            Spacer()
+                            Text(SwimPlanner.appearsText(start: session.start, hours: h)).foregroundStyle(Palette.primary)
+                        }
                     }
-                    Toggle("Preparation", isOn: Binding(get: { session.prepTime != nil },
-                                                        set: { session.prepTime = $0 ? Self.defaultPrep(for: session) : nil }))
-                        .accessibilityIdentifier("prepToggle")
-                    if let prep = session.prepTime {
-                        DatePicker("Preparation at", selection: Binding(get: { prep }, set: { session.prepTime = $0 }), displayedComponents: .hourAndMinute)
+                    .onDelete { session.hoursBefore.remove(atOffsets: $0) }
+                    if session.hoursBefore.count < SwimPlanner.hourChoices.count {
+                        Button("Add time before", systemImage: "plus") {
+                            let used = Set(session.hoursBefore)
+                            let next = ((session.hoursBefore.last ?? 0) + 1...24).first { !used.contains($0) } ?? SwimPlanner.hourChoices.first { !used.contains($0) }
+                            if let next { session.hoursBefore.append(next) }
+                        }
+                        .accessibilityIdentifier("addHoursBefore")
                     }
                 } header: {
                     Text("Live Activity")
@@ -241,12 +262,10 @@ struct SwimEditor: View {
         }
     }
 
-    /// A morning swim's preparation is at 8 pm the night before; a later one's at 7 am that day.
-    static func defaultPrep(for s: SwimSession) -> Date {
-        let cal = SwimSession.calendar
-        let hour = cal.component(.hour, from: s.start) < 12 ? 20 : 7
-        return cal.date(bySettingHour: hour, minute: 0, second: 0, of: s.start) ?? s.start
-    }
+    /// "10 hours before".
+    static func hoursText(_ h: Int) -> String { h == 1 ? "1 hour before" : "\(h) hours before" }
+    /// "10 hours before · 6:00 AM", naming the day if it isn't the swim's.
+    static func entryText(_ h: Int, start: Date) -> String { "\(hoursText(h)) · \(SwimPlanner.appearsText(start: start, hours: h))" }
 
     private var repeatValue: String { session.repeats ? session.repeatText : "Never" }
 
