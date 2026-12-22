@@ -200,7 +200,8 @@ final class ScheduleTests: XCTestCase {
         for now in [sf(2026, 12, 22, 21), sf(2026, 12, 23, 14, 30)] {
             let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: false)
             XCTAssertEqual(t, start)
-            XCTAssertEqual(SchedulePlanner.conditionsLabel(start: start, time: t, current: false), "For 4:00 pm")
+            XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: t, current: false, stale: false),
+                           .init(caption: nil, time: "4:00\u{00A0}pm", subtitle: nil))
         }
     }
 
@@ -209,11 +210,14 @@ final class ScheduleTests: XCTestCase {
         // Scheduled the night before for 2 pm, it can only carry the forecast for 2 pm.
         let scheduled = SchedulePlanner.conditionsTime(start: start, appears: appears, now: sf(2026, 12, 22, 21), current: true)
         XCTAssertEqual(scheduled, appears)
-        XCTAssertEqual(SchedulePlanner.conditionsLabel(start: start, time: scheduled, current: true), "As of 2:00 pm")
+        XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: scheduled, current: true, stale: false),
+                       .init(caption: "Now", time: "2:00\u{00A0}pm", subtitle: "Starts 4:00\u{00A0}pm"))
+        // An hour later with no update, iOS marks it stale: "As of".
+        XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: scheduled, current: true, stale: true).caption, "As of")
         // A refresh at 3:10 pm brings it up to then.
         let later = SchedulePlanner.conditionsTime(start: start, appears: appears, now: sf(2026, 12, 23, 15, 10), current: true)
         XCTAssertEqual(later, sf(2026, 12, 23, 15, 10))
-        XCTAssertEqual(SchedulePlanner.conditionsLabel(start: start, time: later, current: true), "As of 3:10 pm")
+        XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: later, current: true, stale: false).time, "3:10\u{00A0}pm")
     }
 
     func testAfterTheSwimStartsBothShowTheLatest() {
@@ -221,7 +225,8 @@ final class ScheduleTests: XCTestCase {
         for current in [false, true] {
             let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
             XCTAssertEqual(t, now)
-            XCTAssertEqual(SchedulePlanner.conditionsLabel(start: start, time: t, current: current), "As of 5:05 pm")
+            XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: t, current: current, stale: false),
+                           .init(caption: "Now", time: "5:05\u{00A0}pm", subtitle: "Started 4:00\u{00A0}pm"))
         }
     }
 

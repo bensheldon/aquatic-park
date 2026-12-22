@@ -2,27 +2,26 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// A swim's Live Activity: the swim's time and the conditions predicted for its start. No
-/// countdown. After the swim starts, it shows the latest conditions the app has sent, with their
-/// time.
+/// A schedule's Live Activity: the conditions, and on the right the time they're for (see
+/// `SchedulePlanner.header`). No countdown.
 struct ScheduleLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SwimActivityAttributes.self) { context in
-            ScheduleLockScreenView(attributes: context.attributes, state: context.state)
+            ScheduleLockScreenView(attributes: context.attributes, state: context.state, stale: context.isStale)
                 .activityBackgroundTint(Color.black.opacity(0.75))
                 .activitySystemActionForegroundColor(Palette.primary)
                 .widgetURL(URL(string: "aquaticpark://schedule"))
         } dynamicIsland: { context in
-            let a = context.attributes, c = context.state
+            let a = context.attributes, c = context.state, h = a.header(c, stale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     ScheduleArrow(state: c, size: 34).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(a.timeText).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
+                    HeaderTime(header: h, font: .title3.weight(.semibold))
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text((a.label.isEmpty ? "Schedule" : a.label) + " · " + a.conditionsLabel(c))
+                    Text([a.label.isEmpty ? "Schedule" : a.label, h.subtitle].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -89,17 +88,21 @@ struct ScheduleConditionsView: View {
 struct ScheduleLockScreenView: View {
     let attributes: SwimActivityAttributes
     let state: ScheduleConditions
+    var stale = false
     var body: some View {
+        let h = attributes.header(state, stale: stale)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 ScheduleArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(attributes.label.isEmpty ? "Schedule" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
-                    // Which conditions these are: "For 4:00 pm", or "As of 2:05 pm".
-                    Text(attributes.conditionsLabel(state)).font(.subheadline).foregroundStyle(Palette.secondary)
+                    // "Starts 11:00 pm" when the time on the right is the conditions' time.
+                    if let sub = h.subtitle {
+                        Text(sub).font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
                 }
                 Spacer(minLength: 4)
-                Text(attributes.timeText).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
+                HeaderTime(header: h, font: .title2.weight(.semibold))
             }
             ScheduleConditionsView(state: state, start: attributes.start)
         }
@@ -108,8 +111,19 @@ struct ScheduleLockScreenView: View {
 }
 
 extension SwimActivityAttributes {
-    /// "For 4:00 pm", or "As of 2:05 pm".
-    func conditionsLabel(_ c: ScheduleConditions) -> String {
-        SchedulePlanner.conditionsLabel(start: start, time: c.time, current: current ?? false)
+    func header(_ c: ScheduleConditions, stale: Bool) -> SchedulePlanner.Header {
+        SchedulePlanner.header(start: start, startText: timeText, time: c.time, current: current ?? false, stale: stale)
+    }
+}
+
+/// The time on the right, with "Now" or "As of" above it when it's the conditions' time.
+struct HeaderTime: View {
+    let header: SchedulePlanner.Header
+    let font: Font
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if let caption = header.caption { Text(caption).font(.caption).foregroundStyle(Palette.secondary) }
+            Text(header.time).font(font).foregroundStyle(Palette.primary)
+        }
     }
 }

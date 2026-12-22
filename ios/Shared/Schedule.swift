@@ -248,11 +248,21 @@ enum SchedulePlanner {
         return current ? max(now, appears) : start
     }
 
-    /// What the Live Activity says the conditions are: "For 4:00 pm", the forecast for the start,
-    /// or "As of 2:05 pm", the time of the numbers, so old ones never pass for live.
-    static func conditionsLabel(start: Date, time: Date, current: Bool) -> String {
-        func clock(_ t: Date) -> String { Glance.clock(t).replacingOccurrences(of: "\u{00A0}", with: " ") }
-        return !current && time <= start ? "For \(clock(start))" : "As of \(clock(time))"
+    /// The Live Activity's top line. The time on the right is always the time of the numbers
+    /// shown: the start, for "Show scheduled" before the start; otherwise the time the numbers are
+    /// for, with "Now", or "As of" once iOS marks them stale, since they only change when the app
+    /// runs. Then the start moves under the name: "Starts 11:00 pm", or "Started" after.
+    struct Header: Equatable {
+        var caption: String?
+        var time: String
+        var subtitle: String?
+    }
+
+    /// `startText`: "11:00 pm", or "Tue 6:30 am" when it appears the day before.
+    static func header(start: Date, startText: String, time: Date, current: Bool, stale: Bool) -> Header {
+        if !current && time <= start { return Header(caption: nil, time: startText, subtitle: nil) }
+        return Header(caption: stale ? "As of" : "Now", time: Glance.clock(time),
+                      subtitle: (time < start ? "Starts " : "Started ") + startText)
     }
 
     /// A swim's Live Activities, earliest first, each ending when the next appears.
