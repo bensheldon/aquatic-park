@@ -18,7 +18,11 @@ struct ScheduleLiveActivity: Widget {
                     ScheduleArrow(state: c, size: 34).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    HeaderTime(header: h, font: .title3.weight(.semibold))
+                    // In the Dynamic Island, "Now" or "Scheduled" only where it fits.
+                    ViewThatFits {
+                        HeaderTime(header: h, font: .title3.weight(.semibold))
+                        Text(h.time).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text([a.label.isEmpty ? "Schedule" : a.label, h.subtitle].compactMap { $0 }.joined(separator: " · "))
@@ -95,14 +99,16 @@ struct ScheduleLockScreenView: View {
             HStack(alignment: .center, spacing: 10) {
                 ScheduleArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
+                    // A long name wraps to a second line rather than being cut off.
                     Text(attributes.label.isEmpty ? "Schedule" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     // "Starts 11:00 pm" when the time on the right is the conditions' time.
                     if let sub = h.subtitle {
                         Text(sub).font(.subheadline).foregroundStyle(Palette.secondary)
                     }
                 }
                 Spacer(minLength: 4)
-                HeaderTime(header: h, font: .title2.weight(.semibold))
+                HeaderTime(header: h, font: .title2.weight(.semibold)).fixedSize()
             }
             ScheduleConditionsView(state: state, start: attributes.start)
         }
@@ -116,7 +122,7 @@ extension SwimActivityAttributes {
     }
 }
 
-/// The time on the right, with "Now" or "As of" above it when it's the conditions' time.
+/// The time on the right, with "Scheduled", "Now" or "As of" above it.
 struct HeaderTime: View {
     let header: SchedulePlanner.Header
     let font: Font

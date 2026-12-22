@@ -232,7 +232,7 @@ final class ScheduleTests: XCTestCase {
             let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: false)
             XCTAssertEqual(t, start)
             XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: t, current: false, stale: false),
-                           .init(caption: nil, time: "4:00\u{00A0}pm", subtitle: nil))
+                           .init(caption: "Scheduled", time: "4:00\u{00A0}pm", subtitle: nil))
         }
     }
 
@@ -266,9 +266,9 @@ final class ScheduleTests: XCTestCase {
         let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], nowHours: [2])
         func interval(_ h: Int, _ m: Int = 0) -> TimeInterval { SchedulePlanner.refreshInterval(sessions: [s], now: sf(2026, 12, 23, h, m)) }
         XCTAssertEqual(interval(4), 3600)        // Nothing showing.
-        XCTAssertEqual(interval(8), 3600)        // Show scheduled is showing: its numbers don't change.
-        XCTAssertEqual(interval(13, 15), 900)    // Show now appears within the hour.
-        XCTAssertEqual(interval(14, 30), 900)    // Show now is showing.
+        XCTAssertEqual(interval(8), 3600)        // Scheduled is showing: its numbers don't change.
+        XCTAssertEqual(interval(13, 15), 900)    // Now appears within the hour.
+        XCTAssertEqual(interval(14, 30), 900)    // Now is showing.
         XCTAssertEqual(interval(17), 900)        // After the start, all show current conditions.
         XCTAssertEqual(interval(22, 30), 900)    // The one at the start shows current conditions until midnight.
         XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [s], now: sf(2026, 12, 24, 0, 30)), 3600)   // Over.

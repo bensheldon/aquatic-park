@@ -17,8 +17,8 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
         didSet { hoursBefore = SchedulePlanner.normalized(hoursBefore); nowHours.formIntersection(hoursBefore) }
     }
 
-    /// The entries (by hours before) whose Live Activity shows the conditions now ("Show now").
-    /// The others show those forecast for the start ("Show scheduled", the default).
+    /// The entries (by hours before) whose Live Activity shows the conditions now ("Now").
+    /// The others show those forecast for the start ("Scheduled", the default).
     var nowHours: Set<Int> = []
     /// A Live Activity at the start itself, with the current conditions ("At start"). On by
     /// default, and for schedules saved earlier, whose Live Activity already carried on past the start.
@@ -199,7 +199,7 @@ struct ScheduleAlert: Equatable {
     var endAt: Date
     /// It appears on a day before the swim's, so it shows the swim's day.
     var otherDay: Bool
-    /// "Show now" rather than "Show scheduled".
+    /// "Now" rather than "Scheduled".
     var current = false
     /// Changes when anything about it changes, so an old one is ended and a new one requested.
     var id: String
@@ -248,7 +248,7 @@ enum SchedulePlanner {
         if s.atStart { parts.append("At start shows the current conditions for 8 hours.") }
         if parts.isEmpty { parts.append("No Live Activity.") }
         if !s.nowHours.isEmpty {
-            parts.append("Show now shows the conditions as of when the app last updated it, with their time.")
+            parts.append("Now shows the conditions as of when the app last updated it, with their time.")
         }
         return parts.joined(separator: " ")
     }
@@ -268,7 +268,7 @@ enum SchedulePlanner {
     }
 
     /// How soon to ask iOS for the next background refresh: 15 minutes while a Live Activity
-    /// showing current conditions ("Show now", or any after the start) is on screen or appears
+    /// showing current conditions ("Now", or any after the start) is on screen or appears
     /// within the hour, so its numbers stay fresh; otherwise an hour, so iOS doesn't cut the app's
     /// refreshes for ones that change nothing.
     static func refreshInterval(sessions: [Schedule], now: Date) -> TimeInterval {
@@ -285,7 +285,7 @@ enum SchedulePlanner {
         return live ? 15 * 60 : 3600
     }
 
-    /// The time whose conditions a swim's Live Activity shows. "Show scheduled": the start. "Show now":
+    /// The time whose conditions a swim's Live Activity shows. "Scheduled": the start. "Now":
     /// the time it's updated, or, scheduled ahead, the time it appears, since its content can only
     /// change when the app runs. After the swim starts, both show the latest.
     static func conditionsTime(start: Date, appears: Date, now: Date, current: Bool) -> Date {
@@ -294,7 +294,7 @@ enum SchedulePlanner {
     }
 
     /// The Live Activity's top line. The time on the right is always the time of the numbers
-    /// shown: the start, for "Show scheduled" before the start; otherwise the time the numbers are
+    /// shown: the start, for "Scheduled" before the start; otherwise the time the numbers are
     /// for, with "Now", or "As of" once iOS marks them stale, since they only change when the app
     /// runs. Then the start moves under the name: "Starts 11:00 pm", or "Started" after.
     struct Header: Equatable {
@@ -305,7 +305,7 @@ enum SchedulePlanner {
 
     /// `startText`: "11:00 pm", or "Tue 6:30 am" when it appears the day before.
     static func header(start: Date, startText: String, time: Date, current: Bool, stale: Bool) -> Header {
-        if !current && time <= start { return Header(caption: nil, time: startText, subtitle: nil) }
+        if !current && time <= start { return Header(caption: "Scheduled", time: startText, subtitle: nil) }
         return Header(caption: stale ? "As of" : "Now", time: Glance.clock(time),
                       subtitle: (time < start ? "Starts " : "Started ") + startText)
     }

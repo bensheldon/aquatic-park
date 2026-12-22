@@ -235,14 +235,19 @@ struct ScheduleEditor: View {
                             Text(SchedulePlanner.appearsText(start: session.start, hours: h)).foregroundStyle(Palette.primary)
                         }
                         // What this one shows: the conditions now, or those forecast for the start.
-                        Picker("Conditions", selection: Binding(get: { session.nowHours.contains(h) },
+                        // Side by side, or stacked when the text is large or the phone narrow.
+                        let choice = Picker("Conditions", selection: Binding(get: { session.nowHours.contains(h) },
                                                                 set: { if $0 { session.nowHours.insert(h) } else { session.nowHours.remove(h) } })) {
-                            Text("Show now").tag(true)
-                            Text("Show scheduled").tag(false)
+                            Text("Now").tag(true)
+                            Text("Scheduled").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        .controlSize(.small)
+                        .fixedSize()
                         .accessibilityIdentifier("conditions\(h)")
+                        ViewThatFits(in: .horizontal) {
+                            HStack { Text("Conditions").foregroundStyle(Palette.secondary); Spacer(minLength: 8); choice }
+                            VStack(alignment: .leading, spacing: 6) { Text("Conditions").foregroundStyle(Palette.secondary); choice }
+                        }
                       }
                     }
                     .onDelete { session.hoursBefore.remove(atOffsets: $0) }
