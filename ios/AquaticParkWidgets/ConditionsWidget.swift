@@ -203,13 +203,14 @@ struct ConditionsWidgetView: View {
             }
             // The number large, then "kt" and the kind ("Dying ebb") small beside it, on up to two
             // lines, all in the ebb or flood color. That leaves room for the tide chart.
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
+            // Centered on the number, so one or two lines of small text balance against its height.
+            HStack(alignment: .center, spacing: 4) {
                 Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
                     .font(.system(size: 32, weight: .semibold, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .layoutPriority(1)
-                // "kt Building flood", all at one small size.
-                Text([g.current == nil ? nil : "kt", g.kind ?? "No data"].compactMap { $0 }.joined(separator: " "))
+                // "kt building flood", all at one small size. Lowercase, as it reads on from the number.
+                Text([g.current == nil ? nil : "kt", g.kind.map { $0.lowercased() } ?? "No data"].compactMap { $0 }.joined(separator: " "))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
