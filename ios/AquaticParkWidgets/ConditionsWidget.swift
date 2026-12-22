@@ -12,10 +12,10 @@ struct ConditionsEntry: TimelineEntry {
     var date: Date
     var glance: Glance
     var fahrenheit: Bool
-    /// The tide from 3 hours before `date` to 9 hours after, for the strip along the bottom.
+    /// The tide from 6 hours before `date` to 18 hours after, for the strip along the bottom.
     var tide: [Point] = []
 
-    static let tideBefore: TimeInterval = 3 * 3600, tideAfter: TimeInterval = 9 * 3600
+    static let tideBefore: TimeInterval = 6 * 3600, tideAfter: TimeInterval = 18 * 3600
     static func tide(_ all: [Point]?, at t: Date) -> [Point] {
         (all ?? []).filter { $0.t >= t - tideBefore - 600 && $0.t <= t + tideAfter + 600 }
     }
@@ -75,8 +75,14 @@ struct Dotted: View {
     var body: some View {
         HStack(spacing: 3) {
             if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-            Text(text).foregroundStyle(Palette.primary)
+            label.foregroundStyle(Palette.primary)
         }
+    }
+
+    /// "<10" with a smaller "<", so the number stands out.
+    private var label: Text {
+        guard text.hasPrefix("<") else { return Text(text) }
+        return Text("<").font(.system(size: 9, weight: .semibold)).baselineOffset(1.5) + Text(text.dropFirst())
     }
 }
 
@@ -208,7 +214,7 @@ struct ConditionsWidgetView: View {
         .accessibilityLabel(accessibilitySummary)
     }
 
-    /// The tide from 3 hours ago to 9 hours ahead, with a line at the entry's time.
+    /// The tide from 6 hours ago to 18 hours ahead, with a line at the entry's time.
     private var tideStrip: some View {
         TideStrip(points: entry.tide, now: entry.date)
             .frame(height: family == .systemSmall ? 16 : 28)
@@ -254,7 +260,7 @@ struct ConditionsWidgetView: View {
                 }
                 // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
                 if let q = g.quality {
-                    Dotted(q.value, dot: qualityColor)
+                    Dotted("\(q.value) MPN", dot: qualityColor)
                 }
             }
             HStack(spacing: 6) {
@@ -299,7 +305,7 @@ struct ConditionsWidgetView: View {
     }
 }
 
-/// A small tide chart: the curve filled in the tide's color, from 3 hours before `now` to 9 after,
+/// A small tide chart: the curve filled in the tide's color, from 6 hours before `now` to 18 after,
 /// with a line at `now`.
 struct TideStrip: View {
     let points: [Point]
