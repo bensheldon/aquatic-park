@@ -39,6 +39,20 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.tilt, 0)
     }
 
+    func testAtSlackTheNextEventIsThePeakNotTheSameSlack() {
+        // Just before the 6 h slack: already 0.0 kt, so "Slack" with "Slack 6:00" under it would repeat itself.
+        let g = Glance(at: at(5.99), feeds: feeds)
+        XCTAssertEqual(g.kind, "Slack")
+        XCTAssertEqual(g.next?.type, "ebb")
+    }
+
+    func testAtMaxTheNextEventIsTheSlackNotTheSamePeak() {
+        // Just before the 3 h peak of 2 kt: within 5% of it, so "Max flood".
+        let g = Glance(at: at(2.9), feeds: feeds)
+        XCTAssertEqual(g.kind, "Max flood")
+        XCTAssertEqual(g.next?.type, "slack")
+    }
+
     func testTheTideRisesToTheHigh() {
         let g = Glance(at: at(2), feeds: feeds)
         XCTAssertEqual(g.tideRising, true)
@@ -85,8 +99,8 @@ final class GlanceTests: XCTestCase {
         var f = feeds
         f.citySamples = [CitySample(value: "31", date: "2027-01-10", over: false), CitySample(value: "200", date: "2027-01-17", over: true)]
         let sf = { (s: String) in ISO8601DateFormatter().date(from: s)! }
-        XCTAssertEqual(Glance(at: sf("2027-01-13T20:00:00Z"), feeds: f).qualityText, "Good · 3d")
-        XCTAssertEqual(Glance(at: sf("2027-01-17T20:00:00Z"), feeds: f).qualityText, "Poor · today")
+        XCTAssertEqual(Glance(at: sf("2027-01-13T20:00:00Z"), feeds: f).qualityText, "31 MPN · 3d")
+        XCTAssertEqual(Glance(at: sf("2027-01-17T20:00:00Z"), feeds: f).qualityText, "200 MPN · today")
         XCTAssertNil(Glance(at: sf("2027-01-01T20:00:00Z"), feeds: f).qualityText)
     }
 }

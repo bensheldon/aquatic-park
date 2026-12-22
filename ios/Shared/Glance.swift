@@ -49,7 +49,9 @@ struct Glance: Equatable {
                 tilt = CurrentTilt.degrees(at: time, events: events)
                 length = CurrentTilt.length(speed: v, at: time, events: events)
             }
-            next = events.filter { $0.t > time }.min { $0.t < $1.t }
+            // Never the event it's already at: at slack, the next event is the peak after it; at
+            // "Max flood", the slack after it. So the kind and the next event never say the same thing.
+            next = events.filter { $0.t > time && Self.name($0) != kind }.min { $0.t < $1.t }
         }
         if let h = covered(f.tide) {
             tide = h
@@ -83,8 +85,7 @@ struct Glance: Equatable {
     /// "Slack 3:40 pm" or "Max ebb 5:10 pm": the next current event.
     var nextText: String? {
         guard let next else { return nil }
-        let name = next.type == "slack" ? "Slack" : "Max \(next.type)"
-        return "\(name) \(Self.clock(next.t))"
+        return "\(Self.name(next)) \(Self.clock(next.t))"
     }
 
     /// An arrow pointing where the wind blows to ("↘" for a wind from the NW), as in the app.
@@ -95,12 +96,15 @@ struct Glance: Equatable {
         return arrows[Int((d + 22.5) / 45) % 8]
     }
 
-    /// "Good · 3d" or "Poor · today": the city sample's result and how old it is.
+    /// "31 MPN · 3d" or "<10 MPN · today": the city sample's enterococcus count and how old it is.
     var qualityText: String? {
         guard let q = quality else { return nil }
         let age = Parsers.sampledAgo(q.date, now: time).map { $0 == "Sampled today" ? "today" : $0.replacingOccurrences(of: "Sampled ", with: "").replacingOccurrences(of: " ago", with: "") }
-        return [q.over ? "Poor" : "Good", age].compactMap { $0 }.joined(separator: " · ")
+        return ["\(q.value) MPN", age].compactMap { $0 }.joined(separator: " · ")
     }
+
+    /// "Slack" or "Max flood": an event's name, the same words as `kind`.
+    static func name(_ e: Event) -> String { e.type == "slack" ? "Slack" : "Max \(e.type)" }
 
     /// "3:40 pm", in San Francisco.
     static func clock(_ t: Date) -> String { clockFormatter.string(from: t).lowercased() }
