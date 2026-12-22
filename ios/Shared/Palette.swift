@@ -11,6 +11,8 @@ enum Palette {
     static let secondary = rgb(0x9A, 0x9A, 0x9A)
     static let secondaryUIColor = UIColor(red: 0x9A / 255.0, green: 0x9A / 255.0, blue: 0x9A / 255.0, alpha: 1)
     static let tide = rgb(0x3A, 0x6F, 0xF0)
+    /// The one color for controls: switches, buttons, menus and selected weekdays.
+    static let control = tide
     static let tideLabel = rgb(0x9C, 0xB8, 0xFF)
     static let ebb = rgb(0x5C, 0xD6, 0x9A)
     static let flood = rgb(0x5A, 0xB8, 0xFF)

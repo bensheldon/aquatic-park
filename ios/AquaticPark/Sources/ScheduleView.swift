@@ -178,33 +178,42 @@ extension Glance {
     }
 }
 
-/// Adds or edits a session, laid out like the Clock app's alarm editor.
+/// Adds or edits a session. The time and date are ordinary rows, each with its value in a pill
+/// that opens a picker.
 struct ScheduleEditor: View {
     @State var session: Schedule
     let isNew: Bool
     let onSave: (Schedule) -> Void
     let onDelete: (Schedule.ID) -> Void
+    @State private var repeatDays: RepeatDays
     @Environment(\.dismiss) private var dismiss
+
+    init(session: Schedule, isNew: Bool, onSave: @escaping (Schedule) -> Void, onDelete: @escaping (Schedule.ID) -> Void) {
+        _session = State(initialValue: session)
+        _repeatDays = State(initialValue: RepeatDays(session))
+        self.isNew = isNew; self.onSave = onSave; self.onDelete = onDelete
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Time", selection: $session.start, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.wheel)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
                 Section {
-                    NavigationLink {
-                        RepeatPicker(weekdays: $session.weekdays)
-                    } label: {
-                        LabeledContent("Repeat", value: repeatValue)
-                    }
-                    .accessibilityIdentifier("repeat")
-                    if !session.repeats {
-                        DatePicker("Date", selection: $session.start, displayedComponents: .date)
-                    }
                     LabeledContent("Label") {
                         TextField("Schedule", text: $session.label).multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("label")
+                    }
+                    DatePicker("Time", selection: $session.start, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.compact)
+                        .accessibilityIdentifier("time")
+                    Toggle("Repeats", isOn: Binding(get: { session.repeats },
+                                                    set: { repeatDays.setRepeats($0, for: &session, now: AppClock.now()) }))
+                        .accessibilityIdentifier("repeats")
+                    if session.repeats {
+                        WeekdayCircles(selected: session.weekdays) { repeatDays.toggle($0, for: &session) }
+                    } else {
+                        DatePicker("Date", selection: $session.start, displayedComponents: .date)
+                            .datePickerStyle(.compact)
+                            .accessibilityIdentifier("date")
                     }
                 }
                 // Each entry: how many hours before, and the time that comes to, which updates with
@@ -288,29 +297,36 @@ struct ScheduleEditor: View {
     /// "10 hours before · 6:00 AM", naming the day if it isn't the swim's.
     static func entryText(_ h: Int, start: Date) -> String { "\(hoursText(h)) · \(SchedulePlanner.appearsText(start: start, hours: h))" }
 
-    private var repeatValue: String { session.repeats ? session.repeatText : "Never" }
-
 }
 
-/// The weekdays a session repeats on, with a checkmark on each, as in the Clock app. None
-/// checked means it happens once.
-private struct RepeatPicker: View {
-    @Binding var weekdays: Set<Int>
+/// One row of circles, M T W T F S S, filled on the days a schedule repeats. They share the row's
+/// width, and the letters shrink to fit their circle, so all seven fit on a narrow phone and with
+/// large text.
+private struct WeekdayCircles: View {
+    let selected: Set<Int>
+    let toggle: (Int) -> Void
     var body: some View {
-        List {
+        HStack(spacing: 4) {
             ForEach(Schedule.weekdayOrder, id: \.self) { d in
-                Button {
-                    if weekdays.contains(d) { weekdays.remove(d) } else { weekdays.insert(d) }
-                } label: {
-                    HStack {
-                        Text("Every \(Schedule.name(d))").foregroundStyle(Palette.primary)
-                        Spacer()
-                        if weekdays.contains(d) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                    }
+                let on = selected.contains(d)
+                Button { toggle(d) } label: {
+                    Text(Schedule.name(d).prefix(1))
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.3)
+                        .foregroundStyle(Palette.primary)
+                        .padding(6)
+                        .frame(maxWidth: 44, maxHeight: 44)
+                        .background(Circle().fill(on ? Palette.control : .clear))
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Schedule.name(d))
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("weekday\(d)")
             }
         }
-        .navigationTitle("Repeat")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
