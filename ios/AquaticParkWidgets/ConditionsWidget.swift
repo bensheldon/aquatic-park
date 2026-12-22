@@ -70,7 +70,9 @@ struct ConditionsWidget: Widget {
 struct Dotted: View {
     let text: String
     let dot: Color?
-    init(_ text: String, dot: Color?) { self.text = text; self.dot = dot }
+    /// The "<"'s size, to suit the text around it.
+    var lessThanSize: CGFloat = 9
+    init(_ text: String, dot: Color?, lessThanSize: CGFloat = 9) { self.text = text; self.dot = dot; self.lessThanSize = lessThanSize }
 
     var body: some View {
         HStack(spacing: 3) {
@@ -82,7 +84,7 @@ struct Dotted: View {
     /// "<10" with a smaller "<", so the number stands out.
     private var label: Text {
         guard text.hasPrefix("<") else { return Text(text) }
-        return Text("<").font(.system(size: 9, weight: .semibold)).baselineOffset(1.5) + Text(text.dropFirst())
+        return Text("<").font(.system(size: lessThanSize, weight: .semibold)).baselineOffset(lessThanSize / 6) + Text(text.dropFirst())
     }
 }
 
@@ -199,13 +201,19 @@ struct ConditionsWidgetView: View {
                 Spacer(minLength: 4)
                 arrow(size: 24)
             }
-            // The number large and the unit small, both in the ebb or flood color.
-            (Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
-                .font(.system(size: 32, weight: .semibold, design: .rounded))
-             + Text(g.current == nil ? "" : " kt").font(.system(size: 15, weight: .semibold, design: .rounded)))
-                .foregroundStyle(kindColor)
-                .minimumScaleFactor(0.7)
-            Text(g.kind ?? "No data").font(.caption.weight(.medium)).foregroundStyle(kindColor)
+            // The number large and the unit small, both in the ebb or flood color, with the kind
+            // ("Dying ebb") beside them on up to two lines, which leaves room for the tide chart.
+            HStack(alignment: .bottom, spacing: 6) {
+                (Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                    .font(.system(size: 32, weight: .semibold, design: .rounded))
+                 + Text(g.current == nil ? "" : " kt").font(.system(size: 15, weight: .semibold, design: .rounded)))
+                    .foregroundStyle(kindColor)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .layoutPriority(1)
+                Text(g.kind ?? "No data").font(.caption.weight(.medium)).foregroundStyle(kindColor)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
+            }
             if let next = g.nextText {
                 Text(next).font(.caption).foregroundStyle(Palette.secondary)
             }
@@ -216,8 +224,11 @@ struct ConditionsWidgetView: View {
 
     /// The tide from 6 hours ago to 18 hours ahead, with a line at the entry's time.
     private var tideStrip: some View {
-        TideStrip(points: entry.tide, now: entry.date)
-            .frame(height: family == .systemSmall ? 16 : 28)
+        // The medium size is twice as wide, so it shows twice as long: 24 hours instead of 12.
+        let scale = family == .systemSmall ? 0.5 : 1
+        return TideStrip(points: entry.tide, now: entry.date,
+                         before: ConditionsEntry.tideBefore * scale, after: ConditionsEntry.tideAfter * scale)
+            .frame(height: family == .systemSmall ? 30 : 40)
             .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
     }
 
@@ -260,7 +271,7 @@ struct ConditionsWidgetView: View {
                 }
                 // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
                 if let q = g.quality {
-                    Dotted("\(q.value) MPN", dot: qualityColor)
+                    Dotted("\(q.value) MPN", dot: qualityColor, lessThanSize: 7)
                 }
             }
             HStack(spacing: 6) {
@@ -310,11 +321,14 @@ struct ConditionsWidgetView: View {
 struct TideStrip: View {
     let points: [Point]
     let now: Date
+    var before: TimeInterval = ConditionsEntry.tideBefore
+    var after: TimeInterval = ConditionsEntry.tideAfter
 
     var body: some View {
         Canvas { ctx, size in
+            let points = points.filter { $0.t >= now - before - 600 && $0.t <= now + after + 600 }
             guard points.count > 1, let lo = points.map(\.v).min(), let hi = points.map(\.v).max() else { return }
-            let t0 = now - ConditionsEntry.tideBefore, t1 = now + ConditionsEntry.tideAfter
+            let t0 = now - before, t1 = now + after
             let span = max(hi - lo, 0.1)
             func x(_ t: Date) -> CGFloat { CGFloat(t.timeIntervalSince(t0) / t1.timeIntervalSince(t0)) * size.width }
             func y(_ v: Double) -> CGFloat { size.height - 2 - CGFloat((v - lo) / span) * (size.height - 4) }
