@@ -68,10 +68,21 @@ RSpec.describe "v1 API" do
       expect(response.parsed_body.dig("current", "curve")).to eq []
     end
 
-    it "publishes today in San Francisco and the next 7 days" do
+    it "publishes today in San Francisco and the next 89 days" do
       dates = DayPayload.dates(Time.zone.parse("2026-12-22T07:30:00Z"))
       expect(dates.first).to eq Date.new(2026, 12, 21)
-      expect(dates.size).to eq 8
+      expect(dates.size).to eq 90
+    end
+
+    it "draws the current's curve from its events past NOAA's curve" do
+      events = [{ "t" => "2027-02-01T00:00:00Z", "type" => "slack", "v" => 0 },
+                { "t" => "2027-02-01T03:00:00Z", "type" => "flood", "v" => 2.0 },
+                { "t" => "2027-02-01T06:00:00Z", "type" => "slack", "v" => 0 }]
+      curve = DayPayload.curve_from_events(events)
+      expect(curve.size).to eq 12
+      expect(curve.first).to eq("t" => "2027-02-01T00:00:00Z", "v" => 0.0)
+      expect(curve.find { _1["t"] == "2027-02-01T03:00:00Z" }["v"]).to eq 2.0
+      expect(curve.find { _1["t"] == "2027-02-01T01:30:00Z" }["v"]).to eq 1.0
     end
   end
 

@@ -78,13 +78,18 @@ module Sources
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
   # The big NWS responses are trimmed to the fields we use; everything else is stored as-is.
+  # How far ahead the current events and tides are fetched: 92 days.
+  AHEAD_HOURS = 92 * 24
+
   def fetch_raw(now)
-    # A day back and 9 ahead, so v1/days covers the next 8 days in San Francisco.
-    cur = "station=SFB1204&bin=18&product=currents_predictions&begin_date=#{begin_date(now, 24)}&range=240"
+    # The 30-minute curve: a day back and 9 ahead (NOAA allows at most 31 days of it). The slack
+    # and peak times and the tide's highs and lows: 92 days ahead, for v1/days, which draws the
+    # curve from them past where the curve ends.
+    cur = "station=SFB1204&bin=18&product=currents_predictions&begin_date=#{begin_date(now, 24)}"
     sources = {
-      "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=276")) },
-      "noaa-current-curve" => -> { get(noaa_url("#{cur}&interval=30")) },
-      "noaa-current-events" => -> { get(noaa_url("#{cur}&interval=max_slack")) },
+      "noaa-tide-hilo" => -> { get(noaa_url("station=9414305&product=predictions&datum=MLLW&interval=hilo&begin_date=#{begin_date(now, 36)}&range=#{36 + AHEAD_HOURS}")) },
+      "noaa-current-curve" => -> { get(noaa_url("#{cur}&range=240&interval=30")) },
+      "noaa-current-events" => -> { get(noaa_url("#{cur}&range=#{24 + AHEAD_HOURS}&interval=max_slack")) },
       "nws-hourly" => -> { trim_hourly(get("#{NWS_POINT}/forecast/hourly")) },
       "nws-grid" => -> { trim_grid(get(NWS_POINT)) },
       "nws-observations" => -> { trim_observations(get(NWS_OBS)) },
