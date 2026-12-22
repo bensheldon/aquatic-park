@@ -95,11 +95,11 @@ struct Glance: Equatable {
         return arrows[Int((d + 22.5) / 45) % 8]
     }
 
-    /// "Good · 3d" or "Poor · today": the city sample's result and how old it is.
+    /// "31 MPN · 3d" or "<10 MPN · today": the city sample's enterococcus count and how old it is.
     var qualityText: String? {
         guard let q = quality else { return nil }
         let age = Parsers.sampledAgo(q.date, now: time).map { $0 == "Sampled today" ? "today" : $0.replacingOccurrences(of: "Sampled ", with: "").replacingOccurrences(of: " ago", with: "") }
-        return [q.over ? "Poor" : "Good", age].compactMap { $0 }.joined(separator: " · ")
+        return ["\(q.value) MPN", age].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "3:40 pm", in San Francisco.

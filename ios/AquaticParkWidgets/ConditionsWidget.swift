@@ -65,6 +65,21 @@ struct ConditionsWidget: Widget {
     }
 }
 
+/// A value after a small circle in its status color: the water quality's green or red, or the
+/// AQI's EPA color. The value stays in the value color.
+struct Dotted: View {
+    let text: String
+    let dot: Color?
+    init(_ text: String, dot: Color?) { self.text = text; self.dot = dot }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            Text(text).foregroundStyle(Palette.primary)
+        }
+    }
+}
+
 /// A symbol in the label color and a value in the value color, close together.
 struct SmallLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -178,11 +193,13 @@ struct ConditionsWidgetView: View {
                 Spacer(minLength: 4)
                 arrow(size: 24)
             }
-            Text(g.speedText ?? "–")
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                .foregroundStyle(Palette.primary)
+            // The number large and the unit small, both in the ebb or flood color.
+            (Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                .font(.system(size: 32, weight: .semibold, design: .rounded))
+             + Text(g.current == nil ? "" : " kt").font(.system(size: 15, weight: .semibold, design: .rounded)))
+                .foregroundStyle(kindColor)
                 .minimumScaleFactor(0.7)
-            Text(g.kind ?? "No data").font(.subheadline.weight(.medium)).foregroundStyle(kindColor)
+            Text(g.kind ?? "No data").font(.caption.weight(.medium)).foregroundStyle(kindColor)
             if let next = g.nextText {
                 Text(next).font(.caption).foregroundStyle(Palette.secondary)
             }
@@ -204,10 +221,10 @@ struct ConditionsWidgetView: View {
                 currentSummary
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
-                    row("Quality", g.qualityText, color: qualityColor)
+                    row("Quality", g.qualityText, dot: qualityColor)
                     row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
                     // The tide is the chart along the bottom.
-                    row("Air", g.aqi.map { "AQI \($0)" }, color: g.aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) })
+                    row("Air", g.aqi.map { "AQI \($0)" }, dot: aqiColor)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -217,10 +234,11 @@ struct ConditionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private func row(_ label: String, _ value: String?, color: Color? = nil) -> some View {
+    private func row(_ label: String, _ value: String?, dot: Color? = nil) -> some View {
         HStack(spacing: 6) {
             Text(label).font(.caption).foregroundStyle(Palette.secondary).frame(width: 46, alignment: .leading)
-            Text(value ?? "–").font(.subheadline.weight(.medium)).foregroundStyle(value == nil ? Palette.secondary : color ?? Palette.primary)
+            Dotted(value ?? "–", dot: value == nil ? nil : dot)
+                .font(.subheadline.weight(.medium)).foregroundStyle(value == nil ? Palette.secondary : Palette.primary)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
     }
@@ -234,15 +252,15 @@ struct ConditionsWidgetView: View {
                         Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp)
                     }
                 }
-                // "Good" or "Poor", in green or red: the city's latest water quality sample.
+                // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
                 if let q = g.quality {
-                    Text(q.over ? "Poor" : "Good").foregroundStyle(q.over ? Palette.red : Palette.green)
+                    Dotted(q.value, dot: qualityColor)
                 }
             }
             HStack(spacing: 6) {
                 if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }
                 if let aqi = g.aqi {
-                    Text("AQI \(aqi)").foregroundStyle(Palette.aqi(AirQualityCategory(aqi: Double(aqi))))
+                    Dotted("AQI \(aqi)", dot: aqiColor)
                 }
             }
         }
@@ -257,6 +275,8 @@ struct ConditionsWidgetView: View {
     }
 
     // MARK: - Parts
+
+    private var aqiColor: Color? { g.aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) } }
 
     private var qualityColor: Color? { g.quality.map { $0.over ? Palette.red : Palette.green } }
 
