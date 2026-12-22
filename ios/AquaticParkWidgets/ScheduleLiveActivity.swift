@@ -2,53 +2,56 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// A swim's Live Activity: the swim's time and the conditions predicted for its start. No
-/// countdown. After the swim starts, it shows the latest conditions the app has sent, with their
-/// time.
-struct SwimLiveActivity: Widget {
+/// A schedule's Live Activity: the conditions, and on the right the time they're for (see
+/// `SchedulePlanner.header`). No countdown.
+struct ScheduleLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SwimActivityAttributes.self) { context in
-            SwimLockScreenView(attributes: context.attributes, state: context.state)
+            ScheduleLockScreenView(attributes: context.attributes, state: context.state, stale: context.isStale)
                 .activityBackgroundTint(Color.black.opacity(0.75))
                 .activitySystemActionForegroundColor(Palette.primary)
-                .widgetURL(URL(string: "aquaticpark://swims"))
+                .widgetURL(URL(string: "aquaticpark://schedule"))
         } dynamicIsland: { context in
-            let a = context.attributes, c = context.state
+            let a = context.attributes, c = context.state, h = a.header(c, stale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    SwimArrow(state: c, size: 34).padding(.leading, 4)
+                    ScheduleArrow(state: c, size: 34).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(a.timeText).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
+                    // In the Dynamic Island, "Now" or "Scheduled" only where it fits.
+                    ViewThatFits {
+                        HeaderTime(header: h, font: .title3.weight(.semibold))
+                        Text(h.time).font(.title3.weight(.semibold)).foregroundStyle(Palette.primary)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(a.label.isEmpty ? "Swim" : a.label)
+                    Text([a.label.isEmpty ? "Schedule" : a.label, h.subtitle].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    SwimConditionsView(state: c, start: a.start).padding(.horizontal, 4)
+                    ScheduleConditionsView(state: c, start: a.start).padding(.horizontal, 4)
                 }
             } compactLeading: {
-                SwimArrow(state: c, size: 20)
+                ScheduleArrow(state: c, size: 20)
             } compactTrailing: {
                 Text(c.speedText ?? Glance.clock(a.start)).font(.caption.weight(.semibold)).foregroundStyle(Palette.primary)
             } minimal: {
-                SwimArrow(state: c, size: 18)
+                ScheduleArrow(state: c, size: 18)
             }
-            .widgetURL(URL(string: "aquaticpark://swims"))
+            .widgetURL(URL(string: "aquaticpark://schedule"))
             .keylineTint(c.color)
         }
     }
 }
 
-extension SwimConditions {
+extension ScheduleConditions {
     var color: Color {
         switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }
     }
 }
 
-struct SwimArrow: View {
-    let state: SwimConditions
+struct ScheduleArrow: View {
+    let state: ScheduleConditions
     let size: CGFloat
     var body: some View {
         Image(uiImage: WavyArrow.image(direction: state.direction, color: UIColor(state.color), size: size, tilt: state.tilt, length: state.length))
@@ -57,11 +60,9 @@ struct SwimArrow: View {
 }
 
 /// The current and its kind, the next slack or peak, then the water and wind.
-struct SwimConditionsView: View {
-    let state: SwimConditions
+struct ScheduleConditionsView: View {
+    let state: ScheduleConditions
     var start: Date? = nil
-    /// After the swim starts, the time of the conditions shown, so old ones read as old.
-    private var laterTime: Date? { start.flatMap { state.time > $0 ? state.time : nil } }
     var body: some View {
         if let speed = state.speedText {
             VStack(alignment: .leading, spacing: 3) {
@@ -80,9 +81,6 @@ struct SwimConditionsView: View {
                 }
                 .labelStyle(SmallLabelStyle())
                 .font(.subheadline.weight(.medium))
-                if let at = laterTime {
-                    Text("Conditions at \(Glance.clock(at))").font(.caption).foregroundStyle(Palette.secondary)
-                }
             }
             .lineLimit(1).minimumScaleFactor(0.8)
         } else {
@@ -91,22 +89,47 @@ struct SwimConditionsView: View {
     }
 }
 
-struct SwimLockScreenView: View {
+struct ScheduleLockScreenView: View {
     let attributes: SwimActivityAttributes
-    let state: SwimConditions
+    let state: ScheduleConditions
+    var stale = false
     var body: some View {
+        let h = attributes.header(state, stale: stale)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
-                SwimArrow(state: state, size: 36)
+                ScheduleArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(attributes.label.isEmpty ? "Swim" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
-                    Text("Aquatic Park").font(.subheadline).foregroundStyle(Palette.secondary)
+                    // A long name wraps to a second line rather than being cut off.
+                    Text(attributes.label.isEmpty ? "Schedule" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    // "Starts 11:00 pm" when the time on the right is the conditions' time.
+                    if let sub = h.subtitle {
+                        Text(sub).font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
                 }
                 Spacer(minLength: 4)
-                Text(attributes.timeText).font(.title2.weight(.semibold)).foregroundStyle(Palette.primary)
+                HeaderTime(header: h, font: .title2.weight(.semibold)).fixedSize()
             }
-            SwimConditionsView(state: state, start: attributes.start)
+            ScheduleConditionsView(state: state, start: attributes.start)
         }
         .padding(16)
+    }
+}
+
+extension SwimActivityAttributes {
+    func header(_ c: ScheduleConditions, stale: Bool) -> SchedulePlanner.Header {
+        SchedulePlanner.header(start: start, startText: timeText, time: c.time, current: current ?? false, stale: stale)
+    }
+}
+
+/// The time on the right, with "Scheduled", "Now" or "As of" above it.
+struct HeaderTime: View {
+    let header: SchedulePlanner.Header
+    let font: Font
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if let caption = header.caption { Text(caption).font(.caption).foregroundStyle(Palette.secondary) }
+            Text(header.time).font(font).foregroundStyle(Palette.primary)
+        }
     }
 }

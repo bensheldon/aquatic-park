@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The API's v1/days/YYYY-MM-DD.json: the forecasts for one day in San Francisco, so the app can
-# fetch only the days that have swims. Each list runs from 12 hours before the day to 12 hours
+# fetch only the days that have schedules or that the charts scroll to. Each list runs from 12 hours before the day to 12 hours
 # after it, so the app can tell what comes next (the next slack or tide) at any time in the day.
 # The sections have the same shapes as in v1/latest.json. A list is empty where its source has no
 # data that far ahead: the current and tide reach about a week ahead, the weather about 7 days, the

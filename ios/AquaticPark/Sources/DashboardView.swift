@@ -9,13 +9,13 @@ struct AquaticParkApp: App {
             DashboardView(store: store).preferredColorScheme(.dark)
         }
         // Keeps weekly swims' Live Activities scheduled when the app isn't opened.
-        .backgroundTask(.appRefresh(SwimActivities.refreshTask)) { await SwimActivities.backgroundRefresh() }
+        .backgroundTask(.appRefresh(ScheduleActivities.refreshTask)) { await ScheduleActivities.backgroundRefresh() }
     }
 }
 
 /// The tabs at the bottom of the screen.
 /// Water and Weather are two tabs onto the same water and weather screen, each with its own preview.
-enum Tab: Hashable { case live, current, weather, water, bay, swims }
+enum Tab: Hashable { case live, current, weather, water, bay, schedule }
 
 struct DashboardView: View {
     /// Redraws when the °F/°C toggle changes.
@@ -29,7 +29,7 @@ struct DashboardView: View {
         case "water": .water
         case "weather": .water
         case "bay": .bay
-        case "swims": .swims
+        case "schedule", "swims": .schedule
         default: .live
         }
     }()
@@ -39,7 +39,7 @@ struct DashboardView: View {
     /// Shared scrub time: the Current, Water and Weather tabs are the same screen with a
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
-    @State private var swims = SwimStore()
+    @State private var schedules = ScheduleStore()
 
     var body: some View {
         tabs(now: now)
@@ -54,7 +54,8 @@ struct DashboardView: View {
         // The widgets link to aquaticpark://current.
         .onOpenURL { url in
             if url.host == "current" { tab = .current }
-            if url.host == "swims" { tab = .swims }
+            // Build 33's Live Activities link to aquaticpark://swims.
+            if url.host == "schedule" || url.host == "swims" { tab = .schedule }
         }
         // The widgets can't read the app's own settings, so the °F/°C choice is copied to the App Group.
         .onChange(of: temperatureUnit, initial: true) { _, unit in
@@ -109,9 +110,9 @@ struct DashboardView: View {
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
-            SwimsView(store: store, swims: swims, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
-                .tabItem { Label { Text(title(.swims, "Swims")) } icon: { icon(.swims, Image(systemName: "figure.open.water.swim")) } }
-                .tag(Tab.swims)
+            ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
+                .tabItem { Label { Text(title(.schedule, "Schedule")) } icon: { icon(.schedule, Image(systemName: "figure.open.water.swim")) } }
+                .tag(Tab.schedule)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: reloadTaps)
         // Selected tab text: green on ebb, blue on flood, so the Current tab matches the water.
