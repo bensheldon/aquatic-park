@@ -43,6 +43,9 @@ final class DashboardStore {
     /// The data is over 2 hours old (the API hasn't updated, or can't be reached).
     var failed: [String] = []
     var isLoading = false
+    /// Day files loaded as the charts scroll ahead of v1/latest.json (see `DayFeed`).
+    private var aheadDays: [String: ParsedFeeds] = [:]
+    private var loadingAhead: String?
 
 
     private let session: URLSession = {
@@ -106,9 +109,55 @@ final class DashboardStore {
         if self.failed != parsed.failed { self.failed = parsed.failed }
         set(\.sources, parsed.sources)
         if updatedAt != parsed.updatedAt { updatedAt = parsed.updatedAt }
+        // Fresh data, so the days scrolled ahead are fetched again (each is a 304 if unchanged).
+        if !aheadDays.isEmpty {
+            aheadDays = await DayFeed.load(aheadDays.keys.sorted(), session: session)
+            apply(DayFeed.extend(feeds, with: aheadDays))
+        }
         // The widgets read the copy the app just saved. Reloads asked for while the app is open
         // don't count against the widgets' daily budget.
         if !apiUnreachable { WidgetCenter.shared.reloadAllTimelines() }
+        // The swims' Live Activities carry the predicted conditions, so they get the new data too.
+        await SwimActivities.sync(feeds: feeds)
+    }
+
+    /// Loads the next day once the charts scroll within 12 hours of where the data ends, so they
+    /// can keep scrolling ahead, a day at a time, up to the days the API publishes.
+    func loadAhead(scrolledTo t: Date) {
+        guard let day = DayFeed.nextDay(scrolledTo: t, dataEnd: current.last?.t, now: AppClock.now()),
+              loadingAhead == nil, aheadDays[day] == nil else { return }
+        loadingAhead = day
+        Task {
+            defer { loadingAhead = nil }
+            let loaded = await DayFeed.load([day], session: session)
+            guard let f = loaded[day], f.current?.isEmpty == false else { return }
+            aheadDays[day] = f
+            apply(DayFeed.extend(feeds, with: [day: f]))
+        }
+    }
+
+    /// Sets the series that day files extend.
+    private func apply(_ f: ParsedFeeds) {
+        if let v = f.current, v != current { current = v }
+        if let v = f.currentEvents, v != currentEvents { currentEvents = v }
+        if let v = f.tideHiLo, v != tideHiLo { tideHiLo = v }
+        if let v = f.tide, v != tide { tide = v }
+        if let v = f.hours, v != hours { hours = v }
+        if let v = f.tempF, v != tempF { tempF = v }
+        if let v = f.rainPct, v != rainPct { rainPct = v }
+        if let v = f.windMph, v != windMph { windMph = v }
+        if let v = f.skyCover, v != skyCover { skyCover = v }
+        if let v = f.airQuality, v != airQuality { airQuality = v }
+        if let v = f.waterTempHistory, v != waterTempHistory { waterTempHistory = v }
+    }
+
+    /// The data the app holds, in the form `Glance` reads (for the Swims tab and its Live Activities).
+    var feeds: ParsedFeeds {
+        var f = ParsedFeeds()
+        f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
+        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.airQuality = airQuality
+        f.citySample = citySample; f.citySamples = citySamples; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
+        return f
     }
 
     private func fetchAPI(_ url: URL) async -> ParsedFeeds {

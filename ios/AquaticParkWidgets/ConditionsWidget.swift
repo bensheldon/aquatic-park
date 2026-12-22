@@ -5,6 +5,7 @@ import WidgetKit
 struct AquaticParkWidgets: WidgetBundle {
     var body: some Widget {
         ConditionsWidget()
+        SwimLiveActivity()
     }
 }
 
