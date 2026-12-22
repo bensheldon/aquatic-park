@@ -2,7 +2,7 @@ name: AquaticPark
 options:
   bundleIdPrefix: com.bensheldon
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -37,6 +37,11 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.bensheldon.aquaticpark
             CFBundleURLSchemes: [aquaticpark]
+        # Each swim gets a Live Activity, 1 to 7 hours before it (see ios/BEHAVIOR.md, "Swims").
+        NSSupportsLiveActivities: true
+        # A background refresh keeps weekly swims' Live Activities scheduled.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.bensheldon.aquaticpark.swims]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark

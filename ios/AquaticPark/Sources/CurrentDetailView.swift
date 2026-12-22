@@ -96,6 +96,8 @@ struct CurrentDetailView: View {
         }
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { resync() }
+        // Near the end of the data, the next day loads, so the charts keep scrolling ahead.
+        .onChange(of: time) { _, t in store.loadAhead(scrolledTo: t) }
         .onAppear {
             let t = scrub.timeToShow
             if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }

@@ -1,0 +1,252 @@
+import SwiftUI
+
+/// The swim sessions the user has planned, saved in the App Group.
+@MainActor @Observable final class SwimStore {
+    var sessions: [SwimSession] = SwimSessions.pruned(SwimSessions.load(), now: AppClock.now()) {
+        didSet { SwimSessions.save(sessions); SwimActivities.scheduleRefresh() }
+    }
+
+    func save(_ s: SwimSession) {
+        if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.append(s) }
+        sessions.sort { Self.sortKey($0) < Self.sortKey($1) }
+    }
+
+    func delete(_ id: SwimSession.ID) { sessions.removeAll { $0.id == id } }
+
+    /// By time of day, as the Clock app sorts alarms.
+    private static func sortKey(_ s: SwimSession) -> Int {
+        let c = SwimSession.calendar.dateComponents([.hour, .minute], from: s.start)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+}
+
+/// The Swims tab: the next swims with their predicted conditions, then every session.
+struct SwimsView: View {
+    let store: DashboardStore
+    @Bindable var swims: SwimStore
+    let fahrenheit: Bool
+    @State private var editing: SwimSession?
+    /// Day files for swims beyond v1/latest.json, by date (see `DayFeed`).
+    @State private var days: [String: ParsedFeeds] = [:]
+    /// How many hours before a swim its Live Activity appears (see `SwimPlanner`).
+    @AppStorage(SwimPlanner.leadKey, store: AppGroup.defaults) private var leadHours = SwimPlanner.defaultLeadHours
+
+    /// The list shows every swim in this many days, and the next swim of any session beyond.
+    static let listDays = 7
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.periodic(from: .now, by: 60)) { tl in
+                list(now: AppClock.now())
+                    .id(tl.date)
+            }
+            .navigationTitle("Swims")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add swim", systemImage: "plus") { editing = SwimSession(start: Self.defaultStart()) }
+                        .accessibilityIdentifier("addSwim")
+                }
+            }
+            .sheet(item: $editing) { s in
+                SwimEditor(session: s, isNew: !swims.sessions.contains { $0.id == s.id },
+                           onSave: { swims.save($0) }, onDelete: { swims.delete($0) })
+            }
+        }
+        // Fetches the days that upcoming swims need, again when the sessions or the data change.
+        .task(id: "\(neededDays.joined(separator: ","))|\(store.updatedAt?.timeIntervalSince1970 ?? 0)") {
+            let needed = neededDays
+            if !needed.isEmpty { days = await DayFeed.load(needed) }
+        }
+        .onChange(of: leadHours) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
+        .onChange(of: swims.sessions) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
+    }
+
+    private func upcoming(now: Date) -> [SwimOccurrence] {
+        SwimOccurrence.list(swims.sessions, now: now, days: Self.listDays)
+    }
+
+    private var neededDays: [String] { DayFeed.needed(for: upcoming(now: AppClock.now()).map(\.start), latest: store.feeds) }
+
+    @ViewBuilder private func list(now: Date) -> some View {
+        if swims.sessions.isEmpty {
+            ContentUnavailableView {
+                Label("No swims", systemImage: "figure.open.water.swim")
+            } description: {
+                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen. " + SwimPlanner.explanation(lead: leadHours))
+            } actions: {
+                Button("Add swim") { editing = SwimSession(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
+            }
+        } else {
+            let upcoming = upcoming(now: now)
+            List {
+                // One list: each swim, with its schedule and conditions. Tapping one edits its session.
+                Section {
+                    ForEach(upcoming) { o in
+                        Button { editing = o.session } label: {
+                            UpcomingSwimRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days)), now: now, fahrenheit: fahrenheit)
+                        }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { swims.delete(o.session.id) } }
+                    }
+                }
+                Section {
+                    Picker("Appears", selection: $leadHours) {
+                        ForEach(SwimPlanner.leadChoices, id: \.self) { h in Text(h == 1 ? "1 hour before" : "\(h) hours before").tag(h) }
+                    }
+                } header: {
+                    Text("Live Activity")
+                } footer: {
+                    Text(SwimPlanner.explanation(lead: leadHours))
+                }
+            }
+        }
+    }
+
+    /// The next whole hour, in San Francisco.
+    static func defaultStart(now: Date = AppClock.now()) -> Date {
+        let cal = SwimSession.calendar
+        let hour = cal.dateInterval(of: .hour, for: now)?.end ?? now
+        return hour
+    }
+}
+
+/// One coming swim: when, then the conditions predicted for its start.
+private struct UpcomingSwimRow: View {
+    let occurrence: SwimOccurrence
+    let glance: Glance
+    let now: Date
+    let fahrenheit: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Self.day(occurrence.start, now: now) + " " + Glance.clock(occurrence.start)).font(.headline).foregroundStyle(Palette.primary)
+                Spacer()
+                // The schedule: "Lunch swim, Weekdays". A one-time swim's date is already above.
+                Text(occurrence.session.repeats ? occurrence.session.summary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
+                    .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
+            }
+            if let speed = glance.speedText {
+                HStack(spacing: 8) {
+                    Image(uiImage: WavyArrow.image(direction: glance.direction, color: UIColor(glance.color), size: 22, tilt: glance.tilt, length: glance.length))
+                        .accessibilityHidden(true)
+                    // Colored by the current, as on the Current tab.
+                    Text(speed).font(.body.weight(.semibold)).foregroundStyle(glance.color)
+                    Text(glance.kind ?? "").foregroundStyle(glance.direction == 0 ? Palette.primary : glance.color)
+                    Spacer(minLength: 0)
+                    if let next = glance.nextText { Text(next).font(.subheadline).foregroundStyle(Palette.secondary) }
+                }
+            }
+            // Further ahead, the weather may reach a swim before the current does.
+            if glance.speedText != nil || glance.windKt != nil {
+                let extras = extrasText
+                if !extras.isEmpty { Text(extras).font(.subheadline).foregroundStyle(Palette.primary) }
+            } else {
+                Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers.
+    private var extrasText: String {
+        let g = glance
+        return [g.waterTempF.map { "Water " + Temperature.degrees($0, fahrenheit: fahrenheit) },
+                g.quality.map { $0.over ? "Poor" : "Good" },
+                g.windKt.map { "Wind " + [String($0) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") },
+                g.aqi.map { "AQI \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Today", "Tomorrow", or "Thu, Dec 24".
+    static func day(_ t: Date, now: Date) -> String {
+        let cal = SwimSession.calendar
+        if cal.isDate(t, inSameDayAs: now) { return "Today" }
+        if let tomorrow = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(t, inSameDayAs: tomorrow) { return "Tomorrow" }
+        return dayFormatter.string(from: t)
+    }
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = sfTimeZone; f.dateFormat = "EEE, MMM d"; return f
+    }()
+}
+
+extension Glance {
+    /// Flood blue, ebb green, slack in the value color.
+    var color: Color {
+        switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }
+    }
+}
+
+/// Adds or edits a session, laid out like the Clock app's alarm editor.
+struct SwimEditor: View {
+    @State var session: SwimSession
+    let isNew: Bool
+    let onSave: (SwimSession) -> Void
+    let onDelete: (SwimSession.ID) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Time", selection: $session.start, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                Section {
+                    NavigationLink {
+                        RepeatPicker(weekdays: $session.weekdays)
+                    } label: {
+                        LabeledContent("Repeat", value: repeatValue)
+                    }
+                    .accessibilityIdentifier("repeat")
+                    if !session.repeats {
+                        DatePicker("Date", selection: $session.start, displayedComponents: .date)
+                    }
+                    LabeledContent("Label") {
+                        TextField("Swim", text: $session.label).multilineTextAlignment(.trailing)
+                    }
+                }
+                if !isNew {
+                    Section {
+                        Button("Delete swim", role: .destructive) { onDelete(session.id); dismiss() }
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .environment(\.timeZone, sfTimeZone)
+            .navigationTitle(isNew ? "Add swim" : "Edit swim")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(session); dismiss() }.accessibilityIdentifier("saveSwim")
+                }
+            }
+        }
+    }
+
+    private var repeatValue: String { session.repeats ? session.repeatText : "Never" }
+
+}
+
+/// The weekdays a session repeats on, with a checkmark on each, as in the Clock app. None
+/// checked means it happens once.
+private struct RepeatPicker: View {
+    @Binding var weekdays: Set<Int>
+    var body: some View {
+        List {
+            ForEach(SwimSession.weekdayOrder, id: \.self) { d in
+                Button {
+                    if weekdays.contains(d) { weekdays.remove(d) } else { weekdays.insert(d) }
+                } label: {
+                    HStack {
+                        Text("Every \(SwimSession.name(d))").foregroundStyle(Palette.primary)
+                        Spacer()
+                        if weekdays.contains(d) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Repeat")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
