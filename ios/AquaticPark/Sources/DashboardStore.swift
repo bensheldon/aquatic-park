@@ -118,7 +118,7 @@ final class DashboardStore {
         // don't count against the widgets' daily budget.
         if !apiUnreachable { WidgetCenter.shared.reloadAllTimelines() }
         // The swims' Live Activities carry the predicted conditions, so they get the new data too.
-        await SwimActivities.sync(feeds: feeds)
+        await ScheduleActivities.sync(feeds: feeds)
     }
 
     /// Loads the next day once the charts scroll within 12 hours of where the data ends, so they

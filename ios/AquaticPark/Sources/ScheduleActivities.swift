@@ -2,17 +2,17 @@ import ActivityKit
 import BackgroundTasks
 import Foundation
 
-/// Requests, updates and ends the swims' Live Activities, following `SwimPlanner`. Each one is
+/// Requests, updates and ends the swims' Live Activities, following `SchedulePlanner`. Each one is
 /// scheduled ahead with its start time, so it appears even if the app isn't open then.
 /// There's no push server, so the app updates their conditions when it gets new data.
-@MainActor enum SwimActivities {
+@MainActor enum ScheduleActivities {
     /// Runs on launch, when the sessions change, after each refresh and in a background refresh.
-    static func sync(feeds: ParsedFeeds, sessions: [SwimSession] = SwimSessions.load(), now: Date = AppClock.now()) async {
+    static func sync(feeds: ParsedFeeds, sessions: [Schedule] = Schedules.load(), now: Date = AppClock.now()) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let activities = Activity<SwimActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .pending }
-        var log = SwimActivityLog.load()
+        var log = ScheduleActivityLog.load()
         log.prune(now: now)
-        let plan = SwimPlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), requested: log.ids)
+        let plan = SchedulePlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), requested: log.ids)
         // Swims beyond v1/latest.json get their day file.
         let starts = activities.map(\.attributes.start) + plan.request.map(\.occurrence.start)
         let days = await DayFeed.load(DayFeed.needed(for: starts, latest: feeds))
@@ -20,10 +20,10 @@ import Foundation
         // Before the swim, the conditions predicted for its start; after it starts, the latest. With
         // no push server, the latest only arrive when the app runs (a refresh or background refresh).
         // "Now" and after the start: marked stale an hour after the time of its numbers.
-        func content(_ start: Date, appears: Date, current: Bool) -> ActivityContent<SwimConditions> {
-            let t = SwimPlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
+        func content(_ start: Date, appears: Date, current: Bool) -> ActivityContent<ScheduleConditions> {
+            let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
             let live = current || t > start
-            return ActivityContent(state: SwimConditions(Glance(at: t, feeds: DayFeed.feeds(at: t, latest: feeds, days: days)), fahrenheit: fahrenheit), staleDate: live ? t + 3600 : start)
+            return ActivityContent(state: ScheduleConditions(Glance(at: t, feeds: DayFeed.feeds(at: t, latest: feeds, days: days)), fahrenheit: fahrenheit), staleDate: live ? t + 3600 : start)
         }
 
         for activity in activities where plan.end.contains(activity.attributes.occurrenceID) {
@@ -41,10 +41,10 @@ import Foundation
             let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay,
                                                     current: o.session.currentConditions, appears: alert.startAt ?? now)
             let initial = content(o.start, appears: alert.startAt ?? now, current: o.session.currentConditions)
-            let name = o.session.label.isEmpty ? "Swim" : o.session.label
+            let name = o.session.label.isEmpty ? "Schedule" : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
-            let alertConfig = AlertConfiguration(title: "Swim in \(hours)", body: "\(name) \(when)", sound: .default)
+            let alertConfig = AlertConfiguration(title: "Starts in \(hours)", body: "\(name) \(when)", sound: .default)
             do {
                 if let startAt = alert.startAt {
                     _ = try Activity.request(attributes: attributes, content: initial, pushType: nil,
@@ -58,23 +58,23 @@ import Foundation
                 // iOS is at its limit: the rest wait for the next sync, nearest first.
                 break
             } catch {
-                print("Swim Live Activity not requested: \(error)")
+                print("Schedule Live Activity not requested: \(error)")
             }
         }
         log.save()
     }
 
-    /// The swims (by `SwimOccurrence.id`) whose Live Activity the user dismissed before its time
+    /// The swims (by `ScheduleOccurrence.id`) whose Live Activity the user dismissed before its time
     /// was up, so the Swims tab can offer "Show on lock screen".
     static func dismissedSwims(now: Date = AppClock.now()) -> Set<String> {
         let live = Set(Activity<SwimActivityAttributes>.activities
             .filter { $0.activityState == .active || $0.activityState == .pending }.map(\.attributes.occurrenceID))
-        return Set(SwimActivityLog.load().dismissed(live: live, now: now).map(SwimActivityLog.occurrence(of:)))
+        return Set(ScheduleActivityLog.load().dismissed(live: live, now: now).map(ScheduleActivityLog.occurrence(of:)))
     }
 
     /// "Show on lock screen": asks for a dismissed swim's Live Activity again.
     static func show(_ occurrenceID: String, feeds: ParsedFeeds) async {
-        var log = SwimActivityLog.load()
+        var log = ScheduleActivityLog.load()
         log.forget(occurrence: occurrenceID)
         log.save()
         await sync(feeds: feeds)
@@ -83,12 +83,13 @@ import Foundation
     // MARK: - Background refresh
 
     /// So weekly swims keep getting scheduled when the app isn't opened.
+    // Kept from earlier builds: it must match Info.plist and the task iOS already has scheduled.
     nonisolated static let refreshTask = "com.bensheldon.aquaticpark.swims"
 
     /// Asks iOS for a background refresh in about an hour, while there are swims, so a started
     /// swim's Live Activity gets the latest conditions. iOS decides when it really runs.
     nonisolated static func scheduleRefresh() {
-        guard !SwimSessions.load().isEmpty else { return }
+        guard !Schedules.load().isEmpty else { return }
         let r = BGAppRefreshTaskRequest(identifier: refreshTask)
         r.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
         try? BGTaskScheduler.shared.submit(r)

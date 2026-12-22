@@ -63,7 +63,7 @@ enum DayFeed {
     /// `t` is within 12 hours of the end, and only while the API publishes it. Nil otherwise.
     static func nextDay(scrolledTo t: Date, dataEnd: Date?, now: Date) -> String? {
         guard let end = dataEnd, t >= end - 12 * 3600 else { return nil }
-        let cal = SwimSession.calendar
+        let cal = Schedule.calendar
         guard let last = cal.date(byAdding: .day, value: publishedDays - 1, to: cal.startOfDay(for: now)) else { return nil }
         // The day that holds the hour after the data ends.
         let next = end + 3600

@@ -1,34 +1,34 @@
 import SwiftUI
 
 /// The swim sessions the user has planned, saved in the App Group.
-@MainActor @Observable final class SwimStore {
-    var sessions: [SwimSession] = SwimSessions.pruned(SwimSessions.load(), now: AppClock.now()) {
-        didSet { SwimSessions.save(sessions); SwimActivities.scheduleRefresh() }
+@MainActor @Observable final class ScheduleStore {
+    var sessions: [Schedule] = Schedules.pruned(Schedules.load(), now: AppClock.now()) {
+        didSet { Schedules.save(sessions); ScheduleActivities.scheduleRefresh() }
     }
 
-    func save(_ s: SwimSession) {
+    func save(_ s: Schedule) {
         if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.append(s) }
         sessions.sort { Self.sortKey($0) < Self.sortKey($1) }
     }
 
-    func delete(_ id: SwimSession.ID) { sessions.removeAll { $0.id == id } }
+    func delete(_ id: Schedule.ID) { sessions.removeAll { $0.id == id } }
 
     /// By time of day, as the Clock app sorts alarms.
-    private static func sortKey(_ s: SwimSession) -> Int {
-        let c = SwimSession.calendar.dateComponents([.hour, .minute], from: s.start)
+    private static func sortKey(_ s: Schedule) -> Int {
+        let c = Schedule.calendar.dateComponents([.hour, .minute], from: s.start)
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 }
 
-/// The Swims tab: the next swims with their predicted conditions, then every session.
-struct SwimsView: View {
+/// The Swims tab: the next schedules with their predicted conditions, then every session.
+struct ScheduleView: View {
     let store: DashboardStore
-    @Bindable var swims: SwimStore
+    @Bindable var schedules: ScheduleStore
     let fahrenheit: Bool
-    @State private var editing: SwimSession?
-    /// Swims whose Live Activity the user dismissed (see `SwimActivityLog`).
+    @State private var editing: Schedule?
+    /// Swims whose Live Activity the user dismissed (see `ScheduleActivityLog`).
     @State private var dismissed: Set<String> = []
-    /// Day files for swims beyond v1/latest.json, by date (see `DayFeed`).
+    /// Day files for schedules beyond v1/latest.json, by date (see `DayFeed`).
     @State private var days: [String: ParsedFeeds] = [:]
 
     /// The list shows every swim in this many days, and the next swim of any session beyond.
@@ -40,43 +40,43 @@ struct SwimsView: View {
                 list(now: AppClock.now())
                     .id(tl.date)
             }
-            .navigationTitle("Swims")
+            .navigationTitle("Schedule")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add swim", systemImage: "plus") { editing = SwimSession(start: Self.defaultStart()) }
+                    Button("Add schedule", systemImage: "plus") { editing = Schedule(start: Self.defaultStart()) }
                         .accessibilityIdentifier("addSwim")
                 }
             }
             .sheet(item: $editing) { s in
-                SwimEditor(session: s, isNew: !swims.sessions.contains { $0.id == s.id },
-                           onSave: { swims.save($0) }, onDelete: { swims.delete($0) })
+                ScheduleEditor(session: s, isNew: !schedules.sessions.contains { $0.id == s.id },
+                           onSave: { schedules.save($0) }, onDelete: { schedules.delete($0) })
             }
         }
-        // Fetches the days that upcoming swims need, again when the sessions or the data change.
+        // Fetches the days that upcoming schedules need, again when the sessions or the data change.
         .task(id: "\(neededDays.joined(separator: ","))|\(store.updatedAt?.timeIntervalSince1970 ?? 0)") {
             let needed = neededDays
             if !needed.isEmpty { days = await DayFeed.load(needed) }
         }
         // Checked when the tab appears and as the clock ticks, since a dismissal happens outside the app.
-        .onAppear { dismissed = SwimActivities.dismissedSwims() }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in dismissed = SwimActivities.dismissedSwims() }
-        .onChange(of: swims.sessions) { Task { await SwimActivities.sync(feeds: store.feeds, sessions: swims.sessions) } }
+        .onAppear { dismissed = ScheduleActivities.dismissedSwims() }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in dismissed = ScheduleActivities.dismissedSwims() }
+        .onChange(of: schedules.sessions) { Task { await ScheduleActivities.sync(feeds: store.feeds, sessions: schedules.sessions) } }
     }
 
-    private func upcoming(now: Date) -> [SwimOccurrence] {
-        SwimOccurrence.list(swims.sessions, now: now, days: Self.listDays)
+    private func upcoming(now: Date) -> [ScheduleOccurrence] {
+        ScheduleOccurrence.list(schedules.sessions, now: now, days: Self.listDays)
     }
 
     private var neededDays: [String] { DayFeed.needed(for: upcoming(now: AppClock.now()).map(\.start), latest: store.feeds) }
 
     @ViewBuilder private func list(now: Date) -> some View {
-        if swims.sessions.isEmpty {
+        if schedules.sessions.isEmpty {
             ContentUnavailableView {
-                Label("No swims", systemImage: "figure.open.water.swim")
+                Label("No schedules", systemImage: "figure.open.water.swim")
             } description: {
-                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen before each swim.")
+                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen before each.")
             } actions: {
-                Button("Add swim") { editing = SwimSession(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
+                Button("Add schedule") { editing = Schedule(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
             }
         } else {
             let upcoming = upcoming(now: now)
@@ -85,13 +85,13 @@ struct SwimsView: View {
                 Section {
                     ForEach(upcoming) { o in
                         Button { editing = o.session } label: {
-                            UpcomingSwimRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days)), now: now, fahrenheit: fahrenheit)
+                            ScheduleRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days)), now: now, fahrenheit: fahrenheit)
                         }
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { swims.delete(o.session.id) } }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { schedules.delete(o.session.id) } }
                         // A dismissed Live Activity stays dismissed until the user asks for it again.
                         if dismissed.contains(o.id) {
                             Button {
-                                Task { await SwimActivities.show(o.id, feeds: store.feeds); dismissed = SwimActivities.dismissedSwims() }
+                                Task { await ScheduleActivities.show(o.id, feeds: store.feeds); dismissed = ScheduleActivities.dismissedSwims() }
                             } label: {
                                 Label("Show on lock screen", systemImage: "lock.rectangle.on.rectangle")
                             }
@@ -105,15 +105,15 @@ struct SwimsView: View {
 
     /// The next whole hour, in San Francisco.
     static func defaultStart(now: Date = AppClock.now()) -> Date {
-        let cal = SwimSession.calendar
+        let cal = Schedule.calendar
         let hour = cal.dateInterval(of: .hour, for: now)?.end ?? now
         return hour
     }
 }
 
 /// One coming swim: when, then the conditions predicted for its start.
-private struct UpcomingSwimRow: View {
-    let occurrence: SwimOccurrence
+private struct ScheduleRow: View {
+    let occurrence: ScheduleOccurrence
     let glance: Glance
     let now: Date
     let fahrenheit: Bool
@@ -161,7 +161,7 @@ private struct UpcomingSwimRow: View {
 
     /// "Today", "Tomorrow", or "Thu, Dec 24".
     static func day(_ t: Date, now: Date) -> String {
-        let cal = SwimSession.calendar
+        let cal = Schedule.calendar
         if cal.isDate(t, inSameDayAs: now) { return "Today" }
         if let tomorrow = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(t, inSameDayAs: tomorrow) { return "Tomorrow" }
         return dayFormatter.string(from: t)
@@ -179,11 +179,11 @@ extension Glance {
 }
 
 /// Adds or edits a session, laid out like the Clock app's alarm editor.
-struct SwimEditor: View {
-    @State var session: SwimSession
+struct ScheduleEditor: View {
+    @State var session: Schedule
     let isNew: Bool
-    let onSave: (SwimSession) -> Void
-    let onDelete: (SwimSession.ID) -> Void
+    let onSave: (Schedule) -> Void
+    let onDelete: (Schedule.ID) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -204,7 +204,7 @@ struct SwimEditor: View {
                         DatePicker("Date", selection: $session.start, displayedComponents: .date)
                     }
                     LabeledContent("Label") {
-                        TextField("Swim", text: $session.label).multilineTextAlignment(.trailing)
+                        TextField("Schedule", text: $session.label).multilineTextAlignment(.trailing)
                     }
                 }
                 // Each entry: how many hours before, and the time that comes to, which updates with
@@ -224,7 +224,7 @@ struct SwimEditor: View {
                         HStack {
                             Menu {
                                 Picker(Self.hoursText(h), selection: Binding(get: { h }, set: { new in session.hoursBefore = session.hoursBefore.map { $0 == h ? new : $0 } })) {
-                                    ForEach(SwimPlanner.hourChoices.filter { $0 == h || !session.hoursBefore.contains($0) }, id: \.self) { c in
+                                    ForEach(SchedulePlanner.hourChoices.filter { $0 == h || !session.hoursBefore.contains($0) }, id: \.self) { c in
                                         Text(Self.entryText(c, start: session.start)).tag(c)
                                     }
                                 }
@@ -236,14 +236,14 @@ struct SwimEditor: View {
                             }
                             .accessibilityIdentifier("hoursBefore\(h)")
                             Spacer()
-                            Text(SwimPlanner.appearsText(start: session.start, hours: h)).foregroundStyle(Palette.primary)
+                            Text(SchedulePlanner.appearsText(start: session.start, hours: h)).foregroundStyle(Palette.primary)
                         }
                     }
                     .onDelete { session.hoursBefore.remove(atOffsets: $0) }
-                    if session.hoursBefore.count < SwimPlanner.hourChoices.count {
+                    if session.hoursBefore.count < SchedulePlanner.hourChoices.count {
                         Button("Add time before", systemImage: "plus") {
                             let used = Set(session.hoursBefore)
-                            let next = ((session.hoursBefore.last ?? 0) + 1...24).first { !used.contains($0) } ?? SwimPlanner.hourChoices.first { !used.contains($0) }
+                            let next = ((session.hoursBefore.last ?? 0) + 1...24).first { !used.contains($0) } ?? SchedulePlanner.hourChoices.first { !used.contains($0) }
                             if let next { session.hoursBefore.append(next) }
                         }
                         .accessibilityIdentifier("addHoursBefore")
@@ -251,17 +251,17 @@ struct SwimEditor: View {
                 } header: {
                     Text("Live Activity")
                 } footer: {
-                    Text(SwimPlanner.explanation(session))
+                    Text(SchedulePlanner.explanation(session))
                 }
                 if !isNew {
                     Section {
-                        Button("Delete swim", role: .destructive) { onDelete(session.id); dismiss() }
+                        Button("Delete schedule", role: .destructive) { onDelete(session.id); dismiss() }
                             .frame(maxWidth: .infinity)
                     }
                 }
             }
             .environment(\.timeZone, sfTimeZone)
-            .navigationTitle(isNew ? "Add swim" : "Edit swim")
+            .navigationTitle(isNew ? "Add schedule" : "Edit schedule")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -275,7 +275,7 @@ struct SwimEditor: View {
     /// "10 hours before".
     static func hoursText(_ h: Int) -> String { h == 1 ? "1 hour before" : "\(h) hours before" }
     /// "10 hours before · 6:00 AM", naming the day if it isn't the swim's.
-    static func entryText(_ h: Int, start: Date) -> String { "\(hoursText(h)) · \(SwimPlanner.appearsText(start: start, hours: h))" }
+    static func entryText(_ h: Int, start: Date) -> String { "\(hoursText(h)) · \(SchedulePlanner.appearsText(start: start, hours: h))" }
 
     private var repeatValue: String { session.repeats ? session.repeatText : "Never" }
 
@@ -287,12 +287,12 @@ private struct RepeatPicker: View {
     @Binding var weekdays: Set<Int>
     var body: some View {
         List {
-            ForEach(SwimSession.weekdayOrder, id: \.self) { d in
+            ForEach(Schedule.weekdayOrder, id: \.self) { d in
                 Button {
                     if weekdays.contains(d) { weekdays.remove(d) } else { weekdays.insert(d) }
                 } label: {
                     HStack {
-                        Text("Every \(SwimSession.name(d))").foregroundStyle(Palette.primary)
+                        Text("Every \(Schedule.name(d))").foregroundStyle(Palette.primary)
                         Spacer()
                         if weekdays.contains(d) { Image(systemName: "checkmark").foregroundStyle(.tint) }
                     }
