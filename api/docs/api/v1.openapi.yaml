@@ -36,8 +36,8 @@ paths:
     get:
       summary: The forecasts for one day in San Francisco
       description: |
-        Published for today in San Francisco and the next 7 days, so the app fetches only the days
-        that have swims. Each list runs from 12 hours before the day to 12 hours after it. A list
+        Published for today in San Francisco and the next 89 days, so the app fetches only the days
+        it needs. Past about 9 days, the current's curve is drawn from its slack and peak times. Each list runs from 12 hours before the day to 12 hours after it. A list
         is empty where its source doesn't reach that far ahead.
       operationId: getDay
       parameters:
