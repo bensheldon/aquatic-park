@@ -20,21 +20,26 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
     /// The entries (by hours before) whose Live Activity shows the conditions now ("Show now").
     /// The others show those forecast for the start ("Show scheduled", the default).
     var nowHours: Set<Int> = []
+    /// A Live Activity at the start itself, with the current conditions ("At start"). On by
+    /// default, and for schedules saved earlier, whose Live Activity already carried on past the start.
+    var atStart = true
 
     init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
-         hoursBefore: [Int] = [SchedulePlanner.defaultHours], nowHours: Set<Int> = []) {
+         hoursBefore: [Int] = [SchedulePlanner.defaultHours], nowHours: Set<Int> = [], atStart: Bool = true) {
         self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
         self.hoursBefore = SchedulePlanner.normalized(hoursBefore)
         self.nowHours = nowHours.intersection(self.hoursBefore)
+        self.atStart = atStart
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, nowHours, leadHours, prepTime }
+    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, nowHours, atStart, leadHours, prepTime }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(label, forKey: .label); try c.encode(start, forKey: .start)
         try c.encode(weekdays, forKey: .weekdays); try c.encode(hoursBefore, forKey: .hoursBefore)
         try c.encode(nowHours.sorted(), forKey: .nowHours)
+        try c.encode(atStart, forKey: .atStart)
     }
 
     /// Sessions saved by builds 32 and 33 had one "Appears" choice (or none: 4 hours, or build
@@ -46,6 +51,7 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
         start = try c.decode(Date.self, forKey: .start)
         weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? []
+        atStart = try c.decodeIfPresent(Bool.self, forKey: .atStart) ?? true
         if let hours = try c.decodeIfPresent([Int].self, forKey: .hoursBefore) {
             hoursBefore = SchedulePlanner.normalized(hours)
             nowHours = Set(try c.decodeIfPresent([Int].self, forKey: .nowHours) ?? []).intersection(hoursBefore)
@@ -227,15 +233,20 @@ enum SchedulePlanner {
 
     /// The editor's footer.
     static func explanation(_ s: Schedule) -> String {
-        var parts = ["Each appears that many hours before the start."]
+        var parts: [String] = []
         let h = s.hoursBefore.sorted(by: >)
-        if h.count > 1 {
-            parts.append("One shows at a time: each ends when the next appears.")
-            if zip(h, h.dropFirst()).contains(where: { $0 - $1 > totalHours }) {
-                parts.append("iOS ends a Live Activity after 8 hours, so there can be a gap.")
+        if !h.isEmpty {
+            parts.append("Each appears that many hours before the start.")
+            if h.count > 1 {
+                parts.append("One shows at a time: each ends when the next appears.")
+                if zip(h, h.dropFirst()).contains(where: { $0 - $1 > totalHours }) {
+                    parts.append("iOS ends a Live Activity after 8 hours, so there can be a gap.")
+                }
             }
+            parts.append(s.atStart ? "The last ends when the one at the start appears." : "The last ends at the start.")
         }
-        parts.append("The last stays until 8 hours after it appears.")
+        if s.atStart { parts.append("At start shows the current conditions for 8 hours.") }
+        if parts.isEmpty { parts.append("No Live Activity.") }
         if !s.nowHours.isEmpty {
             parts.append("Show now shows the conditions as of when the app last updated it, with their time.")
         }
@@ -300,16 +311,21 @@ enum SchedulePlanner {
     }
 
     /// A swim's Live Activities, earliest first, each ending when the next appears.
+    /// Each entry ends when the next appears, at the start at the latest, or after 8 hours. The
+    /// one at the start, if on, shows the current conditions for 8 hours.
     static func alerts(_ o: ScheduleOccurrence) -> [ScheduleAlert] {
         let starts = o.session.hoursBefore.sorted(by: >).map { ($0, o.start - TimeInterval($0 * 3600)) }
-        return starts.enumerated().map { i, entry in
+        let entries = starts.enumerated().map { i, entry in
             let (hours, at) = entry
             let full = at + TimeInterval(totalHours * 3600)
-            let end = i + 1 < starts.count ? min(full, starts[i + 1].1) : full
+            let end = min(full, i + 1 < starts.count ? starts[i + 1].1 : o.start)
             return ScheduleAlert(occurrence: o, hours: hours, startAt: at, endAt: end,
                              otherDay: !Schedule.calendar.isDate(at, inSameDayAs: o.start), current: o.session.nowHours.contains(hours),
                              id: "\(o.id)|h\(hours)\(o.session.nowHours.contains(hours) ? "now" : "")")
         }
+        guard o.session.atStart else { return entries }
+        return entries + [ScheduleAlert(occurrence: o, hours: 0, startAt: o.start, endAt: o.start + TimeInterval(totalHours * 3600),
+                                        otherDay: false, current: true, id: "\(o.id)|start")]
     }
 
     /// `existing`: the ids of the Live Activities showing or waiting to show. `requested`: every

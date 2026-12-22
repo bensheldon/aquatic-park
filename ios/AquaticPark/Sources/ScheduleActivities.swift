@@ -44,7 +44,9 @@ import Foundation
             let name = o.session.label.isEmpty ? "Schedule" : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
-            let alertConfig = AlertConfiguration(title: "Starts in \(hours)", body: "\(name) \(when)", sound: .default)
+            let alertConfig = alert.hours == 0
+                ? AlertConfiguration(title: "Starting now", body: "\(name) at \(Glance.clock(o.start))", sound: .default)
+                : AlertConfiguration(title: "Starts in \(hours)", body: "\(name) \(when)", sound: .default)
             do {
                 if let startAt = alert.startAt {
                     _ = try Activity.request(attributes: attributes, content: initial, pushType: nil,

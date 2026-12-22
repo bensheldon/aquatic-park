@@ -74,7 +74,7 @@ struct ScheduleView: View {
             ContentUnavailableView {
                 Label("No schedules", systemImage: "figure.open.water.swim")
             } description: {
-                Text("Add the times you swim to see the conditions for each one, and a Live Activity on your lock screen before each.")
+                Text("Add the times you swim to see the forecasted conditions and an optional Live Activity on your lock screen.")
             } actions: {
                 Button("Add schedule") { editing = Schedule(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
             }
@@ -210,6 +210,11 @@ struct ScheduleEditor: View {
                 // Each entry: how many hours before, and the time that comes to, which updates with
                 // the hours and the swim's time. The choices show their times too.
                 Section {
+                    // The start itself, independent of the entries.
+                    Toggle(isOn: $session.atStart) {
+                        Text("At start · \(SchedulePlanner.appearsText(start: session.start, hours: 0))")
+                    }
+                    .accessibilityIdentifier("atStart")
                     ForEach(session.hoursBefore, id: \.self) { h in
                       VStack(alignment: .leading, spacing: 8) {
                         HStack {

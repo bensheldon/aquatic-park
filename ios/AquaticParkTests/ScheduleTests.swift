@@ -75,7 +75,7 @@ final class ScheduleTests: XCTestCase {
 
     func testA4pmSwimWith2And10HoursBefore() {
         // 10 hours before is 6 am and 2 hours before is 2 pm, the same day.
-        let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
+        let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], atStart: false)
         let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
         XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 23, 6), sf(2026, 12, 23, 14)])
         XCTAssertEqual(plan.request.map(\.hours), [10, 2])
@@ -84,7 +84,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testAnEarlySwimsEntryCanFallOnThePreviousDay() {
-        let s = Schedule(start: sf(2026, 12, 23, 6, 30), hoursBefore: [2, 10])
+        let s = Schedule(start: sf(2026, 12, 23, 6, 30), hoursBefore: [2, 10], atStart: false)
         let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 12), existing: [])
         XCTAssertEqual(plan.request.map(\.startAt), [sf(2026, 12, 22, 20, 30), sf(2026, 12, 23, 4, 30)])
         XCTAssertEqual(plan.request.map(\.otherDay), [true, false])
@@ -92,21 +92,22 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testEachEntryHandsOverToTheNext() {
-        // Only one at a time: 6 am hands over to 2 pm; the last stays 8 hours, to 10 pm.
+        // Only one at a time: 6 am hands over to 2 pm, 2 pm to the start at 4 pm, which stays 8 hours.
         let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
         let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
-        XCTAssertEqual(plan.request.map(\.endAt), [sf(2026, 12, 23, 14), sf(2026, 12, 23, 22)])
-        let both = ids(plan)
-        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 13, 59), existing: both).end, [])
-        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 14, 1), existing: both).end, [both[0]])
-        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 22, 1), existing: [both[1]]).end, [both[1]])
+        XCTAssertEqual(plan.request.map(\.endAt), [sf(2026, 12, 23, 14), sf(2026, 12, 23, 16), sf(2026, 12, 24, 0)])
+        let all = ids(plan)
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 13, 59), existing: all).end, [])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 14, 1), existing: all).end, [all[0]])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 16, 1), existing: Array(all.dropFirst())).end, [all[1]])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 24, 0, 1), existing: [all[2]]).end, [all[2]])
         // 20 hours before leaves a gap: iOS ends it after 8 hours, at 4 am, before 2 pm.
         let far = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 20])
         XCTAssertEqual(SchedulePlanner.plan(sessions: [far], now: sf(2026, 12, 22, 12), existing: []).request.first?.endAt, sf(2026, 12, 23, 4))
     }
 
     func testASwimCloserThanAnEntryStartsItNow() {
-        let s = Schedule(start: sf(2026, 12, 22, 16), hoursBefore: [2, 10])
+        let s = Schedule(start: sf(2026, 12, 22, 16), hoursBefore: [2, 10], atStart: false)
         let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: [])
         // 10 hours before (6 am) is past but still before 2 pm, so it starts now.
         XCTAssertEqual(plan.request.map(\.startAt), [nil, sf(2026, 12, 22, 14)])
@@ -137,7 +138,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testDeletedAndChangedSwimsAreEnded() {
-        var s = Schedule(start: sf(2026, 12, 22, 16))
+        var s = Schedule(start: sf(2026, 12, 22, 16), atStart: false)
         let old = ids(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 9), existing: []))
         XCTAssertEqual(SchedulePlanner.plan(sessions: [], now: sf(2026, 12, 22, 9), existing: old).end, old)
         s.label = "Moved"; s.start = sf(2026, 12, 22, 17)
@@ -152,7 +153,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testDismissingOneEntryKeepsTheOthersAndShowOnLockScreenBringsItBack() {
-        let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10])
+        let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], atStart: false)
         let now = sf(2026, 12, 23, 7)
         let first = SchedulePlanner.plan(sessions: [s], now: now, existing: [])
         var log = ScheduleActivityLog()
@@ -189,9 +190,39 @@ final class ScheduleTests: XCTestCase {
 
     func testTheFooterSaysOneAtATime() {
         XCTAssertEqual(SchedulePlanner.explanation(Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2])),
-                       "Each appears that many hours before the start. The last stays until 8 hours after it appears.")
-        XCTAssertEqual(SchedulePlanner.explanation(Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 20])),
-                       "Each appears that many hours before the start. One shows at a time: each ends when the next appears. iOS ends a Live Activity after 8 hours, so there can be a gap. The last stays until 8 hours after it appears.")
+                       "Each appears that many hours before the start. The last ends when the one at the start appears. At start shows the current conditions for 8 hours.")
+        XCTAssertEqual(SchedulePlanner.explanation(Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 20], atStart: false)),
+                       "Each appears that many hours before the start. One shows at a time: each ends when the next appears. iOS ends a Live Activity after 8 hours, so there can be a gap. The last ends at the start.")
+        XCTAssertEqual(SchedulePlanner.explanation(Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [], atStart: false)), "No Live Activity.")
+    }
+
+    func testTheStartAndTheEntriesInEachCombination() throws {
+        let now = sf(2026, 12, 23, 9)
+        func plan(_ hours: [Int], _ atStart: Bool) -> [ScheduleAlert] {
+            SchedulePlanner.plan(sessions: [Schedule(start: sf(2026, 12, 23, 16), hoursBefore: hours, atStart: atStart)], now: now, existing: []).request
+        }
+        // Entries and the start: the start shows current conditions from 4 pm for 8 hours.
+        let both = plan([2], true)
+        XCTAssertEqual(both.map(\.startAt), [sf(2026, 12, 23, 14), sf(2026, 12, 23, 16)])
+        XCTAssertEqual(both.last?.current, true)
+        XCTAssertEqual(both.last?.endAt, sf(2026, 12, 24, 0))
+        // Only the start.
+        XCTAssertEqual(plan([], true).map(\.startAt), [sf(2026, 12, 23, 16)])
+        // Only entries: nothing at the start, and the last ends there.
+        XCTAssertEqual(plan([2], false).map(\.endAt), [sf(2026, 12, 23, 16)])
+        // Neither.
+        XCTAssertEqual(plan([], false), [])
+        // The start counts toward the limit, nearest first.
+        let daily = Schedule(start: sf(2026, 1, 1, 16), weekdays: Set(1...7), hoursBefore: [2, 10])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [daily], now: now, existing: []).request.count, SchedulePlanner.limit)
+        // Dismissing the start one keeps the others, and "Show on lock screen" brings it back.
+        var log = ScheduleActivityLog()
+        log.requested(both, now: now)
+        XCTAssertEqual(log.dismissed(live: [both[0].id], now: sf(2026, 12, 23, 17)), [both[1].id])
+        // Saved earlier, the start is on.
+        let json = #"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[],"hoursBefore":[2]}"#
+        XCTAssertTrue(try JSONDecoder().decode(Schedule.self, from: Data(json.utf8)).atStart)
+        XCTAssertEqual(SchedulePlanner.appearsText(start: sf(2026, 12, 23, 16), hours: 0), "4:00 PM")
     }
 
     func testAtSwimShowsTheForecastForTheSwimsStart() {
@@ -239,7 +270,8 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(interval(13, 15), 900)    // Show now appears within the hour.
         XCTAssertEqual(interval(14, 30), 900)    // Show now is showing.
         XCTAssertEqual(interval(17), 900)        // After the start, all show current conditions.
-        XCTAssertEqual(interval(22, 30), 3600)   // Over.
+        XCTAssertEqual(interval(22, 30), 900)    // The one at the start shows current conditions until midnight.
+        XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [s], now: sf(2026, 12, 24, 0, 30)), 3600)   // Over.
         // An entry showing scheduled whose start comes within the hour.
         let sched = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2])
         XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [sched], now: sf(2026, 12, 23, 14, 30)), 3600)
@@ -264,7 +296,7 @@ final class ScheduleTests: XCTestCase {
 
     func testEachEntryChoosesItsConditions() throws {
         // 10 hours before shows scheduled; 2 hours before shows now.
-        var s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], nowHours: [2])
+        var s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], nowHours: [2], atStart: false)
         let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
         XCTAssertEqual(plan.request.map(\.hours), [10, 2])
         XCTAssertEqual(plan.request.map(\.current), [false, true])
