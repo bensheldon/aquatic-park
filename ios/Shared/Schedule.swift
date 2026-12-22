@@ -14,27 +14,27 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
     /// How many hours before the swim each of its Live Activities appears, from 1 to 24, sorted
     /// and without duplicates. For a 4 pm swim, [2, 10] means 2 pm and 6 am.
     var hoursBefore: [Int] = [SchedulePlanner.defaultHours] {
-        didSet { hoursBefore = SchedulePlanner.normalized(hoursBefore) }
+        didSet { hoursBefore = SchedulePlanner.normalized(hoursBefore); nowHours.formIntersection(hoursBefore) }
     }
 
-    /// What the Live Activity shows before the swim: the conditions now ("Show now"), or those
-    /// forecast for the swim's start ("Show scheduled", the default).
-    var currentConditions = false
+    /// The entries (by hours before) whose Live Activity shows the conditions now ("Show now").
+    /// The others show those forecast for the start ("Show scheduled", the default).
+    var nowHours: Set<Int> = []
 
     init(id: UUID = UUID(), label: String = "", start: Date, weekdays: Set<Int> = [],
-         hoursBefore: [Int] = [SchedulePlanner.defaultHours], currentConditions: Bool = false) {
+         hoursBefore: [Int] = [SchedulePlanner.defaultHours], nowHours: Set<Int> = []) {
         self.id = id; self.label = label; self.start = start; self.weekdays = weekdays
         self.hoursBefore = SchedulePlanner.normalized(hoursBefore)
-        self.currentConditions = currentConditions
+        self.nowHours = nowHours.intersection(self.hoursBefore)
     }
 
-    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, currentConditions, leadHours, prepTime }
+    private enum CodingKeys: String, CodingKey { case id, label, start, weekdays, hoursBefore, nowHours, leadHours, prepTime }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(label, forKey: .label); try c.encode(start, forKey: .start)
         try c.encode(weekdays, forKey: .weekdays); try c.encode(hoursBefore, forKey: .hoursBefore)
-        try c.encode(currentConditions, forKey: .currentConditions)
+        try c.encode(nowHours.sorted(), forKey: .nowHours)
     }
 
     /// Sessions saved by builds 32 and 33 had one "Appears" choice (or none: 4 hours, or build
@@ -46,9 +46,9 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
         start = try c.decode(Date.self, forKey: .start)
         weekdays = try c.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? []
-        currentConditions = try c.decodeIfPresent(Bool.self, forKey: .currentConditions) ?? false
         if let hours = try c.decodeIfPresent([Int].self, forKey: .hoursBefore) {
             hoursBefore = SchedulePlanner.normalized(hours)
+            nowHours = Set(try c.decodeIfPresent([Int].self, forKey: .nowHours) ?? []).intersection(hoursBefore)
             return
         }
         let saved = AppGroup.defaults.integer(forKey: "swimLeadHours")
@@ -153,9 +153,17 @@ enum Schedules {
     // The saved key stays "swimSessions" so schedules saved by earlier builds load.
     static let key = "swimSessions"
 
+    /// A copy of saved data that had a schedule the app couldn't read, kept rather than lost.
+    static let unreadableKey = "swimSessions.unreadable"
+
+    /// Each schedule is read on its own, so one that can't be read doesn't lose the others.
     static func load(_ defaults: UserDefaults = AppGroup.defaults) -> [Schedule] {
         guard let data = defaults.data(forKey: key) else { return [] }
-        return (try? JSONDecoder().decode([Schedule].self, from: data)) ?? []
+        if let all = try? JSONDecoder().decode([Schedule].self, from: data) { return all }
+        let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any] ?? []
+        return items.compactMap { item in
+            (try? JSONSerialization.data(withJSONObject: item)).flatMap { try? JSONDecoder().decode(Schedule.self, from: $0) }
+        }
     }
 
     /// Drops one-time swims that started over a day ago: they can't happen again.
@@ -163,7 +171,13 @@ enum Schedules {
         sessions.filter { $0.repeats || $0.start >= now - 86400 }
     }
 
+    /// Before saving over data that has a schedule the app couldn't read, keeps a copy of it, so a
+    /// reading failure never loses what was saved.
     static func save(_ sessions: [Schedule], to defaults: UserDefaults = AppGroup.defaults) {
+        if let old = defaults.data(forKey: key), (try? JSONDecoder().decode([Schedule].self, from: old)) == nil,
+           defaults.data(forKey: unreadableKey) == nil {
+            defaults.set(old, forKey: unreadableKey)
+        }
         if let data = try? JSONEncoder().encode(sessions) { defaults.set(data, forKey: key) }
     }
 }
@@ -179,6 +193,8 @@ struct ScheduleAlert: Equatable {
     var endAt: Date
     /// It appears on a day before the swim's, so it shows the swim's day.
     var otherDay: Bool
+    /// "Show now" rather than "Show scheduled".
+    var current = false
     /// Changes when anything about it changes, so an old one is ended and a new one requested.
     var id: String
 }
@@ -220,7 +236,7 @@ enum SchedulePlanner {
             }
         }
         parts.append("The last stays until 8 hours after it appears.")
-        if s.currentConditions {
+        if !s.nowHours.isEmpty {
             parts.append("Show now shows the conditions as of when the app last updated it, with their time.")
         }
         return parts.joined(separator: " ")
@@ -238,6 +254,24 @@ enum SchedulePlanner {
         var request: [ScheduleAlert]
         /// Live Activities (by id) to end: deleted, changed, handed over or over.
         var end: [String]
+    }
+
+    /// How soon to ask iOS for the next background refresh: 15 minutes while a Live Activity
+    /// showing current conditions ("Show now", or any after the start) is on screen or appears
+    /// within the hour, so its numbers stay fresh; otherwise an hour, so iOS doesn't cut the app's
+    /// refreshes for ones that change nothing.
+    static func refreshInterval(sessions: [Schedule], now: Date) -> TimeInterval {
+        let swims = ScheduleOccurrence.upcoming(sessions, from: now - TimeInterval(totalHours * 3600), to: now + 26 * 3600)
+        let live = swims.flatMap(alerts).contains { a in
+            let at = a.startAt ?? now
+            let showing = at <= now && now < a.endAt
+            let soon = at > now && at <= now + 3600
+            // Showing current conditions now, or from within the hour.
+            let currentNow = a.current || now >= a.occurrence.start
+            let currentSoon = a.current || a.occurrence.start <= now + 3600
+            return (showing && (currentNow || (currentSoon && a.endAt > a.occurrence.start))) || (soon && a.current)
+        }
+        return live ? 15 * 60 : 3600
     }
 
     /// The time whose conditions a swim's Live Activity shows. "Show scheduled": the start. "Show now":
@@ -273,8 +307,8 @@ enum SchedulePlanner {
             let full = at + TimeInterval(totalHours * 3600)
             let end = i + 1 < starts.count ? min(full, starts[i + 1].1) : full
             return ScheduleAlert(occurrence: o, hours: hours, startAt: at, endAt: end,
-                             otherDay: !Schedule.calendar.isDate(at, inSameDayAs: o.start),
-                             id: "\(o.id)|h\(hours)\(o.session.currentConditions ? "now" : "")")
+                             otherDay: !Schedule.calendar.isDate(at, inSameDayAs: o.start), current: o.session.nowHours.contains(hours),
+                             id: "\(o.id)|h\(hours)\(o.session.nowHours.contains(hours) ? "now" : "")")
         }
     }
 

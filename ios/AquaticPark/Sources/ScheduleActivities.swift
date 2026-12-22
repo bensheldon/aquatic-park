@@ -39,8 +39,8 @@ import Foundation
         for alert in plan.request {
             let o = alert.occurrence
             let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay,
-                                                    current: o.session.currentConditions, appears: alert.startAt ?? now)
-            let initial = content(o.start, appears: alert.startAt ?? now, current: o.session.currentConditions)
+                                                    current: alert.current, appears: alert.startAt ?? now)
+            let initial = content(o.start, appears: alert.startAt ?? now, current: alert.current)
             let name = o.session.label.isEmpty ? "Schedule" : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
@@ -86,19 +86,28 @@ import Foundation
     // Kept from earlier builds: it must match Info.plist and the task iOS already has scheduled.
     nonisolated static let refreshTask = "com.bensheldon.aquaticpark.swims"
 
-    /// Asks iOS for a background refresh in about an hour, while there are swims, so a started
-    /// swim's Live Activity gets the latest conditions. iOS decides when it really runs.
+    /// Asks iOS for the next background refresh, while there are schedules: in 15 minutes while
+    /// a Live Activity shows current conditions, otherwise an hour (see
+    /// `SchedulePlanner.refreshInterval`). That's the earliest it may run; iOS decides when it
+    /// really does, and may wait much longer.
     nonisolated static func scheduleRefresh() {
-        guard !Schedules.load().isEmpty else { return }
+        let sessions = Schedules.load()
+        guard !sessions.isEmpty else { return }
         let r = BGAppRefreshTaskRequest(identifier: refreshTask)
-        r.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: SchedulePlanner.refreshInterval(sessions: sessions, now: Date()))
         try? BGTaskScheduler.shared.submit(r)
     }
 
-    /// The background refresh: new data, then the Live Activities.
+    /// The background refresh. The current and tide are predictions, so the Live Activities are
+    /// always brought up to this moment from the data already saved. The API publishes hourly,
+    /// so it's asked again only when the saved copy is over 50 minutes old; if that fails, the
+    /// saved copy is used.
     static func backgroundRefresh() async {
         scheduleRefresh()
-        let feeds = await LatestFeed.load(session: .shared)
+        let saved = LatestFeed.saved()
+        let age = saved.updatedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        var feeds = age > 50 * 60 ? await LatestFeed.load(session: .shared) : saved
+        if feeds.current == nil { feeds = saved }
         await sync(feeds: feeds)
     }
 }

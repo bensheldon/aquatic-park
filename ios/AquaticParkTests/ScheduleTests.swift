@@ -230,19 +230,59 @@ final class ScheduleTests: XCTestCase {
         }
     }
 
-    func testTheConditionsChoiceIsSavedAndReschedules() throws {
-        var s = Schedule(start: sf(2026, 12, 23, 16))
-        XCTAssertFalse(s.currentConditions)
-        let before = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 9), existing: []).request.map(\.id)
-        s.currentConditions = true
-        XCTAssertEqual(try JSONDecoder().decode(Schedule.self, from: JSONEncoder().encode(s)).currentConditions, true)
-        let after = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 23, 9), existing: before)
-        XCTAssertEqual(after.end, before)
-        XCTAssertEqual(after.request.count, 1)
+    func testRefreshesEvery15MinutesOnlyWhileCurrentConditionsShow() {
+        // 4 pm start; 10 hours before (6 am) shows scheduled, 2 hours before (2 pm) shows now.
+        let s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], nowHours: [2])
+        func interval(_ h: Int, _ m: Int = 0) -> TimeInterval { SchedulePlanner.refreshInterval(sessions: [s], now: sf(2026, 12, 23, h, m)) }
+        XCTAssertEqual(interval(4), 3600)        // Nothing showing.
+        XCTAssertEqual(interval(8), 3600)        // Show scheduled is showing: its numbers don't change.
+        XCTAssertEqual(interval(13, 15), 900)    // Show now appears within the hour.
+        XCTAssertEqual(interval(14, 30), 900)    // Show now is showing.
+        XCTAssertEqual(interval(17), 900)        // After the start, all show current conditions.
+        XCTAssertEqual(interval(22, 30), 3600)   // Over.
+        // An entry showing scheduled whose start comes within the hour.
+        let sched = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2])
+        XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [sched], now: sf(2026, 12, 23, 14, 30)), 3600)
+        XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [sched], now: sf(2026, 12, 23, 15, 15)), 900)
+        XCTAssertEqual(SchedulePlanner.refreshInterval(sessions: [], now: sf(2026, 12, 23, 15)), 3600)
+    }
+
+    func testAScheduleThatCantBeReadNeverLosesTheOthersOrTheSavedData() throws {
+        let d = UserDefaults(suiteName: "ScheduleSafetyTests")!
+        d.removePersistentDomain(forName: "ScheduleSafetyTests")
+        let good = Schedule(label: "Kept", start: sf(2026, 12, 23, 16))
+        let goodJSON = String(data: try JSONEncoder().encode(good), encoding: .utf8)!
+        let saved = Data("[\(goodJSON),{\"id\":\"not a uuid\"}]".utf8)
+        d.set(saved, forKey: Schedules.key)
+        // The readable one loads; the unreadable one doesn't empty the list.
+        XCTAssertEqual(Schedules.load(d).map(\.label), ["Kept"])
+        // Saving over it keeps a copy of what was there.
+        Schedules.save([good], to: d)
+        XCTAssertEqual(d.data(forKey: Schedules.unreadableKey), saved)
+        XCTAssertEqual(Schedules.load(d), [good])
+    }
+
+    func testEachEntryChoosesItsConditions() throws {
+        // 10 hours before shows scheduled; 2 hours before shows now.
+        var s = Schedule(start: sf(2026, 12, 23, 16), hoursBefore: [2, 10], nowHours: [2])
+        let plan = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: [])
+        XCTAssertEqual(plan.request.map(\.hours), [10, 2])
+        XCTAssertEqual(plan.request.map(\.current), [false, true])
+        // Saved and loaded, the choice stays with its entry; removing the entry removes it.
+        XCTAssertEqual(try JSONDecoder().decode(Schedule.self, from: JSONEncoder().encode(s)).nowHours, [2])
+        s.hoursBefore = [10]
+        XCTAssertEqual(s.nowHours, [])
+        // Changing one entry's choice reschedules only that one.
+        s.hoursBefore = [2, 10]
+        let before = plan.request.map(\.id)
+        s.nowHours = [2, 10]
+        let after = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 22, 21), existing: before)
+        XCTAssertEqual(after.end, [before[0]])
+        XCTAssertEqual(after.request.map(\.hours), [10])
         XCTAssertEqual(ScheduleActivityLog.occurrence(of: after.request[0].id), after.request[0].occurrence.id)
-        // Swims saved before this choice keep "At swim".
-        let json = #"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[],"hoursBefore":[2]}"#
-        XCTAssertFalse(try JSONDecoder().decode(Schedule.self, from: Data(json.utf8)).currentConditions)
+        // Schedules saved by builds 32 to 34 show scheduled.
+        let json = #"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[],"hoursBefore":[2,10]}"#
+        XCTAssertEqual(try JSONDecoder().decode(Schedule.self, from: Data(json.utf8)).nowHours, [])
     }
 
     func testAfterTheStartTheActivityShowsTheLatestConditions() {

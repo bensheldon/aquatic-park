@@ -210,17 +210,8 @@ struct ScheduleEditor: View {
                 // Each entry: how many hours before, and the time that comes to, which updates with
                 // the hours and the swim's time. The choices show their times too.
                 Section {
-                    // What the Live Activity shows before the swim.
-                    LabeledContent("Conditions") {
-                        Picker("Conditions", selection: $session.currentConditions) {
-                            Text("Show now").tag(true)
-                            Text("Show scheduled").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .fixedSize()
-                        .accessibilityIdentifier("conditionsChoice")
-                    }
                     ForEach(session.hoursBefore, id: \.self) { h in
+                      VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Menu {
                                 Picker(Self.hoursText(h), selection: Binding(get: { h }, set: { new in session.hoursBefore = session.hoursBefore.map { $0 == h ? new : $0 } })) {
@@ -238,6 +229,16 @@ struct ScheduleEditor: View {
                             Spacer()
                             Text(SchedulePlanner.appearsText(start: session.start, hours: h)).foregroundStyle(Palette.primary)
                         }
+                        // What this one shows: the conditions now, or those forecast for the start.
+                        Picker("Conditions", selection: Binding(get: { session.nowHours.contains(h) },
+                                                                set: { if $0 { session.nowHours.insert(h) } else { session.nowHours.remove(h) } })) {
+                            Text("Show now").tag(true)
+                            Text("Show scheduled").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("conditions\(h)")
+                      }
                     }
                     .onDelete { session.hoursBefore.remove(atOffsets: $0) }
                     if session.hoursBefore.count < SchedulePlanner.hourChoices.count {
