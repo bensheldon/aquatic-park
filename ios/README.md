@@ -52,7 +52,18 @@ bin/testflight
 It archives the app, uploads it to App Store Connect, and tags the commit `build-N` with the build number App Store Connect gave it, then pushes the tag. App Store Connect numbers the builds (`manageAppVersionAndBuildNumber` in `ExportOptions.plist`), so the number in `project.yml` isn't used and there are no "Build N" commits. To find the code for a build, look up its tag: `git show build-23`.
 
 - **Signing:** automatic. The team ID comes from the Apple Distribution certificate in the keychain (or `DEVELOPMENT_TEAM`), so it stays out of git.
-- **Uploading:** Xcode uses its App Store Connect sign-in from the login keychain. Keep the Mac awake and unlocked: while the keychain is locked, the upload fails with "missing Xcode-Token". Run it again once the Mac is unlocked.
+- **Uploading:** the script signs in to App Store Connect with an API key, not Xcode's account. Set it up once:
+  1. In App Store Connect, go to Users and Access → Integrations → App Store Connect API and create a team key with the App Manager role. Download the `.p8` (you can only download it once).
+  2. Move it to `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` and run `chmod 600` on it.
+  3. Create `~/.appstoreconnect/aquatic-park.env` with `chmod 600`:
+
+     ```sh
+     ASC_KEY_ID=<KEY_ID>
+     ASC_ISSUER_ID=<the issuer ID shown above the list of keys>
+     ```
+
+  Environment variables of the same names win over the file, and `ASC_KEY_PATH` points to a key somewhere else. Never commit the key or the IDs. The script stops early if any of them is missing.
+- **Locked Mac:** code signing still uses the Apple Distribution certificate in the login keychain, so signing can still fail while the Mac is locked. Unlock it and run again.
 - **Build number:** the script reads it from Xcode's distribution log (`$TMPDIR/AquaticPark_*.xcdistributionlogs`).
 - **Testers:** internal testers get each build once App Store Connect finishes processing it, usually 10 to 30 minutes.
 
