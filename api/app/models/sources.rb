@@ -32,8 +32,8 @@ module Sources
   # fetched hourly; NOAA's bay model only runs every 6 hours.
   STALE_AFTER = Hash.new(3.hours).merge("noaa-sfbofs-water-temp" => 9.hours)
 
-  # Sources that only have a file of their own (v1/spotter.json). They're left out of summary and
-  # read_all, so nothing about them, good or bad, reaches v1/latest.json, v1/days or `data:check`.
+  # Sources that are only stored for now. They're left out of summary and read_all, so nothing about
+  # them, good or bad, reaches v1/latest.json, v1/days or `data:check`.
   SEPARATE = %w[sofar-spotter].freeze
 
   module_function

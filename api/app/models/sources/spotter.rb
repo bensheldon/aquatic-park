@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# The Sofar Ocean Spotter buoy just outside Aquatic Park Cove, SPOT-33648C, for v1/spotter.json (see
-# SpotterPayload). Its public page (PAGE) gives every visitor a view token, which downloads the page's
-# two CSVs. The token is used for one run, and never stored or logged.
+# The Sofar Ocean Spotter buoy just outside Aquatic Park Cove, SPOT-33648C. Its readings are only
+# stored for now; nothing uses them yet. Its public page (PAGE) gives every visitor a view token, which
+# downloads the page's two CSVs. The token is used for one run, and never stored or logged.
 module Sources
   module Spotter
     NAME = "sofar-spotter"
@@ -16,19 +16,19 @@ module Sources
     OVERLAP = 3.hours
     MAX_HISTORY = 48.hours
 
-    # The first CSV's column for each value we keep. Its wave rows come twice: "hdr", which the
-    # dashboard charts, and "embedded", worked out on the buoy. They're stored apart
-    # ("waves" and "wavesEmbedded"); SpotterPayload decides which to show.
+    # The first CSV's column for each value we keep. Values are stored as Sofar reports them. Its wave
+    # rows come twice, "hdr" and "embedded" (worked out on the buoy), at different times, so they're
+    # stored as separate series: "waves" and "wavesEmbedded", and so on.
     EMBEDDED = {
       "waves" => { "heightM" => "Significant Wave Height (m)", "meanPeriodS" => "Mean Period (s)", "peakPeriodS" => "Peak Period (s)",
-                   "meanFromDeg" => "Mean Direction (deg)", "meanSpreadDeg" => "Mean Directional Spread (deg)",
-                   "peakFromDeg" => "Peak Direction (deg)", "peakSpreadDeg" => "Peak Directional Spread (deg)",
-                   # The dashboard's "Swell" (below 0.127 Hz) and "Sea" (above it). Only hdr rows have them.
-                   "swellHeightM" => "Partition0 Significant Wave Height (m)", "swellPeriodS" => "Partition0 Mean Period (s)",
-                   "swellFromDeg" => "Partition0 Mean Direction (deg)",
-                   "seaHeightM" => "Partition1 Significant Wave Height (m)", "seaPeriodS" => "Partition1 Mean Period (s)",
-                   "seaFromDeg" => "Partition1 Mean Direction (deg)" },
-      "wind" => { "speedMps" => "Wind Speed (m/s)", "fromDeg" => "Wind Direction (deg)" },
+                   "meanDirectionDeg" => "Mean Direction (deg)", "meanSpreadDeg" => "Mean Directional Spread (deg)",
+                   "peakDirectionDeg" => "Peak Direction (deg)", "peakSpreadDeg" => "Peak Directional Spread (deg)",
+                   # The waves split into two frequency bands. Only hdr rows have them.
+                   "partition0HeightM" => "Partition0 Significant Wave Height (m)", "partition0PeriodS" => "Partition0 Mean Period (s)",
+                   "partition0DirectionDeg" => "Partition0 Mean Direction (deg)",
+                   "partition1HeightM" => "Partition1 Significant Wave Height (m)", "partition1PeriodS" => "Partition1 Mean Period (s)",
+                   "partition1DirectionDeg" => "Partition1 Mean Direction (deg)" },
+      "wind" => { "speedMps" => "Wind Speed (m/s)", "directionDeg" => "Wind Direction (deg)" },
       "pressure" => { "hPa" => "Mean Barometric Pressure (hPa)" },
       "position" => { "lat" => "Latitude (deg)", "lon" => "Longitude (deg)" }
     }.freeze
@@ -37,36 +37,16 @@ module Sources
       %w[bm_soft_temperature_mean 1 °C] => %w[waterTemp sensor1C],
       %w[aanderaa_temperature_mean 2 °C] => %w[waterTemp sensor2C],
       %w[aanderaa_abs_speed_mean 2 cm/s] => %w[current speedCmS],
-      %w[aanderaa_direction_circ_mean 2 rad] => %w[current towardDeg]
+      %w[aanderaa_direction_circ_mean 2 rad] => %w[current directionRad]
     }.freeze
 
     module_function
-
-    # Starts the fetch in the background, or returns nil if it was tried too recently.
-    def start(now)
-      return unless due?(now)
-      Thread.new { fetch(now) rescue $! }
-    end
-
-    # Records what the fetch got. Never waits for it and never raises, so a slow or broken buoy
-    # can't hold up or fail the other sources.
-    def finish(thread, now)
-      return unless thread
-      body = thread.join(0) ? thread.value : RuntimeError.new("no answer by the time the other sources were done")
-      thread.kill
-      result = Sources.record(NAME, body, now)
-      warn "#{NAME}: #{result.message}" if result.is_a?(Exception)
-    rescue StandardError => e
-      warn "#{NAME}: #{e.message}"
-    end
 
     # Whether the last try, successful or not, was at least MIN_INTERVAL ago.
     def due?(now)
       status = Sources.status(NAME)
       last = [status["lastSuccess"], status.dig("lastError", "at")].compact.max
       last.nil? || now - Time.zone.parse(last) >= MIN_INTERVAL
-    rescue StandardError
-      true
     end
 
     # Both CSVs, as one JSON document: { "embedded" => csv, "mooring" => csv }.
@@ -109,7 +89,6 @@ module Sources
       rows(csv, %w[utc_timestamp sensor_position data_type units value]).each_with_object({}) do |row, out|
         series, field = MOORING[row.values_at("data_type", "sensor_position", "units")]
         value = series && number(row["value"]) or next
-        value = (value * 180 / Math::PI).round(1) % 360 if row["units"] == "rad"
         t = Fetch.iso(Time.iso8601(row["utc_timestamp"]))
         ((out[series] ||= {})[t] ||= { "t" => t })[field] = value
       end.transform_values(&:values)
@@ -125,6 +104,6 @@ module Sources
     end
 
     # A cell's number, or nil for an empty one ("-"). Anything else raises.
-    def number(cell) = ["-", ""].include?(cell) ? nil : Float(cell).round(5)
+    def number(cell) = ["-", ""].include?(cell) ? nil : Float(cell)
   end
 end

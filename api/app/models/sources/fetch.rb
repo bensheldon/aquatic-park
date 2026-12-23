@@ -101,6 +101,7 @@ module Sources
       "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) },
       "open-meteo-air-quality" => -> { get(AIR_QUALITY) }
     }
+    sources[Spotter::NAME] = -> { Spotter.fetch(now) } if Spotter.due?(now)
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
   end
 
