@@ -17,21 +17,21 @@ RSpec.describe Sources::Spotter do
     end
   end
 
-  def run(at) = described_class.start(at)&.tap(&:join)&.then { described_class.finish(_1, at) }
+  def run(at) = Sources.record("sofar-spotter", (described_class.fetch(at) rescue $!), at)
 
   describe "parsing" do
-    it "reads the dashboard's and the buoy's own readings, with nulls left out of storage" do
+    it "reads the hdr and embedded readings, with nulls left out of storage" do
       series = described_class.parse(body)
       expect(series["waves"].find { _1["t"] == "2026-12-22T23:00:00Z" })
-        .to include("heightM" => 0.23, "meanPeriodS" => 4.965, "meanFromDeg" => 323.101, "swellHeightM" => 0.156, "kind" => "measured")
+        .to include("heightM" => 0.23, "meanPeriodS" => 4.965, "meanDirectionDeg" => 323.101, "partition0HeightM" => 0.156, "kind" => "measured")
       expect(series["wavesEmbedded"].find { _1["t"] == "2026-12-22T23:10:00Z" }).to include("heightM" => 0.23, "peakPeriodS" => 7.32)
-      expect(series["wavesEmbedded"].first).not_to have_key("swellHeightM")
+      expect(series["wavesEmbedded"].first).not_to have_key("partition0HeightM")
     end
 
-    it "reads both water sensors and the current, in degrees" do
+    it "reads both water sensors and the current, with Sofar's values unchanged" do
       series = described_class.parse(body)
       expect(series["waterTemp"].find { _1["t"] == "2026-12-22T23:05:10Z" }).to include("sensor1C" => 14.36, "sensor2C" => 14.34)
-      expect(series["current"].find { _1["t"] == "2026-12-22T23:05:10Z" }).to include("speedCmS" => 23.31, "towardDeg" => 229.1)
+      expect(series["current"].find { _1["t"] == "2026-12-22T23:05:10Z" }).to include("speedCmS" => 23.31, "directionRad" => 3.999)
     end
 
     it "accepts CSVs with no readings" do
@@ -66,25 +66,25 @@ RSpec.describe Sources::Spotter do
       stub_sofar
       run(now)
       stub_sofar(csv_status: 401)
-      expect { run(now + 1.hour) }.to output(/401 from api.sofarocean.com/).to_stderr
-      payload = SpotterPayload.build(now: now + 1.hour)
-      expect(payload["error"]).to include("message" => "401 from api.sofarocean.com")
-      expect(payload["latest"]["waves"]["heightM"]).to eq 0.23
+      expect(run(now + 1.hour)).to be_a(RuntimeError)
+      expect(Sources.status("sofar-spotter")).to include("lastSuccess" => "2026-12-22T23:40:20Z", "lastError" => include("message" => "401 from api.sofarocean.com"))
+      expect(Sources.read("sofar-spotter", from: now)["waves"].last).to include("heightM" => 0.23)
     end
 
     it "doesn't fetch again within 30 minutes, even after a failure" do
       stub_sofar(csv_status: 500)
-      expect { run(now) }.to output.to_stderr
-      expect(described_class.start(now + 29.minutes)).to be_nil
+      run(now)
+      expect(described_class.due?(now + 29.minutes)).to be false
       expect(described_class.due?(now + 30.minutes)).to be true
     end
+  end
 
-    it "never waits for a slow buoy" do
-      slow = Thread.new { sleep }
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      expect { described_class.finish(slow, now) }.to output(/no answer/).to_stderr
-      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
-    end
+  it "is fetched with the other sources, unless it was tried in the last 30 minutes" do
+    stub_request(:get, /./).to_return(status: 503)
+    allow(Sources::Fetch).to receive(:fetch_sfbofs_water_temp).and_raise("503")
+    expect(Sources::Fetch.fetch_raw(now)["sofar-spotter"]).to be_a(RuntimeError)
+    Sources.record("sofar-spotter", RuntimeError.new("503"), now)
+    expect(Sources::Fetch.fetch_raw(now + 10.minutes)).not_to have_key("sofar-spotter")
   end
 
   describe "keeping it apart from the other sources" do

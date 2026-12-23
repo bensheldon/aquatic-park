@@ -4,11 +4,8 @@ namespace :data do
   desc "Fetch every source and merge each source's points into sources/"
   task fetch: :environment do
     now = Time.current
-    spotter = Sources::Spotter.start(now)
     raw = Sources::Fetch.fetch_raw(now)
     raw["noaa-bay-currents"] = (Sources::Fetch.fetch_bay(now) rescue $!)
-    # Whatever the buoy has answered by now. The other sources never wait for it.
-    Sources::Spotter.finish(spotter, now)
     # Each source is stored in its own folder, so they're merged in parallel.
     results = raw.to_h { |name, body| [name, Thread.new { Sources.record(name, body, now) }] }.transform_values(&:value)
     failed = results.select { |_, r| r.is_a?(Exception) }

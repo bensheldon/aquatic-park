@@ -109,25 +109,6 @@ RSpec.describe "v1 API" do
     end
   end
 
-  describe "GET /v1/spotter.json" do
-    it "returns the buoy's readings, conforming to the schema" do
-      travel_to Time.utc(2026, 12, 22, 23, 40, 20) do
-        get "/v1/spotter.json"
-        expect(response).to conform_schema(200)
-        expect(response.parsed_body["latest"].values).to all(be_present)
-        expect(response.parsed_body["history"]["waves"].size).to be > 3
-      end
-    end
-
-    it "conforms before the first fetch and after a failed one" do
-      store(fixture_raw.except("sofar-spotter"))
-      allow(Sources).to receive(:status).and_return({ "lastError" => { "at" => "2026-12-22T23:40:20Z", "message" => "503" } })
-      get "/v1/spotter.json"
-      expect(response).to conform_schema(200)
-      expect(response.parsed_body).to include("stale" => true, "latestAt" => nil)
-    end
-  end
-
   it "has a home page with the app's name, icon and GitHub link" do
     get "/"
     expect(response.body).to include("Aquatic Park", "icon.png", "https://github.com/bensheldon/aquatic-park")
