@@ -32,6 +32,10 @@ module Sources
   # fetched hourly; NOAA's bay model only runs every 6 hours.
   STALE_AFTER = Hash.new(3.hours).merge("noaa-sfbofs-water-temp" => 9.hours)
 
+  # Sources that only have a file of their own (v1/spotter.json). They're left out of summary and
+  # read_all, so nothing about them, good or bad, reaches v1/latest.json, v1/days or `data:check`.
+  SEPARATE = %w[sofar-spotter].freeze
+
   module_function
 
   # The data directory, a checkout of the data branch (see bin/data).
@@ -69,7 +73,7 @@ module Sources
   # When the data was last fetched (the newest success of any source), and the sources whose
   # last fetch failed: { "fetchedAt" => time, "errors" => { source => message } }.
   def summary
-    statuses = dir.exist? ? dir.children.select(&:directory?).map { status(_1.basename.to_s) } : []
+    statuses = shared_names.map { status(_1) }
     errors = statuses.select { |s| s["lastError"] && s["lastError"]["at"] > s["lastSuccess"].to_s }
                      .to_h { [_1["source"], _1["lastError"]["message"]] }
     { "fetchedAt" => statuses.filter_map { _1["lastSuccess"] }.max, "errors" => errors }
@@ -102,9 +106,11 @@ module Sources
   end
 
   def read_all(from:)
-    return {} unless dir.exist?
-    dir.children.select(&:directory?).to_h { [_1.basename.to_s, read(_1.basename.to_s, from: from)] }.compact_blank
+    shared_names.to_h { [_1, read(_1, from: from)] }.compact_blank
   end
+
+  # The stored sources that v1/latest.json and v1/days are built from.
+  def shared_names = dir.exist? ? dir.children.select(&:directory?).map { _1.basename.to_s } - SEPARATE : []
 
   # Merges fresh points ({ key => points }) into the month files they fall in.
   def store(source, fresh)

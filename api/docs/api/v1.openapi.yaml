@@ -32,6 +32,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Bay"
+  /v1/spotter.json:
+    get:
+      summary: Readings from the Sofar Spotter buoy just outside Aquatic Park Cove
+      description: |
+        The buoy's latest readings and the last 48 hours, from Sofar Ocean. The app doesn't use it yet.
+      operationId: getSpotter
+      responses:
+        "200":
+          description: The buoy's readings. Everything is null or empty before the first successful fetch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Spotter"
   /v1/days/{date}.json:
     get:
       summary: The forecasts for one day in San Francisco
@@ -263,6 +276,119 @@ components:
             windMph: { $ref: "#/components/schemas/Points" }
             skyCover: { $ref: "#/components/schemas/Points" }
             airQuality: { $ref: "#/components/schemas/Points" }
+    Spotter:
+      type: object
+      required: [version, generatedAt, fetchedAt, error, source, position, latestAt, ageMinutes, stale, units, notes, latest, history]
+      properties:
+        version: { const: 1 }
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        fetchedAt:
+          description: The last successful fetch, or null if it never succeeded.
+          oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
+        error:
+          description: Why the last fetch failed, or null if it worked. The readings are then from an earlier fetch.
+          type: [object, "null"]
+          required: [at, message]
+          properties:
+            at: { $ref: "#/components/schemas/Time" }
+            message: { type: string }
+        source:
+          type: object
+          required: [id, name, provider, url, credit]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            provider: { type: string }
+            url: { type: string, format: uri, description: The buoy's public page. }
+            credit: { type: string }
+        position:
+          description: Where the buoy was at its last wave reading.
+          type: [object, "null"]
+          required: [t, lat, lon]
+          properties:
+            t: { $ref: "#/components/schemas/Time" }
+            lat: { type: number }
+            lon: { type: number }
+        latestAt:
+          description: The time of the newest reading of any kind.
+          oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
+        ageMinutes: { type: [integer, "null"], description: "How old latestAt was at generatedAt. The file is static, so add the time since then." }
+        stale: { type: boolean, description: "Whether ageMinutes was over 180, or there are no readings." }
+        units: { type: object, additionalProperties: { type: string }, description: The unit of each field. }
+        notes: { type: object, additionalProperties: { type: string } }
+        latest:
+          type: object
+          description: The newest reading of each kind, however old, up to about a month. Each has its own time.
+          required: [waves, wind, pressure, waterTemp, current]
+          properties:
+            waves: { oneOf: [{ $ref: "#/components/schemas/SpotterWaves" }, { type: "null" }] }
+            wind: { oneOf: [{ $ref: "#/components/schemas/SpotterWind" }, { type: "null" }] }
+            pressure: { oneOf: [{ $ref: "#/components/schemas/SpotterPressure" }, { type: "null" }] }
+            waterTemp: { oneOf: [{ $ref: "#/components/schemas/SpotterWaterTemp" }, { type: "null" }] }
+            current: { oneOf: [{ $ref: "#/components/schemas/SpotterCurrent" }, { type: "null" }] }
+        history:
+          type: object
+          description: The last 48 hours, oldest first, about every 30 minutes.
+          required: [waves, wind, pressure, waterTemp, current]
+          properties:
+            waves: { type: array, items: { $ref: "#/components/schemas/SpotterWaves" } }
+            wind: { type: array, items: { $ref: "#/components/schemas/SpotterWind" } }
+            pressure: { type: array, items: { $ref: "#/components/schemas/SpotterPressure" } }
+            waterTemp: { type: array, items: { $ref: "#/components/schemas/SpotterWaterTemp" } }
+            current: { type: array, items: { $ref: "#/components/schemas/SpotterCurrent" } }
+    SpotterWaves:
+      type: object
+      description: "Significant wave height, period and direction. Directions are where the waves come from, in degrees clockwise from north (Sofar's technical manual). `swell` and `sea` are the longer and shorter waves, from the dashboard's readings only."
+      required: [t, heightM, meanPeriodS, peakPeriodS, meanFromDeg, meanSpreadDeg, peakFromDeg, peakSpreadDeg, swellHeightM, swellPeriodS, swellFromDeg, seaHeightM, seaPeriodS, seaFromDeg, processing]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        heightM: { type: [number, "null"] }
+        meanPeriodS: { type: [number, "null"] }
+        peakPeriodS: { type: [number, "null"] }
+        meanFromDeg: { type: [number, "null"] }
+        meanSpreadDeg: { type: [number, "null"] }
+        peakFromDeg: { type: [number, "null"] }
+        peakSpreadDeg: { type: [number, "null"] }
+        swellHeightM: { type: [number, "null"] }
+        swellPeriodS: { type: [number, "null"] }
+        swellFromDeg: { type: [number, "null"] }
+        seaHeightM: { type: [number, "null"] }
+        seaPeriodS: { type: [number, "null"] }
+        seaFromDeg: { type: [number, "null"] }
+        processing: { type: string, enum: [hdr, embedded], description: "hdr: what the dashboard charts. embedded: worked out on the buoy, used where there is no hdr reading." }
+    SpotterWind:
+      type: object
+      description: "`fromDeg` is where the wind comes from, inferred by comparing it with nearby NOAA wind stations."
+      required: [t, speedMps, fromDeg, processing]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        speedMps: { type: [number, "null"] }
+        fromDeg: { type: [number, "null"] }
+        processing: { type: string, enum: [hdr, embedded], description: "hdr: what the dashboard charts. embedded: worked out on the buoy, used where there is no hdr reading." }
+    SpotterPressure:
+      type: object
+      description: "Mean barometric pressure."
+      required: [t, hPa, processing]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        hPa: { type: [number, "null"] }
+        processing: { type: string, enum: [hdr, embedded], description: "hdr: what the dashboard charts. embedded: worked out on the buoy, used where there is no hdr reading." }
+    SpotterWaterTemp:
+      type: object
+      description: "Underwater temperature from the buoy's two sensors. Sofar doesn't give their depths."
+      required: [t, sensor1C, sensor2C]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        sensor1C: { type: [number, "null"] }
+        sensor2C: { type: [number, "null"] }
+    SpotterCurrent:
+      type: object
+      description: "Mean current at the second sensor. `towardDeg` is where the current is going, inferred by comparing it with NOAA's flood and ebb predictions. Converted from radians."
+      required: [t, speedCmS, towardDeg]
+      properties:
+        t: { $ref: "#/components/schemas/Time" }
+        speedCmS: { type: [number, "null"] }
+        towardDeg: { type: [number, "null"] }
     Bay:
       type: object
       required: [version, fetchedAt, stations]
