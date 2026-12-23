@@ -36,11 +36,12 @@ module Sources
 
   # --- HTTP ---
 
-  def get(url, accept: "application/geo+json, application/json")
+  def get(url, accept: "application/geo+json, application/json", headers: {})
     uri = URI(url)
     req = Net::HTTP::Get.new(uri)
     req["User-Agent"] = USER_AGENT
     req["Accept"] = accept
+    headers.each { |name, value| req[name] = value }
     res = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 15, read_timeout: 30) { |h| h.request(req) }
     raise "#{res.code} from #{uri.host}" unless res.is_a?(Net::HTTPSuccess)
     res.body

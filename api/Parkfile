@@ -13,6 +13,7 @@ Parklife.application.routes do
   root
   get "/v1/latest.json"
   get "/v1/bay.json"
+  get "/v1/spotter.json"
   # One file per day, for the days ahead that the app's swims need.
   DayPayload.dates.each { get "/v1/days/#{_1.iso8601}.json" }
 end

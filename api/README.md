@@ -40,15 +40,18 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 
 `v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (SFPUC posting status, recent city samples, Surfrider), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
 
+`v1/spotter.json` has the latest readings and last 48 hours from [SPOT-33648C](https://spotter.sofarocean.com/public/SPOT-33648C), Sofar Ocean's Spotter buoy just outside Aquatic Park Cove: waves (m, s), wind (m/s), pressure (hPa), water temperature (°C) and current (cm/s). Wave and wind directions are where they come from, and current directions are where it's going (wind and current inferred by comparing them with NOAA's wind stations and current predictions). The app doesn't use it yet.
+
 ## Code
 
 - `app/models/sources/fetch.rb`: fetches each source (`Sources::Fetch.fetch_raw`).
 - `app/models/sources/parse.rb`: turns each source's raw response into points.
 - `app/models/sources.rb`: stores each source's points in `sources/` and merges new ones in.
+- `app/models/sources/spotter.rb` and `app/models/spotter_payload.rb`: fetch and parse the Spotter buoy, and build `v1/spotter.json`.
 - `app/models/latest_payload.rb` and `bay_payload.rb`: build `v1/latest.json` and `v1/bay.json` from the stored points. Decisions about what the app shows live here.
 - `app/controllers/api/v1/latest_controller.rb`, `config/routes.rb`, `Parkfile`.
 
-Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed and Open-Meteo's air quality forecast. None needs a key.
+Sources: NOAA CO-OPS (9414305, SFB1204; SFBOFS model at Pier 41), National Weather Service (gridpoint MTR/85,107, station SFOC1), SFPUC beach sampling on DataSF (BAY#211_SL), Surfrider SF's dashboard backend (unofficial) and SERC's webcam embed and Open-Meteo's air quality forecast. None needs a key. Also Sofar Ocean's Spotter buoy SPOT-33648C, from its public page.
 
 ## Development
 
