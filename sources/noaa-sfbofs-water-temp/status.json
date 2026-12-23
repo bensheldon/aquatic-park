@@ -1,6 +1,6 @@
 {
   "source": "noaa-sfbofs-water-temp",
-  "lastSuccess": "2026-12-23T18:56:08Z",
+  "lastSuccess": "2026-12-23T19:56:39Z",
   "lastError": {
     "at": "2026-12-18T17:56:29Z",
     "message": "no SFBOFS run found"
