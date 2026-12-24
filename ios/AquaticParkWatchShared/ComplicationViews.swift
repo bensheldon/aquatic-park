@@ -31,7 +31,8 @@ struct WideView: View {
                     now(18); now(17); now(16); now(15)
                     now(16, water: false); now(15, water: false); now(14, water: false); now(smallestText, water: false)
                 }
-                TideCurrentChart(window: moment.chart)
+                // Into the empty space above and below the lines' letters.
+                TideCurrentChart(window: moment.chart).padding(.top, -1).padding(.bottom, -3)
                 ViewThatFits(in: .horizontal) {
                     next(14); next(13); next(smallestText)
                     next(13, direction: false); next(smallestText, direction: false)

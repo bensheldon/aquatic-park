@@ -68,10 +68,20 @@ struct TideCurrentWindow: Equatable {
     /// The tide height at `t`, for placing marks on the curve.
     func tide(at t: Date) -> Double { Parsers.interp(samples.map { Point(t: $0.t, v: $0.tide) }, at: t) }
 
-    /// Where the highest and lowest tide go in a chart `height` tall: as far apart as they can be
-    /// while every bristle stays inside. `longest` is the fastest current's bristle, and `gap` is
+    /// Where the highest and lowest tide go in a chart `height` tall, and how long the fastest
+    /// current's bristle is. The tide goes as far up and down as it can while every bristle stays
+    /// inside. In a short chart the bristles get shorter, so the tide doesn't look flat. `gap` is
     /// the space from the tide line to a bristle's start, with its round end.
-    func fit(height: Double, longest: Double, gap: Double) -> (top: Double, bottom: Double) {
+    func fit(height: Double, gap: Double) -> (top: Double, bottom: Double, longest: Double) {
+        var part = 0.34, best = fit(height: height, longest: part * height, gap: gap)
+        while best.bottom - best.top < 0.3 * height, part > 0.18 {
+            part -= 0.02
+            best = fit(height: height, longest: part * height, gap: gap)
+        }
+        return (best.top, best.bottom, part * height)
+    }
+
+    private func fit(height: Double, longest: Double, gap: Double) -> (top: Double, bottom: Double) {
         guard let lo = samples.map(\.tide).min(), let hi = samples.map(\.tide).max(), hi > lo else { return (height / 2, height / 2) }
         let room = samples.map { s in
             let v = current.isEmpty ? 0 : Parsers.interp(current, at: s.t) / fastest * longest

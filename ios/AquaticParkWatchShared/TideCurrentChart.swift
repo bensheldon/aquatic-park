@@ -43,9 +43,8 @@ struct TideCurrentChart: View {
             self.w = w; self.size = size
             lo = w.samples.map(\.tide).min() ?? 0
             hi = max(w.samples.map(\.tide).max() ?? 1, lo + 0.1)
-            longest = size.height * 0.34
-            let fit = w.fit(height: size.height, longest: longest, gap: Self.start + Self.bristleWidth / 2)
-            top = fit.top; bottom = fit.bottom
+            let fit = w.fit(height: size.height, gap: Self.start + Self.bristleWidth / 2)
+            top = fit.top; bottom = fit.bottom; longest = fit.longest
         }
         func x(_ t: Date) -> CGFloat { size.width * CGFloat(t.timeIntervalSince(w.start) / w.end.timeIntervalSince(w.start)) }
         func y(_ tide: Double) -> CGFloat { bottom - CGFloat((tide - lo) / (hi - lo)) * (bottom - top) }

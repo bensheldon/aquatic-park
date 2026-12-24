@@ -37,9 +37,9 @@ final class TideCurrentWindowTests: XCTestCase {
 
     func testEveryBristleStaysInsideTheChart() {
         for h in stride(from: 0.0, to: 24, by: 0.5) {
-            let w = TideCurrentWindow(at: at(h), feeds: feeds), height = 34.0, longest = 12.0, gap = 4.0
-            let (top, bottom) = w.fit(height: height, longest: longest, gap: gap)
-            XCTAssertGreaterThan(bottom - top, 0, "the tide still rises and falls, at \(h) h")
+            let w = TideCurrentWindow(at: at(h), feeds: feeds), height = 34.0, gap = 4.0
+            let (top, bottom, longest) = w.fit(height: height, gap: gap)
+            XCTAssertGreaterThan(bottom - top, 9, "the tide still rises and falls, at \(h) h")
             let lo = w.samples.map(\.tide).min()!, hi = w.samples.map(\.tide).max()!
             for b in w.bristles {
                 let y = bottom - (w.tide(at: b.t) - lo) / (hi - lo) * (bottom - top)

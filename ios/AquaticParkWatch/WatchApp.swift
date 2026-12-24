@@ -130,31 +130,45 @@ private struct CurrentPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             TimeLabel(scrub: $scrub, time: moment.time, now: now)
-            HStack(spacing: 6) {
-                Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
-                    .font(.system(size: 38, weight: .semibold, design: .rounded)).monospacedDigit()
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(g.current == nil ? "No data" : "kt")
-                    if let kind = g.kind { Text(kind).lineLimit(1).minimumScaleFactor(0.8) }
-                }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                Spacer(minLength: 0)
-                CurrentArrow(glance: g, size: 32)
+            // The arrow goes first on a small watch: the words say the direction too.
+            ViewThatFits(in: .horizontal) {
+                header(38, words: 15, arrow: true)
+                header(38, words: 15); header(34, words: 14); header(30, words: 13); header(26, words: smallestText)
             }
             .foregroundStyle(g.currentColor)
             TideCurrentChart(window: moment.chart, traveling: scrub.traveling).padding(.vertical, 2)
             ForEach(Array(moment.upcoming.enumerated()), id: \.offset) { _, e in
-                HStack {
-                    Text(WatchMoment.name(e)).foregroundStyle(e.type == "slack" ? Palette.primary : e.type == "flood" ? Palette.flood : Palette.ebb)
-                    Spacer(minLength: 4)
-                    Text(Glance.clock(e.t)).monospacedDigit().foregroundStyle(Palette.primary)
-                }
-                .font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
-                .accessibilityElement(children: .combine)
+                ViewThatFits(in: .horizontal) { row(e, 15); row(e, 14); row(e, 13); row(e, 13, short: true); row(e, smallestText, short: true) }
             }
         }
         .padding(.horizontal, 4)
         .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
+    }
+
+    /// "2.0 kt" over "Building ebb".
+    private func header(_ size: CGFloat, words: CGFloat, arrow: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                .font(.system(size: size, weight: .semibold, design: .rounded)).monospacedDigit()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(g.current == nil ? "No data" : "kt")
+                if let kind = g.kind { Text(kind) }
+            }
+            .font(.system(size: words, weight: .semibold, design: .rounded))
+            if arrow { Spacer(minLength: 0); CurrentArrow(glance: g, size: 32) }
+        }
+        .lineLimit(1)
+    }
+
+    /// "Max ebb 2.7 kt   2:49 pm", or "2:49p" when it's short.
+    private func row(_ e: Event, _ size: CGFloat, short: Bool = false) -> some View {
+        HStack(spacing: 0) {
+            Text(WatchMoment.name(e)).foregroundStyle(e.type == "slack" ? Palette.primary : e.type == "flood" ? Palette.flood : Palette.ebb)
+            Spacer(minLength: 7)
+            Text(short ? Parsers.clock(e.t) : Glance.clock(e.t)).monospacedDigit().foregroundStyle(Palette.primary)
+        }
+        .font(.system(size: size, weight: .medium)).lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
