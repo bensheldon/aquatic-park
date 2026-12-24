@@ -123,14 +123,16 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: `TideCurrentWindowTests.testTheCurrentTurnsAtItsOwnTimeNotAtHighOrLowTide`.
 4. Direction never depends on color, because many faces tint everything one color. The current is always named in words or marked with an arrow: right for flood, left for ebb. An up or down arrow is always the tide. On a tinted face, flood is solid and ebb is an outline in the ribbon and the bars.
    Test: manual.
-5. Complication text is at least 12 points, Apple's minimum for the watch, and is never cut off. Times that would overlap are left out, but never the next one.
+5. Complication text is at least 12 points, Apple's minimum for the watch, and is never cut off. A line that doesn't fit gets smaller, then leaves out its units, then the phase ("Building") or "a" and "p". Times that would overlap are left out, but never the next one.
    Test: `TideCurrentWindowTests.testTimesNeverOverlapOrRunOffAndTheNextOneIsKept`. Manual: the rest.
-6. The small round complication shows the tide's height with an up or down arrow, and the current's speed with its direction. It has three versions too: Stack, Gauge and Curve. The gauge has slack at the top, ebb to the left and flood to the right. The corner and inline ones show the current, in the same words as the iPhone's inline widget.
+6. The small round complication shows the tide's height with an up or down arrow, and the current's speed with its direction. It has three versions too: Stack, Gauge and Curve. The gauge has slack at the top, ebb to the left and flood to the right, and shows the time of the next slack. The corner and inline ones show the current, in the same words as the iPhone's inline widget.
    Test: manual.
 7. The complications have an entry every 15 minutes for the next 12 hours, stopping where the data ends, like the iPhone's widgets, and ask the API again after an hour. After the last entry they say they have no data, because an old current could point the wrong way.
    Test: `TideCurrentWindowTests.testTheTimelineFollowsThePredictionsThenSaysNoData`.
 8. In the watch app, the Digital Crown moves through time in quarter hours, from 12 hours back to 48 ahead or where the data ends. Away from now, the time shows in amber and stays put. Tapping it goes back to now. At now, the app follows the clock.
    Tests: `TideCurrentWindowTests.testTheCrownFollowsNowAtZeroAndOtherwiseStaysPut`, `TideCurrentWindowTests.testTheCrownStopsWhereTheDataEnds`.
+9. The watch app's second page lists the water temperature, the water quality, the air temperature and the wind at the time shown. While the city has a warning on the beach, the water quality row shows it ("Posted" or "Sewage discharge") with a red circle, in place of a sample that may have passed.
+   Test: manual.
 
 ## Schedule
 
