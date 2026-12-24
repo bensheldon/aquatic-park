@@ -154,6 +154,8 @@ public class FrameActivity extends Activity {
     webcam = new WebcamView(this);
     InfoBar infoBar = new InfoBar(this);
     infoBarRef = infoBar;
+    infoBar.setOnStreamId(webcam::setStreamId);
+    webcam.setOnStall(infoBar::refresh);
     // Bar spans the width to the right of the left column.
     root.addView(infoBar, new FrameLayout.LayoutParams(
         screenW - sidebarW, InfoBar.HEIGHT, Gravity.BOTTOM | Gravity.END));

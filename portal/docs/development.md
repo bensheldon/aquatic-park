@@ -8,6 +8,11 @@ Paths and commands here are relative to `portal/`.
 | `photo-frame/` | The Android app (Java, no AndroidX; one dependency, ZXing for the QR code) |
 | `photo-frame/app/src/main/java/home/portal/frame/FrameActivity.java` | Slideshow, tap zones, framing/pairing, video playback, QR, self-update install |
 | `photo-frame/app/src/main/java/home/portal/frame/UploadServer.java` | LAN HTTP server on port 8080 (upload/list/delete/update) |
+| `photo-frame/app/src/main/java/home/portal/frame/ApiFeed.java` | Fetches the Aquatic Park API and saves the last good response |
+| `photo-frame/app/src/main/java/home/portal/frame/Conditions.java` | Reads the API's JSON into what the frame draws |
+| `photo-frame/app/src/main/java/home/portal/frame/InfoBar.java`, `CurrentSidebar.java` | Draw the tide, water, weather and current |
+| `photo-frame/app/src/main/java/home/portal/frame/WebcamView.java` | Live webcam video from YouTube |
+| `photo-frame/app/src/test/` | Unit tests, with a trimmed API response |
 | `photo-frame/app/src/main/assets/upload.html` | The phone upload page |
 | `photo-frame/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` | Launcher icon (the Portal needs a 512 px PNG here) |
 | `bin/update-frame` | Build the app and push it over Wi-Fi via self-update |
@@ -27,6 +32,12 @@ adb exec-out screencap -p > ../../.context/screen.png   # look at the screen
 adb shell input tap 1100 400                         # simulate taps (screen is 1280x800)
 adb logcat -d -t 300 | grep -E 'FATAL|home.portal'   # crashes
 ```
+
+## Tests
+```sh
+cd photo-frame && ./gradlew testDebugUnitTest   # same JAVA_HOME and ANDROID_HOME as above
+```
+They run on the Mac, without a Portal or the network.
 
 ## Updating without adb
 After a reboot, adb over Wi-Fi is off. To skip plugging in:
