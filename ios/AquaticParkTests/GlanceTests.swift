@@ -69,7 +69,7 @@ final class GlanceTests: XCTestCase {
         XCTAssertNil(g.speedText)
     }
 
-    func testTheWaterTemperatureIsMeasuredSoItStopsThreeHoursAfterTheLastReading() {
+    func testTheWaterTemperatureStopsThreeHoursAfterTheDataEnds() {
         XCTAssertEqual(Glance(at: at(2.9), feeds: feeds).waterTempF, 58)
         XCTAssertNil(Glance(at: at(3.1), feeds: feeds).waterTempF)
     }
@@ -93,6 +93,29 @@ final class GlanceTests: XCTestCase {
 
         XCTAssertEqual(Glance.entryDates(from: now, until: at(1)).last, at(1), "stops where the data ends")
         XCTAssertEqual(Glance.entryDates(from: now, until: nil), [now], "without data, only now")
+    }
+
+    func testABeachWarningIsInEffectFromItsDayUntilANewerStatus() {
+        func warning(_ status: String?, _ date: String?, at t: String) -> BeachWarning? {
+            var f = feeds
+            f.cityStatus = status; f.cityStatusDate = date
+            return Glance(at: sfTime(t), feeds: f).warning
+        }
+        XCTAssertEqual(warning("posted", "2026-12-24", at: "2026-12-24 00:01"), .posted)
+        XCTAssertEqual(warning("discharge", "2026-12-24", at: "2026-12-26 08:00"), .discharge)
+        XCTAssertNil(warning("posted", "2026-12-24", at: "2026-12-23 23:59"), "before the warning's day")
+        XCTAssertEqual(warning("posted", nil, at: "2026-12-24 08:00"), .posted, "a warning without a date still shows")
+        XCTAssertNil(warning("safe", "2026-12-24", at: "2026-12-24 08:00"))
+        XCTAssertNil(warning(nil, nil, at: "2026-12-24 08:00"))
+        XCTAssertEqual([BeachWarning.posted, .discharge].map(\.short), ["Posted", "Discharge"])
+    }
+
+    func testABeachWarningReachesSwimsInDayFiles() {
+        var latest = feeds
+        latest.cityStatus = "posted"; latest.cityStatusDate = DayFeed.date(of: at(0))
+        let swim = at(100)
+        let f = DayFeed.feeds(at: swim, latest: latest, days: [DayFeed.date(of: swim): ParsedFeeds()])
+        XCTAssertEqual(Glance(at: swim, feeds: f).warning, .posted)
     }
 
     func testTheWaterQualitySampleInEffect() {

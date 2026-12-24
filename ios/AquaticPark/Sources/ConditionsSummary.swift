@@ -15,11 +15,14 @@ struct ConditionsSummary: Equatable {
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
         var citySamples: [CitySample] = []
+        /// The city's beach status ("safe", "posted" or "discharge") and its day.
+        var cityStatus: String?
+        var cityStatusDate: String?
         /// Temperatures in °F, as the phone's measurement setting asks; otherwise °C.
         var fahrenheit = Temperature.fahrenheit
     }
 
-    /// One paragraph per topic: current, sky and wind, temperatures, quality. Empty topics are left out.
+    /// One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out.
     var paragraphs: [String]
 
     /// Below this speed (shown as 0.0 kt) the current counts as slack, as in the tab bar.
@@ -34,6 +37,7 @@ struct ConditionsSummary: Equatable {
 
     init(_ d: Inputs, at time: Date) {
         paragraphs = [
+            Self.warningText(d, time),
             Self.currentText(d, time),
             [Self.waterTempText(d, time), Self.airTempText(d, time)].compactMap { $0 }.joined(separator: " "),
             Self.windText(d, time),
@@ -133,7 +137,7 @@ struct ConditionsSummary: Equatable {
     // MARK: - Temperatures
 
     static func waterTempText(_ d: Inputs, _ time: Date) -> String? {
-        // Measured, not forecast: only up to 3 hours after the last reading.
+        // Only up to 3 hours after the data ends.
         guard let first = d.waterTempHistory.first, let last = d.waterTempHistory.last,
               time >= first.t, time <= last.t + 3 * 3600 else { return nil }
         return "Water temperature is \(temperature(Parsers.interp(d.waterTempHistory, at: time), d, digits: 1))."
@@ -159,19 +163,39 @@ struct ConditionsSummary: Equatable {
 
     // MARK: - Quality
 
+    static func warning(_ d: Inputs, _ time: Date) -> BeachWarning? {
+        BeachWarning(status: d.cityStatus, date: d.cityStatusDate, at: time)
+    }
+
+    /// "Beach warning: Posted, as of today."
+    static func warningText(_ d: Inputs, _ time: Date) -> String? {
+        guard let w = warning(d, time) else { return nil }
+        let asOf = ago(d.cityStatusDate, time).map { ", as of \($0)" } ?? ""
+        return "Beach warning: \(w.name)\(asOf)."
+    }
+
+    /// "today", "1 day ago" or "5 days ago", for a yyyy-MM-dd date.
+    private static func ago(_ date: String?, _ time: Date) -> String? {
+        Parsers.sampledAgo(date, now: time).map { $0.replacingOccurrences(of: "Sampled ", with: "").replacingOccurrences(of: "d ago", with: "\(nbsp)days ago") }
+            .map { $0.hasPrefix("1\(nbsp)") ? "1\(nbsp)day ago" : $0 }
+    }
+
     static func qualityText(_ d: Inputs, _ time: Date) -> String? {
         guard let s = QualityBand.sample(d.citySamples, at: time) else { return nil }
-        let ago = Parsers.sampledAgo(s.date, now: time).map { $0.replacingOccurrences(of: "Sampled ", with: "tested ").replacingOccurrences(of: "d ago", with: "\(nbsp)days ago").replacingOccurrences(of: " 1\(nbsp)days", with: " 1\(nbsp)day") } ?? "tested"
-        let quality = s.over ? "poor" : "good"
+        let tested = ago(s.date, time).map { "tested \($0)" } ?? "tested"
+        // During a beach warning, a sample that passed isn't called good.
+        let quality = s.over ? "poor at " : warning(d, time) == nil ? "good at " : ""
         // "<10" is below what the test can measure: "under 10".
         let value = s.value.hasPrefix("<") ? "under " + s.value.dropFirst().trimmingCharacters(in: .whitespaces) : s.value
-        return "Water quality is \(quality) at \(value)\(nbsp)MPN, \(ago) by SFPUC."
+        return "Water quality is \(quality)\(value)\(nbsp)MPN, \(tested) by SFPUC."
     }
 
     static func aqiText(_ d: Inputs, _ time: Date) -> String? {
         guard let aqi = chance(d.airQuality, at: time) else { return nil }
         let name = AirQualityCategory(aqi: aqi).name.lowercased()
-        return "Air quality is \(name) at AQI\(nbsp)\(Int(aqi.rounded()))."
+        // The summary never says "good" during a beach warning, so it can't be misread as the water.
+        let category = name == "good" && warning(d, time) != nil ? "" : "\(name) at "
+        return "Air quality is \(category)AQI\(nbsp)\(Int(aqi.rounded()))."
     }
 
     // MARK: - Formatting
@@ -220,7 +244,8 @@ extension ConditionsSummary.Inputs {
     @MainActor init(_ s: DashboardStore) {
         self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct, skyCover: s.skyCover,
                   windMph: s.windMph, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
-                  citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples)
+                  citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples,
+                  cityStatus: s.cityStatus, cityStatusDate: s.cityStatusDate)
     }
 }
 
@@ -414,11 +439,15 @@ enum SummaryStyle {
         paint("Weather is ([^,.]+)", { _ in Palette.primary })
         // Rain: "rain expected tomorrow", or just "rain" in "with rain until 4:00 pm".
         paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain(?= until))", { _ in Palette.rainLabel })
-        // Water quality: green when good, red when poor.
+        // A beach warning, in its status color.
+        paint("(Beach warning: Posted)", { _ in BeachWarning.posted.color })
+        paint("(Beach warning: Sewage discharge)", { _ in BeachWarning.discharge.color })
+        // Water quality: green when good, red when poor, and plain during a beach warning.
+        paint("Water quality is ((?:under )?[0-9.]+\(nb)MPN)", { _ in Palette.primary })
         paint("(good at [^,]+MPN)", { _ in Palette.green })
         paint("(poor at [^,]+MPN)", { _ in Palette.red })
         // AQI in its category's color.
-        paint("((?:good|moderate|unhealthy[a-z ]*|very unhealthy|hazardous) at AQI\(nb)[0-9]+)", { v in
+        paint("((?:(?:good|moderate|unhealthy[a-z ]*|very unhealthy|hazardous) at )?AQI\(nb)[0-9]+)", { v in
             let n = Double(v.components(separatedBy: nb).last ?? "") ?? 0
             return Palette.aqi(AirQualityCategory(aqi: n))
         })

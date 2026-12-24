@@ -154,7 +154,7 @@ private struct ScheduleRow: View {
     private var extrasText: String {
         let g = glance
         return [g.waterTempF.map { "Water " + Temperature.degrees($0, fahrenheit: fahrenheit) },
-                g.quality.map { $0.over ? "Poor" : "Good" },
+                g.warning.map { "Beach warning: \($0.name)" } ?? g.quality.map { $0.over ? "Poor" : "Good" },
                 g.windKt.map { "Wind " + [String($0) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") },
                 g.aqi.map { "AQI \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }

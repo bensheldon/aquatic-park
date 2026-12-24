@@ -80,8 +80,8 @@ final class ConditionsSummaryTests: XCTestCase {
         XCTAssertEqual(c.conditions, "15°C · 7 kt")
     }
 
-    func testWaterTemperatureIsNotForecast() {
-        XCTAssertNil(ConditionsSummary.waterTempText(inputs(), at(19, 18)), "more than 3 hours after the last reading")
+    func testWaterTemperatureStopsThreeHoursAfterTheDataEnds() {
+        XCTAssertNil(ConditionsSummary.waterTempText(inputs(), at(19, 18)), "more than 3 hours after the data ends")
     }
 
     func testRainLooksThroughTheWholeForecast() {
@@ -98,6 +98,40 @@ final class ConditionsSummaryTests: XCTestCase {
         var d = inputs()
         d.citySamples = [CitySample(value: "<10", date: "2026-12-14", over: false)]
         XCTAssertEqual(plain(ConditionsSummary.qualityText(d, at(19, 11))), "Water quality is good at under 10 MPN, tested 5 days ago by SFPUC.")
+    }
+
+    func testABeachWarningComesFirstAndTheSummaryNeverSaysGood() {
+        for (status, name) in [("posted", "Posted"), ("discharge", "Sewage discharge")] {
+            var d = inputs()
+            d.cityStatus = status; d.cityStatusDate = "2026-12-19"
+            d.airQuality = [Point(t: at(19, 0), v: 40), Point(t: at(20, 23), v: 40)]
+            let s = ConditionsSummary(d, at: at(19, 11)).paragraphs.map(plain)
+            XCTAssertEqual(s.first, "Beach warning: \(name), as of today.")
+            XCTAssertEqual(s.last, "Water quality is 10 MPN, tested 5 days ago by SFPUC. Air quality is AQI 40.")
+            XCTAssertFalse(s.joined().lowercased().contains("good"))
+            XCTAssertEqual(plain(ConditionsSummary.warningText(d, at(20, 11))), "Beach warning: \(name), as of 1 day ago.")
+        }
+    }
+
+    func testAPoorSampleStaysPoorDuringABeachWarning() {
+        var d = inputs()
+        d.cityStatus = "posted"; d.cityStatusDate = "2026-12-19"
+        d.citySamples = [CitySample(value: "200", date: "2026-12-18", over: true)]
+        XCTAssertEqual(plain(ConditionsSummary.qualityText(d, at(19, 11))), "Water quality is poor at 200 MPN, tested 1 day ago by SFPUC.")
+    }
+
+    func testNoBeachWarningWhenTheStatusIsSafe() {
+        var d = inputs()
+        d.cityStatus = "safe"; d.cityStatusDate = "2026-12-19"
+        XCTAssertNil(ConditionsSummary.warningText(d, at(19, 11)))
+        XCTAssertEqual(plain(ConditionsSummary.qualityText(d, at(19, 11))), "Water quality is good at 10 MPN, tested 5 days ago by SFPUC.")
+    }
+
+    func testTemperaturesMakeNoClaimAboutTheirSource() {
+        for hour in [1, 9, 11] {
+            let text = [ConditionsSummary.waterTempText(inputs(), at(19, hour)), ConditionsSummary.airTempText(inputs(), at(19, hour))].compactMap { $0 }
+            XCTAssertEqual(text, ["Water temperature is 58.5°F.", "Air temperature is 56°F."])
+        }
     }
 
     func testSummaryHighlightsRainButNotItsEndTime() {

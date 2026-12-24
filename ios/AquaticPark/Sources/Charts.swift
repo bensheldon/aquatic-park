@@ -222,7 +222,7 @@ struct WeatherChart: View {
     }
 }
 
-/// Water temperature history over `range` with the scrub marker. Readings stop at now.
+/// Water temperature over `range` with the scrub marker. Past now, it's a forecast.
 struct WaterTempChart: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""

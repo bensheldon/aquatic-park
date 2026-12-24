@@ -203,17 +203,21 @@ struct CurrentDetailView: View {
     /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
     /// old it was then.
     @ViewBuilder private var qualityRows: some View {
+        let warning = BeachWarning(status: store.cityStatus, date: store.cityStatusDate, at: time)
+        // During a beach warning, a sample that passed isn't green.
+        let passed = warning == nil ? Palette.green : Palette.primary
         let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
         let surfrider: (value: Double, date: String, color: Color)? = {
             guard let s = store.surfrider, let v = s.value, let date = s.date,
                   QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
-            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : Palette.green)
+            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed)
         }()
+        if let warning { row("Beach warning", Text(warning.name), warning.color) }
         // Dates are yyyy-MM-dd, so they compare as text.
         if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
             sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true)
         } else if let city {
-            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : Palette.green, first: true)
+            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true)
         }
     }
 
