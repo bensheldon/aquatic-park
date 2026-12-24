@@ -163,11 +163,13 @@ struct RoundView: View {
     var body: some View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
+            // Three lines don't fit in the circle on watches under 45 mm (42 to 47 points).
+            let compact = d < 49
             ZStack {
                 switch style {
-                case .stack: AccessoryWidgetBackground().clipShape(Circle()); stack
-                case .gauge: gauge(d)
-                case .curve: AccessoryWidgetBackground().clipShape(Circle()); curve(d)
+                case .stack: AccessoryWidgetBackground().clipShape(Circle()); stack(compact)
+                case .gauge: gauge(d, compact)
+                case .curve: AccessoryWidgetBackground().clipShape(Circle()); curve(d, compact)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -177,15 +179,16 @@ struct RoundView: View {
         .accessibilityLabel([g.tideText.map { "Tide \($0)" }, g.accessibilitySummary].compactMap { $0 }.joined(separator: ", "))
     }
 
-    private var stack: some View {
-        VStack(spacing: -2) {
-            Text(tide).font(boldFont(15)).foregroundStyle(tideColor)
-            Text(speed).font(boldFont(17)).foregroundStyle(currentColor).widgetAccentable()
-            Text(word).font(boldFont(smallestText)).foregroundStyle(currentColor).widgetAccentable()
+    private func stack(_ compact: Bool) -> some View {
+        VStack(spacing: -3) {
+            Text(tide).font(boldFont(compact ? 14 : 15)).foregroundStyle(tideColor)
+            // The arrow stands in for the word when there's no room for it.
+            Text(compact ? speed + arrow : speed).font(boldFont(compact ? 14 : 17)).foregroundStyle(currentColor).widgetAccentable()
+            if !compact { Text(word).font(boldFont(smallestText)).foregroundStyle(currentColor).widgetAccentable() }
         }
     }
 
-    private func gauge(_ d: CGFloat) -> some View {
+    private func gauge(_ d: CGFloat, _ compact: Bool) -> some View {
         ZStack {
             Canvas { ctx, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2), r = d / 2 - 1.5
@@ -201,18 +204,20 @@ struct RoundView: View {
                 if f < -0.1 { ctx.stroke(arc(f, -0.1), with: .color(full ? Palette.ebb : .white), style: style) }
             }
             .widgetAccentable()
-            VStack(spacing: -2) {
+            VStack(spacing: -3) {
                 Text(g.direction == 0 ? speed : speed + arrow).font(boldFont(smallestText)).foregroundStyle(currentColor).widgetAccentable()
-                Text(tide).font(boldFont(14)).foregroundStyle(tideColor)
+                Text(tide).font(boldFont(compact ? 12 : 14)).foregroundStyle(tideColor)
                 // The next slack, without "am" or "pm": it's always within hours.
-                Text(moment.nextSlack.map { String(Parsers.clock($0).dropLast()) } ?? " ").font(boldFont(smallestText)).foregroundStyle(currentColor)
+                if !compact {
+                    Text(moment.nextSlack.map { String(Parsers.clock($0).dropLast()) } ?? " ").font(boldFont(smallestText)).foregroundStyle(currentColor)
+                }
             }
         }
     }
 
-    private func curve(_ d: CGFloat) -> some View {
+    private func curve(_ d: CGFloat, _ compact: Bool) -> some View {
         VStack(spacing: 0) {
-            Text(tide).font(boldFont(14)).foregroundStyle(tideColor)
+            Text(tide).font(boldFont(compact ? 12 : 14)).foregroundStyle(tideColor)
             Canvas { ctx, size in
                 let w = moment.chart
                 guard let lo = w.samples.map(\.tide).min(), let hi = w.samples.map(\.tide).max(), hi > lo else { return }
@@ -224,9 +229,9 @@ struct RoundView: View {
                 let now = p(w.time, w.tide(at: w.time))
                 ctx.fill(Path(ellipseIn: CGRect(x: now.x - 3, y: now.y - 3, width: 6, height: 6)), with: .color(.white))
             }
-            .frame(width: d - 8, height: d * 0.28)
+            .frame(width: d - 8, height: d * (compact ? 0.2 : 0.28))
             .widgetAccentable()
-            Text(g.direction == 0 ? word : speed + arrow).font(boldFont(14)).foregroundStyle(currentColor)
+            Text(g.direction == 0 ? word : speed + arrow).font(boldFont(compact ? 12 : 13)).foregroundStyle(currentColor)
         }
     }
 }
