@@ -125,7 +125,7 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: manual.
 5. Complication text is at least 12 points, Apple's minimum for the watch, and is never cut off. A line that doesn't fit gets smaller, then leaves out its units, then the phase ("Building") or "a" and "p". Times that would overlap are left out, but never the next one.
    Test: `TideCurrentWindowTests.testTimesNeverOverlapOrRunOffAndTheNextOneIsKept`. Manual: the rest.
-6. The small round complication shows the tide's height with an up or down arrow, and the current's speed with its direction. It has three versions too: Stack, Gauge and Curve. The gauge has slack at the top, ebb to the left and flood to the right, and shows the time of the next slack. The corner and inline ones show the current, in the same words as the iPhone's inline widget.
+6. The small round complication shows the tide's height with an up or down arrow, and the current's speed with its direction. It has three versions too: Stack, Gauge and Curve. The gauge has slack at the top, ebb to the left and flood to the right, and shows the time of the next slack. On watches under 45 mm, three lines don't fit in the circle: Stack shows the current's arrow in place of its word, and Gauge leaves out the time. The corner and inline ones show the current, in the same words as the iPhone's inline widget.
    Test: manual.
 7. The complications have an entry every 15 minutes for the next 12 hours, stopping where the data ends, like the iPhone's widgets, and ask the API again after an hour. After the last entry they say they have no data, because an old current could point the wrong way.
    Test: `TideCurrentWindowTests.testTheTimelineFollowsThePredictionsThenSaysNoData`.
