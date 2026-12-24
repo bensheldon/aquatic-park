@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "rake"
+
 RSpec.describe Sources do
   def pt(t, v, kind, issued = nil) = { "t" => t, "v" => v, "kind" => kind, "issued" => issued }.compact
 
@@ -74,6 +76,33 @@ RSpec.describe Sources do
       (Sources::Fetch.source_names + ["noaa-bay-currents"]).each { ok.(_1, now - 1.hour) }
       ok.("nws-grid", now - 4.hours)
       expect(described_class.stale(now).keys).to eq ["nws-grid"]
+    end
+
+    describe "the beach status's newest day" do
+      def replay(*days) = JSON.generate("stations" => { Sources::Fetch::BEACH => days.to_h { [_1, "posted"] } })
+
+      it "is old when it's before yesterday in San Francisco, even if the source still answers" do
+        described_class.record("bwtf-replay", replay("2026-12-22", "2026-12-23"), Time.utc(2026, 12, 23, 20))
+        # 11:59 pm on December 24, then midnight.
+        expect(described_class.old_beach_status(Time.utc(2026, 12, 25, 7, 59))).to be_nil
+        expect(described_class.old_beach_status(Time.utc(2026, 12, 25, 8, 0))).to eq "2026-12-23"
+        # An answer without the beach adds no day, though the fetch succeeds.
+        described_class.record("bwtf-replay", '{"ok":false,"stations":{}}', Time.utc(2026, 12, 25, 8))
+        expect(described_class.status("bwtf-replay")["lastSuccess"]).to eq "2026-12-25T08:00:00Z"
+        expect(described_class.old_beach_status(Time.utc(2026, 12, 25, 8, 0))).to eq "2026-12-23"
+      end
+
+      it "is \"none\" when there's no status" do
+        expect(described_class.old_beach_status(Time.utc(2026, 12, 25))).to eq "none"
+      end
+
+      it "fails data:check on its own" do
+        Rails.application.load_tasks unless Rake::Task.task_defined?("data:check")
+        allow(described_class).to receive_messages(stale: {}, old_beach_status: "2026-12-20")
+        expect { Rake::Task["data:check"].execute }.to raise_error(SystemExit).and output(/newest beach status day is 2026-12-20.*the beach status is old/m).to_stderr
+        allow(described_class).to receive(:old_beach_status).and_return(nil)
+        expect { Rake::Task["data:check"].execute }.to output("All sources fresh\n").to_stdout
+      end
     end
   end
 end

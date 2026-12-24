@@ -39,14 +39,48 @@ public class WordingTest {
 
   @Test public void aBeachWarningIsWrittenOutAndNothingSaysGood() throws Exception {
     Conditions c = with("posted", "52", false, 40);
-    check("Posted", "Beach warning, as of today", Palette.AMBER, Palette.AMBER, Wording.warning(c, NOW));
+    checkWarning("Unsafe", "as of today", "‘No Swimming’ signs posted", Palette.AMBER, Wording.warning(c, NOW));
     check("52 MPN", "3d ago · SFPUC", Palette.SECONDARY, Palette.PRIMARY, Wording.quality(c, NOW));
     check("AQI 40", "", Palette.GREEN, Palette.PRIMARY, Wording.airQuality(c, NOW));
     c = with("discharge", "<10", false, 60);
-    check("Sewage discharge", "Beach warning, as of today", Palette.RED, Palette.RED, Wording.warning(c, NOW));
+    checkWarning("Unsafe", "as of today", "Sewage discharge", Palette.RED, Wording.warning(c, NOW));
     assertEquals("<10 MPN", Wording.quality(c, NOW).value);
     assertEquals("Moderate", Wording.airQuality(c, NOW).detail);
-    assertEquals("Beach warning, as of 2d ago", Wording.warning(c, NOW + 48 * ConditionsTest.HOUR).detail);
+    assertEquals("as of 1 day ago", Wording.warning(c, NOW + 24 * ConditionsTest.HOUR).age);
+    assertEquals("as of 2 days ago", Wording.warning(c, NOW + 48 * ConditionsTest.HOUR).age);
+  }
+
+  @Test public void aClosedBeachAndAnUnknownStatusAreWarningsToo() throws Exception {
+    Conditions closed = with("closed", "52", false, 40), other = with("something new", "52", false, 40);
+    checkWarning("Closed", "as of today", "Beach warning", Palette.RED, Wording.warning(closed, NOW));
+    checkWarning("Beach warning", "", "as of today", Palette.AMBER, Wording.warning(other, NOW)); // no made-up reason
+    for (Conditions c : new Conditions[] {closed, other}) {
+      check("52 MPN", "3d ago · SFPUC", Palette.SECONDARY, Palette.PRIMARY, Wording.quality(c, NOW));
+      assertEquals("", Wording.airQuality(c, NOW).detail);
+    }
+  }
+
+  @Test public void withoutAStatusTheSampleHasNoVerdict() throws Exception {
+    for (String s : new String[] {"", "unknown", "Not sampled"}) {
+      Conditions c = with(s, "52", false, 40);
+      assertNull(Wording.warning(c, NOW));
+      check("52 MPN", "3d ago · SFPUC", Palette.SECONDARY, Palette.PRIMARY, Wording.quality(c, NOW));
+    }
+  }
+
+  @Test public void aWarningShowsWithoutASample() throws Exception {
+    JSONObject o = new JSONObject(ConditionsTest.fixture()), q = o.getJSONObject("quality");
+    q.put("citySample", JSONObject.NULL).put("surfrider", JSONObject.NULL);
+    q.getJSONObject("cityStatus").put("status", "posted");
+    Conditions c = Conditions.parse(o.toString());
+    checkWarning("Unsafe", "as of today", "‘No Swimming’ signs posted", Palette.AMBER, Wording.warning(c, NOW));
+    assertNull(Wording.quality(c, NOW));
+    assertNull("the water isn't missing", c.missing(NOW));
+  }
+
+  private static void checkWarning(String value, String age, String detail, int color, Wording.Status s) {
+    check(value, detail, color, color, s);
+    assertEquals(age, s.age);
   }
 
   @Test public void aPoorSampleStaysRedDuringABeachWarning() throws Exception {

@@ -141,17 +141,31 @@ components:
             beach: { type: string }
             enteroLimit: { type: number }
             cityStatus:
-              type: object
+              type: [object, "null"]
+              description: |
+                The city's beach status, separate from the samples: a warning can come without any. Null without one.
               required: [status]
               properties:
-                date: { type: string }
-                status: { type: string }
-            citySample: { $ref: "#/components/schemas/Sample" }
+                date:
+                  type: string
+                  description: |
+                    The San Francisco day the status is for (yyyy-MM-dd). It moves every day, even when the status
+                    stays the same, so it says how fresh the status is, not when the beach was posted.
+                status:
+                  type: string
+                  description: |
+                    The source's word, unchanged. "safe" means no warning. "posted", "discharge", "closed" and any
+                    word the app doesn't know are warnings. National Park Service closures may not appear.
+            citySample:
+              description: The city's newest sample, or null without one.
+              oneOf:
+                - $ref: "#/components/schemas/Sample"
+                - type: "null"
             citySamples:
               type: array
               items: { $ref: "#/components/schemas/Sample" }
             surfrider:
-              type: object
+              type: [object, "null"]
               required: [over, caution, stale]
               properties:
                 value: { type: number }

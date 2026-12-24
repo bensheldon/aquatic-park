@@ -48,6 +48,33 @@ RSpec.describe "v1 API" do
     end
   end
 
+  describe "GET /v1/latest.json with a beach warning" do
+    %w[posted discharge closed something-new].each do |status|
+      it "publishes #{status} without any sample, conforming to the schema" do
+        day = fetched_at.in_time_zone(DayPayload::ZONE).to_date.iso8601
+        replay = JSON.generate("stations" => { Sources::Fetch::BEACH => { day => status } })
+        store(fixture_raw.except("datasf-entero", "bwtf-surfrider").merge("bwtf-replay" => replay))
+        get "/v1/latest.json"
+        expect(response).to conform_schema(200)
+        expect(response.parsed_body["quality"]).to include("cityStatus" => { "date" => day, "status" => status },
+                                                           "citySample" => nil, "citySamples" => [], "surfrider" => nil)
+      end
+    end
+
+    it "conforms without a status" do
+      store(fixture_raw.except("bwtf-replay"))
+      get "/v1/latest.json"
+      expect(response).to conform_schema(200)
+      expect(response.parsed_body["quality"]).to include("cityStatus" => nil, "citySample" => include("value"))
+    end
+
+    it "says in the source list that National Park Service closures may not appear" do
+      get "/v1/latest.json"
+      usage = response.parsed_body["sources"].find { _1["name"] == "bwtf-replay" }["usage"]
+      expect(usage).to include("National Park Service closures may not appear")
+    end
+  end
+
   describe "GET /v1/days/:date.json" do
     let(:date) { fetched_at.in_time_zone(DayPayload::ZONE).to_date }
 

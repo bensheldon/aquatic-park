@@ -428,12 +428,13 @@ final class InfoBar extends View {
     }
   }
 
-  /** A dot and a value, with its detail on the line below. `y` is the value's baseline. */
+  /** A dot and a value, with any age after it and its detail on the line below. `y` is the value's baseline. */
   private void drawStatus(Canvas c, int left, int right, float y, Wording.Status s) {
     fill.setColor(s.dot);
     c.drawCircle(left + 9, y - 7, 8, fill);
     float x = left + 28;
-    drawValue(c, s.value, x, y, 20, s.color);
+    float end = drawValue(c, s.value, x, y, 20, s.color) + 8;
+    if (!s.age.isEmpty()) c.drawText(ellipsize(s.age, right - end, detail), end, y, detail);
     c.drawText(ellipsize(s.detail, right - x, detail), x, y + 17, detail);
   }
 

@@ -16,10 +16,11 @@ namespace :data do
   desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
   task check: :environment do
     stale = Sources.stale
-    if stale.any?
-      stale.each { |name, at| warn "#{name}: last succeeded #{at ? "#{((Time.current - at) / 3600).round(1)} h ago" : "never"}" }
-      abort "#{stale.size} source(s) are stale"
-    end
+    stale.each { |name, at| warn "#{name}: last succeeded #{at ? "#{((Time.current - at) / 3600).round(1)} h ago" : "never"}" }
+    old_status = Sources.old_beach_status
+    warn "bwtf-replay: the newest beach status day is #{old_status}, before yesterday" if old_status
+    problems = [("#{stale.size} source(s) are stale" if stale.any?), ("the beach status is old" if old_status)].compact
+    abort problems.join(", ") if problems.any?
     puts "All sources fresh"
   end
 

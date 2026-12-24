@@ -96,6 +96,14 @@ module Sources
     end
   end
 
+  # The newest day the beach status is for, if it's before yesterday in San Francisco, or "none".
+  # Its source can answer every hour with old days, which `stale` doesn't notice.
+  def old_beach_status(now = Time.current)
+    newest = Array(read("bwtf-replay", from: now - 120.days)["status"]).map { _1["t"] }.max
+    yesterday = now.in_time_zone("America/Los_Angeles").to_date - 1
+    (newest || "none") if newest.nil? || newest < yesterday.iso8601
+  end
+
   # A source's series from the month of `from` onward: { key => points }.
   def read(source, from:)
     month = from.utc.strftime("%Y-%m")
