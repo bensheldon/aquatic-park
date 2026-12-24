@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The symbols for water and air quality. Change one here and it changes everywhere.
 enum QualitySymbol {
-    static let water = "microbe.fill"
+    static let water = "water.quality"
     static let air = "aqi.medium"
 }
 

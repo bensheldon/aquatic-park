@@ -1,9 +1,9 @@
 import SwiftUI
 
 extension QualitySymbol {
-    /// The one place that turns a symbol's name into an image, so a custom symbol from an asset
-    /// catalog needs a change only here and in `QualitySymbol`.
-    static func image(_ symbol: String) -> Image { Image(systemName: symbol) }
+    /// The one place that turns a symbol's name into an image. The water's is our own symbol, in
+    /// `Symbols.xcassets`, which every target that compiles `Shared` includes. The air's is Apple's.
+    static func image(_ symbol: String) -> Image { symbol == water ? Image(symbol) : Image(systemName: symbol) }
 }
 
 /// The air or water quality's icon, in its status's color. VoiceOver skips it, as the value beside

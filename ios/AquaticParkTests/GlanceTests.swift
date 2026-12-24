@@ -131,6 +131,17 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(0.5), fahrenheit: true), "Water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
     }
 
+    /// A missing symbol draws nothing, without an error, so each bundle needs its own copy.
+    func testTheQualitySymbolsLoadInTheAppAndEveryExtension() throws {
+        XCTAssertNotNil(UIImage(systemName: QualitySymbol.air))
+        let app = Bundle.main.bundleURL
+        for path in ["", "PlugIns/AquaticParkWidgets.appex", "Watch/AquaticParkWatch.app", "Watch/AquaticParkWatch.app/PlugIns/AquaticParkWatchWidgets.appex"] {
+            let bundle = try XCTUnwrap(path.isEmpty ? .main : Bundle(url: app.appending(path: path)), path)
+            let image = try XCTUnwrap(UIImage(named: QualitySymbol.water, in: bundle, compatibleWith: nil), path)
+            XCTAssertTrue(image.isSymbolImage, path)
+        }
+    }
+
     @MainActor func testAirAndWaterQualityHaveTheirIcons() {
         var g = Glance(at: at(0), feeds: ParsedFeeds())
         g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = CitySample(value: "<10", date: "2027-01-10", over: false)
