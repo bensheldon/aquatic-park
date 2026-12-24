@@ -1,0 +1,76 @@
+import SwiftUI
+import WidgetKit
+
+/// Draws this device's pictures one after another. `bin/ui-board` starts it with:
+/// - `-boardOut`: the folder on the Mac for the pictures
+/// - `-boardDevice`: which `Device` this simulator is
+/// - `-boardOnly`: IDs or surfaces' letters, such as "W3,L". Everything if it's missing.
+@MainActor @Observable final class Studio {
+    /// The real app, while it's being photographed.
+    private(set) var stage: AnyView?
+    private(set) var count = 0
+
+    private let out = URL(fileURLWithPath: UserDefaults.standard.string(forKey: "boardOut") ?? NSTemporaryDirectory())
+    private let device = UserDefaults.standard.string(forKey: "boardDevice") ?? ""
+    private let only = (UserDefaults.standard.string(forKey: "boardOnly") ?? "").split(separator: ",").map { $0.uppercased() }
+
+    func run(_ draw: (Picture, Studio) async -> Void) async {
+        UserDefaults.standard.set(SampleServer.base, forKey: "apiBaseURL")
+        let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
+        try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
+        for p in Picture.all where p.device.rawValue == device && (only.isEmpty || only.contains(p.id) || only.contains(String(p.id.prefix(1)))) {
+            SampleServer.show(p.sample)
+            await draw(p, self)
+        }
+        try! Data().write(to: out.appendingPathComponent("done-\(device)"))
+    }
+
+    /// Shows the real app, and waits while `bin/ui-board` takes the simulator's screenshot.
+    func photograph(_ id: String, settle: Double = 0.7, _ view: some View) async {
+        // Empty first, so nothing carries over from the last one, such as an open sheet.
+        stage = nil
+        try? await Task.sleep(for: .seconds(0.3))
+        count += 1
+        stage = AnyView(view)
+        try? await Task.sleep(for: .seconds(settle))
+        let ready = out.appendingPathComponent("\(id).ready")
+        try! Data(device.utf8).write(to: ready)
+        while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
+    }
+
+    func save(_ id: String, _ view: some View, scale: CGFloat) {
+        let r = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+        r.scale = scale
+        try! r.uiImage!.pngData()!.write(to: out.appendingPathComponent("\(id).png"))
+    }
+}
+
+/// Imitates how the system colors a widget: it keeps only how opaque each part is, and draws the
+/// parts marked `widgetAccentable` in one color and the rest in another.
+@MainActor enum Tint {
+    static func image(_ view: some View, scale: CGFloat, accent: UIColor, rest: UIColor = .white, byBrightness: Bool = false) -> Image {
+        // The app draws everything in white where the system tints it, so with the accented parts in
+        // black, a pixel's brightness is the rest's share of it.
+        let r = ImageRenderer(content: view.environment(\.marksAccent, !byBrightness).environment(\.colorScheme, .dark))
+        r.scale = scale
+        let drawn = r.cgImage!, w = drawn.width, h = drawn.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let context = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(drawn, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func rgb(_ c: UIColor) -> [Double] { var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0; c.getRed(&r, green: &g, blue: &b, alpha: nil); return [r, g, b] }
+        let a = rgb(accent), b = rgb(rest)
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let brightness = (0.2126 * Double(px[i]) + 0.7152 * Double(px[i + 1]) + 0.0722 * Double(px[i + 2])) / 255
+            // On the lock screen, darker colors are fainter.
+            let total = byBrightness ? brightness : Double(px[i + 3]) / 255, plain = min(brightness, total)
+            for c in 0..<3 { px[i + c] = UInt8(((a[c] * (total - plain) + b[c] * plain) * 255).rounded()) }
+            px[i + 3] = UInt8((total * 255).rounded())
+        }
+        let image = px.withUnsafeMutableBytes { p in
+            CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        }
+        return Image(decorative: image, scale: scale)
+    }
+}

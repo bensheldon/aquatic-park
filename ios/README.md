@@ -59,6 +59,30 @@ Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C 
 | `AquaticPark/Sources/WebcamView.swift` | Live embed and still fallback |
 | `AquaticParkTests/` | Parser unit tests |
 
+## UI board
+
+Pictures of every screen, widget, Live Activity, watch page and complication in its main variations, drawn from the app's real views with sample data and a fixed clock. They're in `UIBoard/pictures`, one file for each ID, such as W3. "≈" marks a picture where the board imitates something the system draws, such as a tint.
+
+Redraw them in every change to how the app looks, and commit them with it:
+
+```sh
+brew install webp                   # once
+bin/ui-board                        # redraw all, and replace only the pictures that look different
+bin/ui-board --only W3,L            # redraw only W3 and the lock screen widgets
+bin/ui-board --sheet changed        # labeled PNGs of what this branch changed, before and after
+bin/ui-board --sheet W3,W4          # labeled PNGs of these
+```
+
+It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. `bin/ci` fails when the pictures don't match the views.
+
+- **To add a view or variation:** add a line to `Picture.all` in `UIBoard/Shared/Pictures.swift` with the next unused number for its letter, then run `bin/ui-board --only` with its ID. A new kind of view also needs a case in `UIBoard/iPhone/BoardApp.swift` or `UIBoard/Watch/BoardApp.swift`. Sample data is in `UIBoard/Shared/Sample.swift`; keep it made up, since the pictures are public.
+- **To remove one:** delete its line and run `bin/ui-board`. Never reuse its ID.
+- **If two branches change the same picture,** Git reports a conflict in it. Merge main, take either version, and run `bin/ui-board` again: the redrawn pictures are right for the merged code.
+- **After an Xcode update,** many pictures can change slightly. Redraw them in a change of their own.
+- **The website** shows the pictures on main at `/ui/`, with those from the latest change under "Changed". It updates when a change to them is merged; there's nothing to publish by hand.
+
+The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships with the app.
+
 ## TestFlight
 
 Commit, push to main, then from the root of the repo:
