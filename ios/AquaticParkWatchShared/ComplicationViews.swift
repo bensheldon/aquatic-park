@@ -36,6 +36,7 @@ struct WideView: View {
                 TideCurrentChart(window: moment.chart).padding(.top, -1).padding(.bottom, -3)
                 ViewThatFits(in: .horizontal) {
                     next(14); next(13); next(smallestText)
+                    next(14, direction: false); next(13, direction: false); next(smallestText, direction: false)
                     next(14, speed: false); next(13, speed: false); next(smallestText, speed: false)
                     next(14, direction: false, speed: false); next(13, direction: false, speed: false); next(smallestText, direction: false, speed: false)
                     next(smallestText, direction: false, speed: false, half: false)
