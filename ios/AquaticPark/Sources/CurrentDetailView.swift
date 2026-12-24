@@ -206,16 +206,28 @@ struct CurrentDetailView: View {
     /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
     /// old it was then.
     @ViewBuilder private var qualityRows: some View {
-        let warning = BeachWarning(status: store.cityStatus, date: store.cityStatusDate, at: time)
-        // During a beach warning, a sample that passed isn't green.
-        let passed = warning == nil ? Palette.green : Palette.primary
+        let beach = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()), warning = beach.warning
+        // A sample that passed is only green while the city says the beach is safe.
+        let passed = beach.safe ? Palette.green : Palette.primary
         let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
         let surfrider: (value: Double, date: String, color: Color)? = {
             guard let s = store.surfrider, let v = s.value, let date = s.date,
                   QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
             return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed)
         }()
-        if let warning { row("Beach warning", Text(warning.name), warning.color) }
+        if let warning {
+            // "Unsafe: sewage discharge", with "as of today" on the line below, like the sample's.
+            HStack(alignment: .firstTextBaseline) {
+                Text("Beach warning").foregroundStyle(Palette.secondary)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(warning.name).fontWeight(.semibold).foregroundStyle(warning.color)
+                    if let asOf = BeachStatus.asOf(beach.days) { Text(asOf).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(beach.sentence ?? warning.sentence)
+        }
         // Dates are yyyy-MM-dd, so they compare as text.
         if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
             sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true, icon: warning == nil)
@@ -382,7 +394,8 @@ struct CurrentDetailView: View {
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
                                      hours: store.hours, marker: time, range: window(time), markerColor: color)
                     case .water:
-                        WaterTempChart(history: store.waterTempHistory, samples: store.citySamples, marker: time, range: window(time), markerColor: color)
+                        WaterTempChart(history: store.waterTempHistory, samples: store.citySamples,
+                                       safe: BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()).safe, marker: time, range: window(time), markerColor: color)
                     case .conditions:
                         // Water temperature on the weather chart, on the air temperature's scale.
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
@@ -582,19 +595,21 @@ struct WaterQualityRow: View {
     var body: some View {
         let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
         let surfrider = store.surfrider.flatMap { s in QualityBand.sample([CitySample(value: "", date: s.date ?? "", over: s.over)], at: time).map { _ in s } }
+        // Green only while the city says the beach is safe.
+        let passed = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()).safe ? Palette.green : Palette.primary
         HStack(spacing: 14) {
-            item(color: city.map { $0.over ? Palette.red : Palette.green } ?? Palette.secondary,
+            item(color: city.map { $0.over ? Palette.red : passed } ?? Palette.secondary,
                  text: "SFPUC " + (city?.value ?? "—"), ago: city?.date)
-            item(color: surfrider.map { _ in surfriderColor } ?? Palette.secondary,
+            item(color: surfrider.map { _ in surfriderColor(passed) } ?? Palette.secondary,
                  text: "Surfrider " + (surfrider?.value.map { "\(Int($0.rounded()))" } ?? "—"), ago: surfrider?.date)
             Spacer()
         }
         .font(.system(size: 13))
     }
 
-    private var surfriderColor: Color {
+    private func surfriderColor(_ passed: Color) -> Color {
         guard let s = store.surfrider, s.value != nil, !s.stale else { return .gray }
-        return s.over ? Palette.red : s.caution ? Palette.amber : Palette.green
+        return s.over ? Palette.red : s.caution ? Palette.amber : passed
     }
 
     private func item(color: Color, text: String, ago: String?) -> some View {

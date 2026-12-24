@@ -107,16 +107,18 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(warning("posted", nil, at: "2026-12-24 08:00"), .posted, "a warning without a date still shows")
         XCTAssertNil(warning("safe", "2026-12-24", at: "2026-12-24 08:00"))
         XCTAssertNil(warning(nil, nil, at: "2026-12-24 08:00"))
-        XCTAssertEqual([BeachWarning.posted, .discharge].map(\.short), ["Posted", "Discharge"])
     }
 
     func testTheLockScreenLineStartsWithTheBeachWarning() {
         var g = Glance(at: sfTime("2026-12-24 12:00"), feeds: ParsedFeeds())
         XCTAssertEqual(g.inlineTexts, ["Aquatic Park"])
         g.warning = .posted
-        XCTAssertEqual(g.inlineTexts, ["Posted"])
+        XCTAssertEqual(g.inlineTexts, ["Unsafe"])
+        g.beach.days = 0
         g.current = 1.3; g.next = Event(t: sfTime("2026-12-24 15:40"), type: "slack", v: 0)
-        XCTAssertEqual(g.inlineTexts, ["Posted · 1.3 kt flood · slack 3:40\u{00A0}pm", "Posted · 1.3 kt flood"])
+        XCTAssertEqual(g.inlineTexts, ["Unsafe, today · 1.3 kt flood · slack 3:40\u{00A0}pm", "Unsafe, today · 1.3 kt flood"])
+        g.beach.days = 2
+        XCTAssertEqual(g.inlineTexts.last, "Unsafe, 2d ago · 1.3 kt flood")
         g.warning = nil
         XCTAssertEqual(g.inlineTexts, ["1.3 kt flood · slack 3:40\u{00A0}pm"])
     }
@@ -125,10 +127,11 @@ final class GlanceTests: XCTestCase {
         var f = feeds
         f.hours = [HourForecast(t: at(0), temp: 60, wind: "NW 10", sky: "Sunny")]
         f.citySamples = [CitySample(value: "10", date: "2027-01-10", over: false)]
-        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Good · Wind 10 kt NW ↘")
+        f.cityStatus = "safe"; f.cityStatusDate = DayFeed.date(of: at(-5))
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f, now: at(-5)).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Good · Wind 10 kt NW ↘")
         f.cityStatus = "discharge"
-        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
-        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(0.5), fahrenheit: true), "Water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f, now: at(-5)).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Unsafe: sewage discharge, as of today · Wind 10 kt NW ↘")
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f, now: at(-5)).scheduleText(now: at(0.5), fahrenheit: true), "Water 58°F · Unsafe: sewage discharge, as of today · Wind 10 kt NW ↘")
     }
 
     /// A missing symbol draws nothing, without an error, so each bundle needs its own copy.
@@ -144,7 +147,7 @@ final class GlanceTests: XCTestCase {
 
     @MainActor func testAirAndWaterQualityHaveTheirIcons() {
         var g = Glance(at: at(0), feeds: ParsedFeeds())
-        g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = CitySample(value: "<10", date: "2027-01-10", over: false)
+        g.beach.safe = true; g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = CitySample(value: "<10", date: "2027-01-10", over: false)
         func symbols() -> [String?] { g.scheduleParts(now: at(0), fahrenheit: true).map(\.symbol) }
         XCTAssertEqual(symbols(), [nil, QualitySymbol.water, nil, QualitySymbol.air], "not on the temperature or the wind")
         XCTAssertEqual(g.aqiSpoken, "Air quality index 63, moderate")
@@ -159,7 +162,7 @@ final class GlanceTests: XCTestCase {
         latest.cityStatus = "posted"; latest.cityStatusDate = DayFeed.date(of: at(0))
         let swim = at(100)
         let f = DayFeed.feeds(at: swim, latest: latest, days: [DayFeed.date(of: swim): ParsedFeeds()])
-        XCTAssertEqual(Glance(at: swim, feeds: f).warning, .posted)
+        XCTAssertEqual(Glance(at: swim, feeds: f, now: at(0)).beach.listText, "Unsafe: ‘No Swimming’ signs, as of today", "the age counts from now, not from the swim")
     }
 
     func testTheWaterQualitySampleInEffect() {

@@ -186,7 +186,7 @@ extension Glance {
         let forecast = ahead ? "Forecast " : ""
         var rows = [WatchRow(label: "Water", value: waterTempF.map { forecast + Temperature.degrees($0, digits: 1, fahrenheit: fahrenheit) })]
         // A beach warning takes the place of the last sample, which may have passed.
-        if let warning { rows.append(WatchRow(label: "Beach", value: warning.short, dot: qualityColor)) }
+        if warning != nil { rows.append(WatchRow(label: "Beach", value: beach.shortText(), dot: qualityColor)) }
         else { rows.append(WatchRow(label: "Quality", value: qualityText, dot: qualityColor, symbol: QualitySymbol.water)) }
         rows.append(WatchRow(label: "Air", value: airTempF.map { forecast + Temperature.degrees($0, fahrenheit: fahrenheit) }))
         rows.append(WatchRow(label: "Wind", value: windKt.map { kt in ["\(kt) kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ") }))

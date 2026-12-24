@@ -24,18 +24,17 @@ final class WaterAirTests: XCTestCase {
     }
 
     func testABeachWarningTakesTheSamplesPlace() {
-        XCTAssertEqual(WaterAir(glance(warning: .posted)).water, .init(text: "Unsafe", color: Palette.amber, bad: true, warning: true))
-        XCTAssertEqual(WaterAir(glance(sample: nil, warning: .discharge)).water, .init(text: "Unsafe", color: Palette.red, bad: true, warning: true))
+        XCTAssertEqual(WaterAir(glance(warning: .posted)).water, .init(text: "Unsafe", color: Palette.amber, bad: true, warning: true, age: "today"))
+        XCTAssertEqual(WaterAir(glance(sample: nil, warning: .discharge)).water, .init(text: "Unsafe", color: Palette.red, bad: true, warning: true, age: "today"))
         XCTAssertFalse(WaterAir.spoken(glance(warning: .discharge)).contains("52"))
-        XCTAssertTrue(WaterAir.spoken(glance(warning: .posted)).hasPrefix("Beach warning: \(BeachWarning.posted.name),"))
-        XCTAssertTrue(WaterAir.spoken(glance(warning: .discharge)).hasPrefix("Beach warning: \(BeachWarning.discharge.name),"))
-        XCTAssertNotEqual(BeachWarning.posted.name, BeachWarning.discharge.name)
+        XCTAssertTrue(WaterAir.spoken(glance(warning: .posted)).hasPrefix("Beach warning: Unsafe, ‘No Swimming’ signs posted, as of today,"))
+        XCTAssertTrue(WaterAir.spoken(glance(warning: .discharge)).hasPrefix("Beach warning: Unsafe, sewage discharge, as of today,"))
+        XCTAssertEqual(WaterAir(glance(warning: .closed)).water.text, "Closed")
     }
 
     func testTheSamplesAgeAlwaysShows() {
         func age(_ date: String) -> String? { WaterAir(glance(sample: date)).water.age }
         XCTAssertEqual(["2026-12-24", "2026-12-23", "2026-12-14", "2026-12-12"].map(age), ["today", "1d ago", "10d ago", "12d ago"])
-        XCTAssertNil(WaterAir(glance(warning: .posted)).water.age, "a warning isn't a sample")
         XCTAssertNil(WaterAir(glance()).air.age)
     }
 

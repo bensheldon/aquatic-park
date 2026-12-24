@@ -1,23 +1,5 @@
 import Foundation
 
-/// The city's warning for the beach, from the API's `cityStatus`. It's in effect from the status's
-/// day in San Francisco until a newer status replaces it.
-enum BeachWarning: String, Codable {
-    case posted, discharge
-
-    init?(status: String?, date: String?, at time: Date) {
-        guard let status, let warning = BeachWarning(rawValue: status) else { return nil }
-        // Dates are yyyy-MM-dd, so they compare as text.
-        if let date, date.prefix(10) > DayFeed.date(of: time) { return nil }
-        self = warning
-    }
-
-    /// "Posted" or "Discharge", where there's little room.
-    var short: String { self == .posted ? "Posted" : "Discharge" }
-    /// "Posted" or "Sewage discharge".
-    var name: String { self == .posted ? "Posted" : "Sewage discharge" }
-}
-
 /// The conditions at one time, in a few values: what the widgets (and later swim sessions) show.
 /// Pure, so tests can give it any data and time. Each value is nil where the data doesn't cover
 /// the time.
@@ -48,14 +30,22 @@ struct Glance: Equatable {
     var aqi: Int?
     /// The city's water quality sample in effect at `time`.
     var quality: CitySample?
+    /// What the city says about the beach at `time`.
+    var beach = BeachStatus()
     /// The beach warning in effect at `time`. It shows in place of the quality.
-    var warning: BeachWarning?
+    var warning: BeachWarning? {
+        get { beach.warning }
+        set { beach.warning = newValue; if newValue != nil { beach.safe = false } }
+    }
+    /// The sample's age in days, counted from now for a time still ahead.
+    var sampleDays: Int?
     var sky: String?
 
     /// Below this speed (shown as 0.0 kt) the current counts as slack.
     static let slack = 0.05
 
-    init(at time: Date, feeds f: ParsedFeeds) {
+    /// `now`: the real time, when `time` is another one. Ages never count past it.
+    init(at time: Date, feeds f: ParsedFeeds, now: Date? = nil) {
         self.time = time
         func covered(_ pts: [Point]?) -> Double? {
             guard let pts, let first = pts.first, let last = pts.last, time >= first.t, time <= last.t else { return nil }
@@ -83,7 +73,8 @@ struct Glance: Equatable {
             waterTempF = Parsers.interp(history, at: time)
         }
         quality = QualityBand.sample(f.citySamples ?? (f.citySample.map { [$0] } ?? []), at: time)
-        warning = BeachWarning(status: f.cityStatus, date: f.cityStatusDate, at: time)
+        sampleDays = Parsers.daysAgo(quality?.date, now: min(time, now ?? time))
+        beach = BeachStatus(status: f.cityStatus, date: f.cityStatusDate, at: time, now: now ?? time)
         airTempF = covered(f.tempF)
         aqi = covered(f.airQuality).map { Int($0.rounded()) }
         windKt = covered(f.windMph).map(Parsers.knots)
@@ -109,12 +100,13 @@ struct Glance: Equatable {
         return "\(Self.name(next)) \(Self.clock(next.t))"
     }
 
-    /// The lock screen's one line, longest first: "Posted · 1.3 kt flood · slack 3:40 pm". Where that
+    /// The lock screen's one line, longest first: "Unsafe, today · 1.3 kt flood · slack 3:40 pm". Where that
     /// doesn't fit during a beach warning, the next slack or peak gives way.
     var inlineTexts: [String] {
-        guard let speedText else { return [warning?.short ?? "Aquatic Park"] }
+        let warning = beach.shortText(separator: ", ")
+        guard let speedText else { return [warning ?? "Aquatic Park"] }
         let now = direction == 0 ? "Slack" : "\(speedText) \(direction > 0 ? "flood" : "ebb")"
-        let full = [warning?.short, now, nextText?.lowercased()].compactMap { $0 }
+        let full = [warning, now, nextText?.lowercased()].compactMap { $0 }
         return (warning == nil ? [full] : [full, Array(full.prefix(2))]).map { $0.joined(separator: " · ") }
     }
 

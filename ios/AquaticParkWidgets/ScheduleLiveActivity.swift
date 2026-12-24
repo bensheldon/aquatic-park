@@ -66,7 +66,7 @@ struct ScheduleConditionsView: View {
     var ahead = false
     private func waterAndWind(wind: String?) -> some View {
         HStack(spacing: 12) {
-            if let warning = state.warning { WarningLabel(warning: warning) }
+            if let warning = state.warning { WarningLabel(warning: warning, beach: state.beach(now: .now)) }
             if let water = state.waterText(ahead: ahead) { Label(water, systemImage: "water.waves") }
             if let wind { Label(wind, systemImage: "wind") }
         }
@@ -93,7 +93,7 @@ struct ScheduleConditionsView: View {
             .lineLimit(1).minimumScaleFactor(0.8)
         } else {
             HStack(spacing: 12) {
-                if let warning = state.warning { WarningLabel(warning: warning).font(.subheadline.weight(.medium)) }
+                if let warning = state.warning { WarningLabel(warning: warning, beach: state.beach(now: .now)).font(.subheadline.weight(.medium)) }
                 Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
             }
             .lineLimit(1).minimumScaleFactor(0.8)
@@ -101,17 +101,18 @@ struct ScheduleConditionsView: View {
     }
 }
 
-/// "Posted" or "Discharge" after a warning triangle, so it reads as a warning without color.
+/// "Unsafe · today" after a warning triangle, so it reads as a warning without color.
 struct WarningLabel: View {
     let warning: BeachWarning
+    let beach: BeachStatus
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
-                .foregroundStyle(warning == .posted ? Palette.amber : Palette.red)
-            Text(warning.short).foregroundStyle(Palette.primary)
+                .foregroundStyle(warning.color)
+            Text(beach.shortText() ?? warning.short).foregroundStyle(Palette.primary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Beach warning: \(warning.name)")
+        .accessibilityLabel(beach.sentence ?? warning.sentence)
     }
 }
 

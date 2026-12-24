@@ -383,6 +383,17 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(ScheduleConditions(Glance(at: t0 + 3 * 3600, feeds: f), fahrenheit: true).warning, .discharge, "shows even where the current doesn't reach")
     }
 
+    func testTheActivityCountsTheWarningsAgeWhenItsDrawn() {
+        var f = ParsedFeeds()
+        f.cityStatus = "posted"; f.cityStatusDate = "2026-12-22"
+        let swim = sf(2026, 12, 23, 6)
+        func state(now: Date) -> ScheduleConditions { ScheduleConditions(Glance(at: swim, feeds: f, now: now), fahrenheit: true, statusDate: f.cityStatusDate) }
+        let evening = state(now: sf(2026, 12, 22, 20))
+        XCTAssertEqual(evening.beach(now: sf(2026, 12, 22, 20)).shortText(), "Unsafe · today")
+        XCTAssertEqual(evening.beach(now: sf(2026, 12, 23, 5)).shortText(), "Unsafe · 1d ago")
+        XCTAssertNotEqual(evening, state(now: sf(2026, 12, 23, 5)), "a new day is an update, so the app redraws it")
+    }
+
     /// A Live Activity already running when the app updates keeps the state an older build saved.
     func testAnActivityFromBuild37StillDecodes() throws {
         let old = #"{"speedText":"1.2 kt","kind":"Building flood","direction":1,"tilt":30,"length":0.8,"next":"Slack 3:40 pm","waterTempF":58,"windKt":12,"windFrom":"NW","windArrow":"↘","fahrenheit":true,"time":820000000}"#
@@ -390,7 +401,11 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(c.speedText, "1.2 kt")
         XCTAssertNil(c.warning)
         XCTAssertEqual([c.windText, c.shortWindText], ["12 kt NW ↘", "12 kt ↘"])
-        var new = c; new.warning = .posted
+        XCTAssertNil(c.beach(now: Date()).shortText())
+        // Build 38 saved a warning without its day.
+        let b38 = try JSONDecoder().decode(ScheduleConditions.self, from: Data(old.replacingOccurrences(of: "{\"speed", with: "{\"warning\":\"discharge\",\"speed").utf8))
+        XCTAssertEqual(b38.beach(now: Date()).shortText(), "Unsafe")
+        var new = c; new.warning = .closed; new.warningDate = "2026-12-22"; new.warningDays = 0
         XCTAssertEqual(try JSONDecoder().decode(ScheduleConditions.self, from: JSONEncoder().encode(new)), new)
     }
 

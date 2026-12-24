@@ -142,7 +142,7 @@ struct WaterAirView: View {
     @Environment(\.isLuminanceReduced) private var dimmed
     private var full: Bool { renderingMode == .fullColor }
 
-    /// The only text under 12 points: at 7 its letters run together, and 9 nearly touches the edge at 40 mm.
+    /// The only text under 12 points, with a warning's word where the circle is too narrow: at 7 its letters run together, and 9 nearly touches the edge at 40 mm.
     private static let ageSize: CGFloat = 8
     private static let iconWidth: CGFloat = 9.5, iconGap: CGFloat = 1.5
     /// A digit's height, as a share of its font's size.
@@ -151,10 +151,10 @@ struct WaterAirView: View {
     var body: some View {
         let halves = WaterAir(glance)
         GeometryReader { geo in
-            let d = min(geo.size.width, geo.size.height), split: CGFloat = 1.5, waterHeight = d * 0.565 - split / 2
+            let d = min(geo.size.width, geo.size.height), split: CGFloat = 1.5, share = Self.share(halves.water, d), waterHeight = d * share - split / 2
             VStack(spacing: split) {
                 half(halves.water, d, .top) { water(halves.water, d, waterHeight) }.frame(height: waterHeight).clipped()
-                half(halves.air, d, .bottom) { air(halves.air, d) }.frame(height: d - split - waterHeight).clipped()
+                half(halves.air, d, .bottom) { air(halves.air, d, share) }.frame(height: d - split - waterHeight).clipped()
             }
             .frame(width: d, height: d).clipShape(Circle())
             .frame(width: geo.size.width, height: geo.size.height)
@@ -184,7 +184,13 @@ struct WaterAirView: View {
     @ViewBuilder private func water(_ h: WaterAir.Half, _ d: CGFloat, _ height: CGFloat) -> some View {
         let compact = d < 49
         if h.warning {
-            Text(h.text ?? "").font(boldFont(smallestText)).tracking(-0.6).fixedSize().position(x: d / 2, y: height - (compact ? 7.5 : 9.5))
+            let ageHeight = h.age == nil ? 0 : Self.ageSize * Self.cap, bottom: CGFloat = h.age == nil ? (compact ? 3.3 : 5.3) : compact ? 1.6 : 2.6
+            let baseline = height - bottom - ageHeight - (h.age == nil ? 0 : compact ? 1.4 : 2.2)
+            let text = h.text ?? "", size = Self.warningSize(text) { Self.chord(baseline - $0 + 0.8, d) }
+            Text(text).font(boldFont(size)).tracking(-0.6).fixedSize().position(x: d / 2, y: baseline - size * Self.cap / 2)
+            if let age = h.age {
+                Text(age).font(.system(size: Self.ageSize, weight: .bold)).fixedSize().position(x: d / 2, y: height - bottom - ageHeight / 2)
+            }
         } else if let age = h.age {
             let text = h.text ?? "–", faint = h.text == nil && !full
             let ageHeight = Self.ageSize * Self.cap, bottom: CGFloat = compact ? 2.1 : 2.6
@@ -198,8 +204,8 @@ struct WaterAirView: View {
         }
     }
 
-    private func air(_ h: WaterAir.Half, _ d: CGFloat) -> some View {
-        let compact = d < 49, top: CGFloat = compact ? 2.4 : 3, start = d * 0.565 + 0.75 + top, text = h.text ?? "–"
+    private func air(_ h: WaterAir.Half, _ d: CGFloat, _ share: CGFloat) -> some View {
+        let compact = d < 49, top: CGFloat = compact ? 2.4 : 3, start = d * share + 0.75 + top, text = h.text ?? "–"
         let fit = Self.fit(text, compact) { Self.chord(d - start - $0 + 0.8, d) - 1 }
         return value(text, fit, QualitySymbol.air, d, y: top + fit.size * Self.cap / 2).opacity(h.text == nil && !full ? 0.6 : 1)
     }
@@ -210,6 +216,17 @@ struct WaterAirView: View {
             Text(text).font(boldFont(fit.size))
         }
         .fixedSize().position(x: d / 2, y: y)
+    }
+
+    /// The water's share of the circle. On small watches a warning gets a little more, as its word
+    /// needs the circle's width.
+    private static func share(_ water: WaterAir.Half, _ d: CGFloat) -> CGFloat { water.warning && d < 49 ? 0.61 : 0.565 }
+
+    /// The biggest size a warning's word fits at, so the circle never cuts it off.
+    private static func warningSize(_ text: String, room: (CGFloat) -> CGFloat) -> CGFloat {
+        [smallestText, 11, 10].first { size in
+            (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .semibold)]).width - 0.6 * CGFloat(text.count) <= room(size * cap)
+        } ?? 9
     }
 
     /// How wide the circle is, this far in from its top or bottom.

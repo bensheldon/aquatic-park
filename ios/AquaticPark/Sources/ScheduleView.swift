@@ -85,7 +85,7 @@ struct ScheduleView: View {
                 Section {
                     ForEach(upcoming) { o in
                         Button { editing = o.session } label: {
-                            ScheduleRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days)), now: now, fahrenheit: fahrenheit)
+                            ScheduleRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days), now: now), now: now, fahrenheit: fahrenheit)
                         }
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { schedules.delete(o.session.id) } }
                         // A dismissed Live Activity stays dismissed until the user asks for it again.
@@ -189,17 +189,23 @@ struct SchedulePart {
 
 extension Glance {
     /// "Forecast water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers. A
-    /// beach warning takes the place of "Good" or "Poor".
+    /// beach warning takes the place of "Good" or "Poor". Without a recent status from the city, a
+    /// sample that passed shows its count and age instead of "Good".
     func scheduleText(now: Date, fahrenheit: Bool) -> String {
         scheduleParts(now: now, fahrenheit: fahrenheit).map(\.text).joined(separator: " · ")
     }
 
     func scheduleParts(now: Date, fahrenheit: Bool) -> [SchedulePart] {
         [waterTempF.map { SchedulePart(text: (Scrub.isAhead(time, now: now) ? "Forecast water " : "Water ") + Temperature.degrees($0, fahrenheit: fahrenheit)) },
-         warning.map { SchedulePart(text: "Beach warning: \($0.name)") }
-            ?? quality.map { SchedulePart(text: $0.over ? "Poor" : "Good", symbol: QualitySymbol.water, color: qualityColor, spoken: qualitySpoken) },
+         beach.listText.map { SchedulePart(text: $0, spoken: beach.sentence) }
+            ?? quality.map { SchedulePart(text: $0.over ? "Poor" : beach.safe ? "Good" : sampleText($0), symbol: QualitySymbol.water, color: qualityColor, spoken: qualitySpoken) },
          windKt.map { SchedulePart(text: "Wind " + [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ")) },
          aqi.map { SchedulePart(text: "AQI \($0)", symbol: QualitySymbol.air, color: aqiColor, spoken: aqiSpoken) }].compactMap { $0 }
+    }
+
+    /// "52 MPN, 3d ago": the sample without a verdict, when the city hasn't said the beach is safe.
+    private func sampleText(_ q: CitySample) -> String {
+        ["\(q.value) MPN", BeachStatus.shortAge(sampleDays)].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Flood blue, ebb green, slack in the value color.

@@ -14,9 +14,9 @@ struct WaterAir: Equatable {
         var color: Color = Palette.secondary
         /// Bad results fill their half, so they stand out on faces with one color too.
         var bad = false
-        /// A beach warning: "Unsafe" stands in for the water's number.
+        /// A beach warning: "Unsafe" or "Closed" stands in for the water's number.
         var warning = false
-        /// "3d ago" or "today": how old the water's sample is. The air has none.
+        /// "3d ago" or "today": how old the water's sample or beach warning is. The air has none.
         var age: String?
     }
 
@@ -27,11 +27,11 @@ struct WaterAir: Equatable {
     static let oldestSample = 10
 
     init(_ g: Glance) {
-        if g.warning != nil, let color = g.qualityColor {
-            // The same word for either warning. The color, and VoiceOver, say which it is.
-            water = Half(text: "Unsafe", color: color, bad: true, warning: true)
+        if let warning = g.warning {
+            // The same word for signs and sewage. The color, and VoiceOver, say which it is.
+            water = Half(text: warning.short, color: warning.color, bad: true, warning: true, age: BeachStatus.shortAge(g.beach.days))
         } else if let q = g.quality, let color = g.qualityColor, let days = Parsers.daysAgo(q.date, now: g.time) {
-            let age = days <= 0 ? "today" : "\(days)d ago"
+            let age = BeachStatus.shortAge(days)
             water = days > Self.oldestSample ? Half(age: age) : Half(text: Self.short(q.value), color: color, bad: q.over, age: age)
         }
         if let aqi = g.aqi, let color = g.aqiColor { air = Half(text: "\(aqi)", color: color, bad: aqi > 100) }
@@ -46,7 +46,7 @@ struct WaterAir: Equatable {
 
     /// What VoiceOver says.
     static func spoken(_ g: Glance) -> String {
-        [g.warning.map { "Beach warning: \($0.name)" } ?? spokenSample(g) ?? "No water quality", g.aqiSpoken ?? "No air quality"].joined(separator: ", ")
+        [g.beach.sentence ?? spokenSample(g) ?? "No water quality", g.aqiSpoken ?? "No air quality"].joined(separator: ", ")
     }
 
     /// "Water quality 52 MPN, good, sampled 3 days ago", or only the age of one that's too old.

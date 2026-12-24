@@ -231,6 +231,8 @@ struct WaterTempChart: View {
     let history: [Point]
     /// City water quality samples, drawn as fading color behind the temperature.
     var samples: [CitySample] = []
+    /// The city says the beach is safe. Otherwise a sample that passed isn't green.
+    var safe = false
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
@@ -279,7 +281,7 @@ struct WaterTempChart: View {
         let to = drawn.last?.t ?? range.upperBound
         for band in QualityBand.bands(samples, until: range.upperBound) where band.end > from && band.start < to {
             let a = max(band.start, from), b = min(band.end, to)
-            let color = band.over ? Palette.red : Palette.green
+            let color = band.over ? Palette.red : safe ? Palette.green : Palette.secondary
             let rect = CGRect(x: axis.x(a), y: bottom - strip, width: max(1, axis.x(b) - axis.x(a)), height: strip)
             ctx.fill(Path(rect), with: .linearGradient(
                 Gradient(colors: [color.opacity(QualityBand.opacity(age: a.timeIntervalSince(band.start))),

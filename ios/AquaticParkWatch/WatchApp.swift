@@ -58,7 +58,7 @@ struct WatchView: View {
             CurrentPage(moment: WatchMoment(at: time, feeds: store.feeds),
                         scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t)
                 .tag(0)
-            WaterPage(g: Glance(at: time, feeds: store.feeds), time: time, scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t,
+            WaterPage(g: Glance(at: time, feeds: store.feeds, now: now), time: time, scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t,
                       footer: store.feeds.updatedAt.map { FooterText.text(updatedAt: $0, offline: store.offline, now: now) })
                 .tag(1)
         }
@@ -197,12 +197,23 @@ private struct WaterPage: View {
         .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
     }
 
-    private func row(_ r: WatchRow) -> some View {
-        HStack(spacing: 6) {
-            Text(r.label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading)
-            Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13, symbol: r.symbol)
-                .font(.system(size: 18, weight: .medium, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+    @ViewBuilder private func row(_ r: WatchRow) -> some View {
+        if r.label == "Beach" {
+            // The label gives way on the smallest watches, so the warning's age is never cut off.
+            ViewThatFits(in: .horizontal) { line(r); line(r, label: false) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(g.beach.sentence ?? "")
+        } else {
+            line(r).accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ r: WatchRow, label: Bool = true) -> some View {
+        HStack(spacing: 6) {
+            if label { Text(r.label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading) }
+            Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13, symbol: r.symbol)
+                .font(.system(size: r.label == "Beach" && label ? 16 : 18, weight: .medium, design: .rounded)).lineLimit(1)
+                .minimumScaleFactor(r.label == "Beach" ? 1 : 0.7)
+        }
     }
 }
