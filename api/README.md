@@ -33,12 +33,13 @@ The [Fetch and Publish workflow](../.github/workflows/fetch_and_publish.yml) run
 3. It commits and pushes the `data` branch.
 4. It builds the site into `api/build` (`bin/parklife build`).
 5. It publishes `api/build` to `gh-pages`.
+6. It checks the data (`bin/rails data:check`). The run fails, and GitHub emails, if a source hasn't succeeded recently or the beach status's newest day is before yesterday in San Francisco. This is the last step, so everything is already published.
 
 A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also start it by hand, with or without fetching.
 
 ## Endpoints
 
-`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (SFPUC posting status, recent city samples, Surfrider), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
+`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (the city's beach status, recent city samples, Surfrider; a warning can come without any sample), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
 
 ## Code
 
