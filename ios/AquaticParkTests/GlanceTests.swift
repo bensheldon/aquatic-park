@@ -131,6 +131,18 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(0.5), fahrenheit: true), "Water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
     }
 
+    @MainActor func testAirAndWaterQualityHaveTheirIcons() {
+        var g = Glance(at: at(0), feeds: ParsedFeeds())
+        g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = CitySample(value: "<10", date: "2027-01-10", over: false)
+        func symbols() -> [String?] { g.scheduleParts(now: at(0), fahrenheit: true).map(\.symbol) }
+        XCTAssertEqual(symbols(), [nil, QualitySymbol.water, nil, QualitySymbol.air], "not on the temperature or the wind")
+        XCTAssertEqual(g.aqiSpoken, "Air quality index 63, moderate")
+        XCTAssertEqual(g.qualitySpoken, "Water quality under 10 MPN, good")
+        g.warning = .posted
+        XCTAssertEqual(symbols(), [nil, nil, nil, QualitySymbol.air], "a beach warning has no water quality icon")
+        XCTAssertNil(g.qualitySpoken)
+    }
+
     func testABeachWarningReachesSwimsInDayFiles() {
         var latest = feeds
         latest.cityStatus = "posted"; latest.cityStatusDate = DayFeed.date(of: at(0))

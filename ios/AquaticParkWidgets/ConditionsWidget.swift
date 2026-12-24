@@ -206,11 +206,11 @@ struct ConditionsWidgetView: View {
                     if let warning = g.warning {
                         row("Beach", warning.short, dot: g.qualityColor)
                     } else {
-                        row("Quality", g.qualityText, dot: g.qualityColor)
+                        row("Quality", g.qualityText, dot: g.qualityColor, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
                     }
                     row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
                     // The tide is the chart along the bottom.
-                    row("Air", g.aqi.map { "AQI \($0)" }, dot: g.aqiColor)
+                    row("Air", g.aqi.map { "AQI \($0)" }, dot: g.aqiColor, symbol: QualitySymbol.air, spoken: g.aqiSpoken)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -220,13 +220,23 @@ struct ConditionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private func row(_ label: String, _ value: String?, dot: Color? = nil) -> some View {
+    private func row(_ label: String, _ value: String?, dot: Color? = nil, symbol: String? = nil, spoken: String? = nil) -> some View {
         HStack(spacing: 6) {
             Text(label).font(.caption).foregroundStyle(Palette.secondary).frame(width: 46, alignment: .leading)
-            Dotted(value ?? "–", dot: value == nil ? nil : dot)
+            quality(value ?? "–", color: value == nil ? nil : dot, symbol: symbol, spoken: spoken)
                 .font(.subheadline.weight(.medium)).foregroundStyle(value == nil ? Palette.secondary : Palette.primary)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
+    }
+
+    /// A value after its icon in the status's color, or after a circle without a `symbol`.
+    private func quality(_ text: String, color: Color?, lessThanSize: CGFloat = 9, symbol: String?, spoken: String?) -> some View {
+        HStack(spacing: 3) {
+            if let symbol, let color { QualityIcon(symbol: symbol, color: color) }
+            Dotted(text, dot: symbol == nil ? color : nil, lessThanSize: lessThanSize)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken ?? text)
     }
 
     /// Two short lines: the water temperature and its quality, then the wind and the air quality.
@@ -238,18 +248,18 @@ struct ConditionsWidgetView: View {
                         Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp)
                     }
                 }
-                // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
+                // The city's latest water quality sample, its icon green when it passed and red when it was over the limit.
                 // A beach warning takes its place.
                 if let warning = g.warning {
                     Dotted(warning.short, dot: g.qualityColor)
                 } else if let q = g.quality {
-                    Dotted("\(q.value) MPN", dot: g.qualityColor, lessThanSize: 7)
+                    quality("\(q.value) MPN", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
                 }
             }
             HStack(spacing: 6) {
                 if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }
                 if let aqi = g.aqi {
-                    Dotted("AQI \(aqi)", dot: g.aqiColor)
+                    quality("AQI \(aqi)", color: g.aqiColor, symbol: QualitySymbol.air, spoken: g.aqiSpoken)
                 }
             }
         }
