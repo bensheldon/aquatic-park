@@ -33,7 +33,7 @@ public class ConditionsTest {
     Conditions c = Conditions.parse(o.toString());
     assertNull(c.missing(NOW));
     assertEquals(o.getJSONObject("tide").getJSONArray("hilo").length(), c.tideHiLo.size());
-    assertEquals("ALCATRAZ SW", c.currentPlace);
+    assertEquals("Alcatraz SW", c.currentPlace);
     assertEquals(o.getJSONObject("current").getJSONArray("curve").getJSONObject(0).getDouble("v"), c.current.get(0).v, 0.001);
     for (Conditions.Event e : c.currentEvents) assertTrue(e.type, e.type.matches("flood|ebb|slack"));
     assertNotNull(c.hourAt(NOW));
@@ -47,9 +47,9 @@ public class ConditionsTest {
     assertEquals(at("2026-12-24T17:56:06Z"), c.fetchedAt);
   }
 
-  @Test public void theWaterTemperatureIsTheForecastForNowAndStopsWhereItEnds() throws Exception {
+  @Test public void theWaterTemperatureIsForNowAndStopsWhereItEnds() throws Exception {
     Conditions c = Conditions.parse(fixture());
-    // 58.4 at 17:00 is "latest"; at 18:00 the forecast for 18:00 shows instead.
+    // 58.4 at 17:00 is "latest"; at 18:00 the value for 18:00 shows instead.
     assertNotNull(Conditions.valueAt(c.waterTempF, NOW));
     long end = c.waterTempF.get(c.waterTempF.size() - 1).t;
     assertNotNull(Conditions.valueAt(c.waterTempF, end));
@@ -91,6 +91,29 @@ public class ConditionsTest {
     assertNull(c.cityStatusAt(at("2026-12-26T08:01:00Z")));
   }
 
+  @Test public void aBeachWarningLastsUntilTheCityChangesIt() throws Exception {
+    JSONObject o = json();
+    assertNull(Conditions.parse(o.toString()).warningAt(NOW));
+    o.getJSONObject("quality").getJSONObject("cityStatus").put("status", "posted");
+    Conditions c = Conditions.parse(o.toString());
+    assertEquals("posted", c.warningAt(NOW));
+    long later = NOW + 5 * 24 * HOUR;
+    assertEquals("posted", c.warningAt(later));
+    assertEquals("a warning isn't missing data", "tides currents weather", c.missing(later));
+    assertNull("not before its day", c.warningAt(NOW - 24 * HOUR));
+  }
+
+  @Test public void weatherWithoutWindOrAirQualityStillShows() throws Exception {
+    JSONObject o = json();
+    o.getJSONObject("weather").remove("windMph");
+    o.getJSONObject("weather").remove("airQuality");
+    Conditions c = Conditions.parse(o.toString());
+    assertNotNull(c.hourAt(NOW));
+    assertFalse(c.tempF.isEmpty());
+    assertTrue(c.windMph.isEmpty());
+    assertTrue(c.airQuality.isEmpty());
+  }
+
   @Test public void savedDataRunsOutInsteadOfRepeatingItsLastValue() throws Exception {
     Conditions c = Conditions.parse(fixture());
     long later = NOW + 5 * 24 * HOUR;
@@ -105,15 +128,15 @@ public class ConditionsTest {
     assertThrows(JSONException.class, () -> Conditions.parse("{\"version\":2}"));
   }
 
-  @Test public void measuredTemperaturesReplaceTheForecastForThePast() throws Exception {
+  @Test public void theStationsTemperaturesReplaceTheForecastForThePast() throws Exception {
     List<Conditions.Point> forecast = List.of(p(0, 50), p(1, 51), p(2, 52), p(3, 53));
-    List<Conditions.Point> out = Conditions.measuredThenForecast(List.of(p(1, 41), p(2, 42)), forecast);
+    List<Conditions.Point> out = Conditions.observedThenForecast(List.of(p(1, 41), p(2, 42)), forecast);
     assertEquals(4, out.size());
     assertEquals(50, out.get(0).v, 0);
     assertEquals(41, out.get(1).v, 0);
     assertEquals(42, out.get(2).v, 0);
     assertEquals(53, out.get(3).v, 0);
-    assertSame(forecast, Conditions.measuredThenForecast(List.of(), forecast));
+    assertSame(forecast, Conditions.observedThenForecast(List.of(), forecast));
   }
 
   @Test public void theTideCurveGoesThroughTheHighsAndLows() throws Exception {
