@@ -10,12 +10,14 @@ Everything the photo frame downloads. No feed needs a key or an account. Times s
 |---|---|---|
 | Tide | `tide.hilo` | NOAA predictions, station 9414305 (North Point, Pier 41). Highs and lows only, so the app draws a cosine curve between them. |
 | Current | `current.curve`, `current.events` | NOAA predictions, station SFB1204 (southwest of Alcatraz), 2 ft deep. Knots, + is flood, − is ebb. |
-| Water temperature | `waterTemp.history`, at the current time | NOAA's San Francisco Bay model (SFBOFS) at Pier 41. **A forecast, not a measurement**, so the frame labels it "Forecast". |
-| Air temperature and sky now | `weather.hourly` | National Weather Service hourly forecast |
-| Temperature line | `weather.observedF`, then `weather.temperatureF` | Measured at SFOC1 (downtown) for the past, NWS forecast after that |
+| Water temperature | `waterTemp.history`, at the current time | NOAA's San Francisco Bay model (SFBOFS) at Pier 41, not a sensor. The frame shows it for now, so it doesn't say "Forecast". |
+| Sky and wind direction now | `weather.hourly` | National Weather Service hourly forecast |
+| Air temperature, now and on the chart | `weather.observedF`, then `weather.temperatureF` | Station SFOC1 (downtown) for the past, NWS forecast after that |
+| Wind | `weather.windMph`, shown in knots | NWS forecast |
+| Air quality | `weather.airQuality` | Open-Meteo's hourly US AQI model. Optional: the line is left out without it. |
 | Chance of rain | `weather.rainChance` | NWS forecast |
-| SFPUC | `quality.cityStatus`, `quality.citySample` | The beach's posted status (Surfrider SF's dashboard) and the city's weekly lab sample (DataSF) |
-| Surfrider | `quality.surfrider` | Blue Water Task Force sample |
+| Beach warning, SFPUC | `quality.cityStatus`, `quality.citySample` | The beach's posted status (Surfrider SF's dashboard) and the city's weekly lab sample (DataSF) |
+| Surfrider | `quality.surfrider` | Blue Water Task Force sample. Shows only when it's newer than the city's. |
 | Webcam stream | `webcam.youtubeId` | SERC's webcam page |
 
 How it's fetched, following the Data rules in [`ios/BEHAVIOR.md`](../../ios/BEHAVIOR.md):
@@ -24,7 +26,7 @@ How it's fetched, following the Data rules in [`ios/BEHAVIOR.md`](../../ios/BEHA
 - It sends the saved ETag and Last-Modified, so unchanged data costs a `304` with no body.
 - The last good response is saved on disk. It shows right after a restart and while the API can't be reached. A response that can't be read never replaces it.
 - The API holds about 3 days of predictions, so the charts keep working offline until those run out. A value with no data for the current time disappears rather than repeating the last one.
-- A posted status from before yesterday counts as unknown (gray dot).
+- A "safe" status from before yesterday counts as unknown (gray dot). A beach warning stays in effect until the city changes it, as in the iPhone app.
 
 The bottom-right corner of the info bar says when something is wrong. It shows the first of these that applies:
 

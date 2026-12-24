@@ -11,6 +11,8 @@ Paths and commands here are relative to `meta-portal/`.
 | `photo-frame/app/src/main/java/home/portal/frame/ApiFeed.java` | Fetches the Aquatic Park API and saves the last good response |
 | `photo-frame/app/src/main/java/home/portal/frame/Conditions.java` | Reads the API's JSON into what the frame draws |
 | `photo-frame/app/src/main/java/home/portal/frame/InfoBar.java`, `CurrentSidebar.java` | Draw the tide, water, weather and current |
+| `photo-frame/app/src/main/java/home/portal/frame/Wording.java`, `CurrentCycle.java`, `Palette.java` | The iPhone app's words, current rules and colors, without any drawing, so unit tests can check them. When those change in `ios/`, change them here too. |
+| `photo-frame/app/src/main/java/home/portal/frame/WavyArrow.java` | Draws the current's arrow |
 | `photo-frame/app/src/main/java/home/portal/frame/WebcamView.java` | Live webcam video from YouTube |
 | `photo-frame/app/src/test/` | Unit tests, with a trimmed API response |
 | `photo-frame/app/src/main/assets/upload.html` | The phone upload page |
@@ -35,7 +37,7 @@ adb logcat -d -t 300 | grep -E 'FATAL|home.portal'   # crashes
 
 ## Tests
 ```sh
-cd photo-frame && ./gradlew testDebugUnitTest   # same JAVA_HOME and ANDROID_HOME as above
+cd photo-frame && ./gradlew testDebugUnitTest lintDebug   # same JAVA_HOME and ANDROID_HOME as above
 ```
 They run on the Mac, without a Portal or the network.
 

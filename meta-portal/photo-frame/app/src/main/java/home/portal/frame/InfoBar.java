@@ -3,6 +3,7 @@ package home.portal.frame;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -31,9 +32,10 @@ import java.util.function.Consumer;
  *   tides     highs and lows at North Point, Pier 41; the curve is cosine-interpolated
  *             between them
  *   currents  southwest of Alcatraz
- *   weather   hourly forecast at Aquatic Park, with measured temperatures for the past
- *   water     the city's posted status and latest sample, the latest Surfrider sample, and
- *             the forecast water temperature at Pier 41
+ *   weather   hourly forecast at Aquatic Park, with the station's temperatures for the
+ *             past, and the wind
+ *   water     the water temperature at Pier 41, any beach warning, the latest water quality
+ *             sample, and the air quality
  * All of it comes from the Aquatic Park API (see {@link ApiFeed} and {@link Conditions}),
  * checked hourly on a background thread. The bar redraws every minute.
  */
@@ -74,73 +76,55 @@ final class InfoBar extends View {
   };
 
   private final Paint bg = new Paint();
-  private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint label = text(Palette.SECONDARY, 17, false);
+  private final Paint header = text(Palette.PRIMARY, 17, false);
+  private final Paint sky = text(Palette.PRIMARY, 18, false);
+  private final Paint detail = text(Palette.SECONDARY, 14, false);
+  /** Header readouts and the water column's values; the color and size are set as they're drawn. */
+  private final Paint value = text(Palette.PRIMARY, 24, true);
+  private final Paint line = stroke(Palette.TIDE);  // tide: deep blue (flood current is a lighter sky blue)
+  private final Paint tempPaint = stroke(Palette.TEMP);
+  private final Paint waterPaint = stroke(Palette.WATER_TEMP);
+  private final Paint windPaint = stroke(Palette.WIND);
+  private final Paint windArrow = stroke(Palette.WIND);
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint divider = new Paint();
-  private final Paint faint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint gridFaint = new Paint();
-  private final Paint currentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint currentLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint labelAmber = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mediumBold = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint tideLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint nowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint headerSmall = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint tempPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint tempLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint rainPaint = new Paint();
-  private final Paint rainLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint tideLabel = text(Palette.TIDE_LABEL, 14, false);
+  private final Paint tempLabel = text(Palette.TEMP_LABEL, 14, false);
+  private final Paint rainLabel = text(Palette.RAIN_LABEL, 14, false);
+  private final Paint windLabel = text(Palette.WIND, 14, false);
+
+  private static Paint text(int color, float size, boolean bold) {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setColor(color);
+    p.setTextSize(size);
+    if (bold) p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    return p;
+  }
+
+  private static Paint stroke(int color) {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setColor(color);
+    p.setStrokeWidth(3);
+    p.setStyle(Paint.Style.STROKE);
+    return p;
+  }
 
   InfoBar(Context c) {
     super(c);
     feed = new ApiFeed(ApiFeed.URL, new File(c.getFilesDir(), "api"));
     bg.setColor(Color.BLACK);
-    label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
-    label.setTextSize(17);
-    label.setLetterSpacing(0.08f);
-    big.setColor(Color.rgb(0xF0, 0xF0, 0xF0));
-    big.setTextSize(30);
-    big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-    small.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
-    small.setTextSize(19);
-    line.setColor(Color.rgb(0x3A, 0x6F, 0xF0)); // tide: deep blue (flood current is a lighter sky blue)
-    line.setStrokeWidth(3);
-    line.setStyle(Paint.Style.STROKE);
-    marker.setColor(Color.rgb(0xFF, 0xC8, 0x3C));
-    marker.setStrokeWidth(2);
-    divider.setColor(Color.argb(60, 255, 255, 255));
-    faint.setColor(Color.rgb(0x6A, 0x6A, 0x6A));
-    faint.setTextSize(13);
-    gridFaint.setColor(Color.argb(28, 255, 255, 255));
-    int amber = Color.rgb(0xFF, 0xB0, 0x3B);
-    currentPaint.setColor(amber);
-    currentPaint.setStrokeWidth(3);
-    currentLabel.setColor(amber);
-    currentLabel.setTextSize(15);
-    labelAmber.setColor(amber);
-    labelAmber.setTextSize(17);
-    labelAmber.setLetterSpacing(0.08f);
-    mediumBold.setColor(Color.rgb(0xF0, 0xF0, 0xF0));
-    mediumBold.setTextSize(24);
-    mediumBold.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-    tideLabel.setColor(Color.rgb(0x9C, 0xB8, 0xFF));
-    tideLabel.setTextSize(14);
+    divider.setColor(Palette.DIVIDER);
+    gridFaint.setColor(Palette.GRID);
     nowPaint.setColor(Color.WHITE);
     nowPaint.setStrokeWidth(2);
-    headerSmall.setColor(Color.rgb(0xDA, 0xDA, 0xDA));
-    headerSmall.setTextSize(17);
-    tempPaint.setColor(Color.rgb(0xFF, 0x7A, 0x6B));
-    tempPaint.setStrokeWidth(3);
-    tempPaint.setStyle(Paint.Style.STROKE);
-    tempLabel.setColor(Color.rgb(0xFF, 0x9A, 0x8C));
-    tempLabel.setTextSize(15);
-    rainPaint.setColor(Color.argb(150, 0x5A, 0xB8, 0xFF));
-    rainLabel.setColor(Color.rgb(0x8C, 0xC8, 0xFF));
-    rainLabel.setTextSize(14);
+    rainPaint.setColor(Palette.RAIN);
+    windPaint.setStrokeWidth(2.5f);
+    windPaint.setPathEffect(new DashPathEffect(new float[] {6, 4}, 0));
+    windArrow.setStrokeCap(Paint.Cap.ROUND);
   }
 
   @Override
@@ -199,12 +183,6 @@ final class InfoBar extends View {
     return f.format(new Date(t)).toLowerCase(Locale.US).replace("m", "");
   }
 
-  private static String hourLabel(long t) {
-    SimpleDateFormat f = new SimpleDateFormat("ha", Locale.US);
-    f.setTimeZone(SF);
-    return f.format(new Date(t)).toLowerCase(Locale.US).replace("m", "");
-  }
-
   @Override
   protected void onDraw(Canvas c) {
     int w = getWidth(), h = getHeight();
@@ -243,18 +221,18 @@ final class InfoBar extends View {
     float top = 50, bottom = h - 30;
 
     // Header: next tide turns; location tag on the right.
-    String where = "PIER 41";
+    String where = "Pier 41";
     c.drawText(where, right - label.measureText(where), 34, label);
-    c.drawText("TIDE", left, 34, label);
+    c.drawText("Tide", left, 34, label);
     StringBuilder sb = new StringBuilder();
     int n = 0;
     for (Conditions.Event e : data.tideHiLo) {
       if (e.t <= now) continue;
-      sb.append(sb.length() > 0 ? " · " : "").append(e.type.equals("H") ? "High " : "Low ").append(clock(e.t));
+      sb.append(sb.length() > 0 ? " · " : "").append(e.type.equals("H") ? "High " : "Low ").append(Wording.time(e.t));
       if (++n == 2) break;
     }
-    float hx = left + label.measureText("TIDE") + 14;
-    c.drawText(ellipsize(sb.toString(), right - label.measureText(where) - 14 - hx, headerSmall), hx, 34, headerSmall);
+    float hx = left + label.measureText("Tide") + 12;
+    c.drawText(ellipsize(sb.toString(), right - label.measureText(where) - 14 - hx, header), hx, 34, header);
     if (data.tide.size() < 2) return;
 
     // Midnight bands + hour labels.
@@ -267,7 +245,7 @@ final class InfoBar extends View {
       if (hr % 6 != 0 || t < t0) continue;
       float gx = left + (right - left) * (t - t0) / (float) (t1 - t0);
       c.drawLine(gx, top, gx, bottom, hr == 0 ? divider : gridFaint);
-      String s = hr == 0 ? new SimpleDateFormat("EEE", Locale.US).format(new Date(t)) : hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
+      String s = dayOrHour(t, hr);
       c.drawText(s, gx - label.measureText(s) / 2, h - 8, label);
     }
 
@@ -314,25 +292,26 @@ final class InfoBar extends View {
   }
 
   /**
-   * Weather over the same window as the tide chart: temperature line (°F) and
-   * chance-of-rain bars. Header shows the current temperature and conditions.
+   * Weather over the same window as the tide chart: air and water temperature lines
+   * (°F, one scale), dashed wind and chance-of-rain bars.
    */
   private void drawWeather(Canvas c, int left, int right, int h, long now) {
     long t0 = now - PAST_HOURS * 3_600_000L, t1 = now + FUTURE_HOURS * 3_600_000L;
     float top = 50, bottom = h - 30;
-    // Header.
+    // Header: "56°F  12 kt S ↑", with the sky on the right.
     Conditions.Hour cur = data.hourAt(now);
-    float whereX = right;
-    if (cur != null) {
-      // "AIR  60°  Light Rain…" to match the water column's "WATER  62°".
-      c.drawText("AIR", left, 34, label);
-      float ax = left + label.measureText("AIR") + 12;
-      String t = cur.temp + "°";
-      c.drawText(t, ax, 36, mediumBold);
-      float tx = ax + mediumBold.measureText(t) + 10;
-      c.drawText(ellipsize(cur.sky, whereX - 12 - tx, small), tx, 34, small);
-    } else {
-      c.drawText("WEATHER", left, 34, label);
+    if (cur == null) c.drawText("Weather", left, 34, label);
+    else {
+      Float temp = Conditions.valueAt(data.tempF, now), wind = Conditions.valueAt(data.windMph, now);
+      float x = drawValue(c, Wording.air(temp == null ? cur.temp : temp), left, 24, Palette.TEMP_LABEL) + 14;
+      if (wind != null) {
+        x = drawValue(c, Wording.wind(wind, cur.windFrom), x, 22, Palette.WIND) + 4;
+        Float from = Wording.compassDegrees(cur.windFrom);
+        if (from != null) { drawWindArrow(c, x, 36, 21, from + 180); x += 21; }
+        x += 14;
+      }
+      String s = ellipsize(cur.sky, right - x, sky);
+      c.drawText(s, right - sky.measureText(s), 34, sky);
     }
 
     // Day lines + labels (same positions as the tide chart).
@@ -342,10 +321,10 @@ final class InfoBar extends View {
     for (long t = cal.getTimeInMillis(); t <= t1; t += 3_600_000L) {
       cal.setTimeInMillis(t);
       int hr = cal.get(Calendar.HOUR_OF_DAY);
-      if ((hr != 0 && hr != 12) || t < t0) continue;
+      if (hr % 6 != 0 || t < t0) continue;
       float gx = left + (right - left) * (t - t0) / (float) (t1 - t0);
       c.drawLine(gx, top, gx, bottom, hr == 0 ? divider : gridFaint);
-      String s = hr == 0 ? new SimpleDateFormat("EEE", Locale.US).format(new Date(t)) : "12p";
+      String s = dayOrHour(t, hr);
       c.drawText(s, gx - label.measureText(s) / 2, h - 8, label);
     }
 
@@ -366,14 +345,38 @@ final class InfoBar extends View {
           Math.max(top + 12, bottom - (bottom - top) * peak.v / 100f - 4), rainLabel);
     }
 
-    // Temperature line, scaled to the window's range.
+    // Wind, dashed, on its own scale, with the strongest still ahead labeled.
+    float maxMph = 15;
+    for (Conditions.Point p : data.windMph) maxMph = Math.max(maxMph, p.v * 1.15f);
+    Path windPath = new Path();
+    Conditions.Point windiest = null;
+    for (Conditions.Point p : data.windMph) {
+      if (p.t < t0 || p.t > t1) continue;
+      float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+      float py = bottom - (bottom - top) * 0.85f * p.v / maxMph;
+      if (windPath.isEmpty()) windPath.moveTo(px, py); else windPath.lineTo(px, py);
+      if (p.t >= now && (windiest == null || p.v > windiest.v)) windiest = p;
+    }
+
+    // Temperature line, scaled to the window's range. The water temperature shares its scale.
     List<Conditions.Point> pts = new ArrayList<>();
     for (Conditions.Point p : data.tempF) if (p.t >= t0 && p.t <= t1) pts.add(p);
+    List<Conditions.Point> water = new ArrayList<>();
+    for (Conditions.Point p : data.waterTempF) if (p.t >= t0 && p.t <= t1) water.add(p);
     if (pts.size() >= 2) {
       float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
       for (Conditions.Point p : pts) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+      for (Conditions.Point p : water) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
       float pad = Math.max(2f, (hi - lo) * 0.15f);
       lo -= pad; hi += pad;
+      Path waterPath = new Path();
+      for (Conditions.Point p : water) {
+        float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
+        float py = bottom - (bottom - top) * (p.v - lo) / (hi - lo);
+        if (waterPath.isEmpty()) waterPath.moveTo(px, py); else waterPath.lineTo(px, py);
+      }
+      c.drawPath(waterPath, waterPaint);
+      c.drawPath(windPath, windPaint);
       Path path = new Path();
       Conditions.Point hiP = pts.get(0), loP = pts.get(0);
       for (int i = 0; i < pts.size(); i++) {
@@ -389,100 +392,94 @@ final class InfoBar extends View {
         if (p.t < now) continue;
         float px = left + (right - left) * (p.t - t0) / (float) (t1 - t0);
         float py = bottom - (bottom - top) * (p.v - lo) / (hi - lo);
-        String s = Math.round(p.v) + "°";
+        String s = Wording.air(p.v);
         float tx = Math.max(left, Math.min(right - tempLabel.measureText(s), px - tempLabel.measureText(s) / 2));
         deferLabel(s, tx, p == hiP ? Math.max(py - 5, top + 10) : Math.min(py + 16, bottom - 2), tempLabel);
       }
+    } else {
+      c.drawPath(windPath, windPaint);
+    }
+    if (windiest != null) {
+      String s = Wording.windKnots(windiest.v) + " kt";
+      float px = left + (right - left) * (windiest.t - t0) / (float) (t1 - t0), sw = windLabel.measureText(s);
+      deferLabel(s, Math.max(left, Math.min(right - sw, px - sw / 2)), bottom - 8, windLabel);
     }
     float nx = left + (right - left) * (now - t0) / (float) (t1 - t0);
     c.drawLine(nx, top - 4, nx, bottom, nowPaint);
     flushLabels(c);
   }
 
-  /**
-   * Two entries, each a status dot plus two lines: the source (with its enterococcus
-   * value) and how long ago it was sampled. The header shows the water temperature, marked as
-   * a forecast because it comes from NOAA's model of the bay, not from a sensor.
-   */
+  /** The header shows the water temperature. Below: the water quality and the air quality. */
   private void drawWater(Canvas c, int left, int right, long now) {
-    c.drawText("WATER QUALITY", left, 34, label);
+    c.drawText("Water", left, 34, label);
     Float waterTemp = Conditions.valueAt(data.waterTempF, now);
-    if (waterTemp != null) {
-      String t = Math.round(waterTemp) + "°";
-      float tx = left + label.measureText("WATER QUALITY") + 12;
-      c.drawText(t, tx, 36, mediumBold);
-      c.drawText("Forecast", tx, 51, faint);
-    }
+    if (waterTemp != null) drawValue(c, Wording.water(waterTemp), left + label.measureText("Water") + 10, 24, Palette.WATER_TEMP);
     fill.setShader(null);
-    int green = Color.rgb(0x46, 0xA7, 0x58), amber = Color.rgb(0xF5, 0xA6, 0x23), red = Color.rgb(0xE5, 0x48, 0x4D);
-
-    // City (SFPUC): posting status + weekly lab sample.
-    int cityColor; String cityLine = "SFPUC";
-    String cityStatus = data.cityStatusAt(now);
-    if ("posted".equals(cityStatus)) { cityColor = amber; cityLine += " · Posted"; }
-    else if ("discharge".equals(cityStatus)) { cityColor = red; cityLine += " · Discharge"; }
-    else if ("safe".equals(cityStatus)) cityColor = data.cityOver ? red : green;
-    else cityColor = Color.GRAY;
-    if (data.citySample != null) cityLine += " · " + data.citySample;
-    drawWaterEntry(c, left, right, 72, cityColor, cityLine, data.citySample != null ? UNIT : null, sampledAgo(data.cityDate));
-
-    // Surfrider volunteer sample.
-    int srColor = data.surfrider == null || data.surfriderStale ? Color.GRAY : data.surfriderOver ? red : data.surfriderCaution ? amber : green;
-    String srLine = "Surfrider" + (data.surfrider != null ? " · " + Math.round(data.surfrider) : "");
-    drawWaterEntry(c, left, right, 116, srColor, srLine, data.surfrider != null ? UNIT : null, sampledAgo(data.surfriderDate));
-  }
-
-  /** Enterococcus per 100 mL; drawn smaller and grayer after the value. */
-  private static final String UNIT = "/100mL";
-
-  private void drawWaterEntry(Canvas c, int left, int right, float y, int color, String line1,
-      String unit, String line2) {
-    fill.setColor(color);
-    c.drawCircle(left + 9, y - 6, 9, fill);
-    float tx = left + 28;
-    String main = ellipsize(line1, right - tx, small);
-    c.drawText(main, tx, y, small);
-    if (unit != null) {
-      float ux = tx + small.measureText(main) + 4;
-      if (ux + faint.measureText(unit) <= right) c.drawText(unit, ux, y, faint);
-    }
-    if (line2 != null) c.drawText(ellipsize(line2, right - tx, faint), tx, y + 16, faint); // same size as the unit
-  }
-
-  /** "sampled today" / "sampled 1d ago" / "sampled 6d ago" for a yyyy-MM-dd date. */
-  private static String sampledAgo(String ymd) {
-    if (ymd == null) return null;
-    try {
-      SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-      f.setTimeZone(SF);
-      long days = (f.parse(f.format(new Date())).getTime() - f.parse(ymd).getTime()) / 86_400_000L;
-      return days <= 0 ? "Sampled today" : "Sampled " + days + "d ago";
-    } catch (Exception e) {
-      return null;
+    Wording.Status warning = Wording.warning(data, now), quality = Wording.quality(data, now), air = Wording.airQuality(data, now);
+    if (quality == null) quality = new Wording.Status("—", "Water quality", Palette.SECONDARY, Palette.SECONDARY);
+    if (warning == null) {
+      drawStatus(c, left, right, 75, quality);
+      if (air != null) drawStatus(c, left, right, 119, air);
+    } else {
+      // The warning comes first. The others move down and take one line each.
+      drawStatus(c, left, right, 69, warning);
+      drawStatusLine(c, left, right, 112, quality);
+      if (air != null) drawStatusLine(c, left, right, 136, air);
     }
   }
 
-  /** Sample date "yyyy-MM-dd" as "Mon 11/9". */
-  private static String shortDate(String ymd) {
-    try {
-      SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-      in.setTimeZone(SF);
-      SimpleDateFormat out = new SimpleDateFormat("EEE M/d", Locale.US);
-      out.setTimeZone(SF);
-      return out.format(in.parse(ymd));
-    } catch (Exception e) {
-      return ymd;
-    }
+  /** A dot and a value, with its detail on the line below. `y` is the value's baseline. */
+  private void drawStatus(Canvas c, int left, int right, float y, Wording.Status s) {
+    fill.setColor(s.dot);
+    c.drawCircle(left + 9, y - 7, 8, fill);
+    float x = left + 28;
+    drawValue(c, s.value, x, y, 20, s.color);
+    c.drawText(ellipsize(s.detail, right - x, detail), x, y + 17, detail);
+  }
+
+  /** The same on one line. */
+  private void drawStatusLine(Canvas c, int left, int right, float y, Wording.Status s) {
+    fill.setColor(s.dot);
+    c.drawCircle(left + 9, y - 6, 6, fill);
+    float x = drawValue(c, s.value, left + 28, y, 17, s.color) + 8;
+    if (!s.detail.isEmpty()) c.drawText(ellipsize(s.detail, right - x, detail), x, y, detail);
+  }
+
+  /** Draws a bold value on the header's baseline and returns where it ends. */
+  private float drawValue(Canvas c, String s, float x, float size, int color) { return drawValue(c, s, x, 36, size, color); }
+
+  private float drawValue(Canvas c, String s, float x, float y, float size, int color) {
+    value.setTextSize(size);
+    value.setColor(color);
+    c.drawText(s, x, y, value);
+    return x + value.measureText(s);
+  }
+
+  /** An arrow pointing where the wind blows to, `z` wide, standing on the baseline `y`. */
+  private void drawWindArrow(Canvas c, float x, float y, float z, float degrees) {
+    float h = z * 0.38f;
+    windArrow.setStrokeWidth(z * 0.12f);
+    c.save();
+    c.translate(x + z / 2, y - z * 0.36f);
+    c.rotate(degrees);
+    c.drawLine(0, h, 0, -h, windArrow);
+    c.drawLine(0, -h, -h * 0.7f, -h * 0.3f, windArrow);
+    c.drawLine(0, -h, h * 0.7f, -h * 0.3f, windArrow);
+    c.restore();
+  }
+
+  /** A chart's hour label: "6a", "12p", or the day at midnight. */
+  private static String dayOrHour(long t, int hr) {
+    if (hr != 0) return hr == 12 ? "12p" : hr < 12 ? hr + "a" : (hr - 12) + "p";
+    SimpleDateFormat f = new SimpleDateFormat("EEE", Locale.US);
+    f.setTimeZone(SF);
+    return f.format(new Date(t));
   }
 
   static String ellipsize(String s, float max, Paint p) {
     if (p.measureText(s) <= max) return s;
     while (s.length() > 1 && p.measureText(s + "…") > max) s = s.substring(0, s.length() - 1);
     return s + "…";
-  }
-
-  static String fmt1(float v) {
-    return String.format(Locale.US, "%.1f", v);
   }
 
   // ---- chart labels: drawn last (over the now line) with a translucent dark halo ----
