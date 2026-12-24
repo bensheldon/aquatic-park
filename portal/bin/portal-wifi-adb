@@ -1,0 +1,15 @@
+#!/bin/bash
+# Turn on adb over Wi-Fi. Run this every time the Portal is plugged in over USB
+# (adb over Wi-Fi does not survive a reboot or power loss). Waits up to ~60 s for the
+# Portal's USB adb interface to appear, switches it to TCP, and connects.
+# Undo: `adb usb` (back to USB-only).
+set -euo pipefail
+echo "Waiting for the Portal on USB (can take ~30 s after plugging in)…"
+for _ in $(seq 1 20); do adb devices | grep -q 'device$' && break; sleep 3; done
+adb -d get-state >/dev/null
+IP=$(adb -d shell ip -4 addr show wlan0 | awk '/inet /{sub(/\/.*/,"",$2);print $2}')
+adb -d tcpip 5555 >/dev/null
+sleep 3
+for _ in 1 2 3 4 5; do adb connect "$IP:5555" | grep -q 'connected to' && break; sleep 2; done
+adb -s "$IP:5555" shell true
+echo "Wi-Fi adb on: $IP:5555 — you can unplug USB now."

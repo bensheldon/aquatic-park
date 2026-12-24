@@ -1,6 +1,6 @@
 # Working on Aquatic Park
 
-The repo has two parts. `ios/` is the SwiftUI iPhone app. `api/` is a Rails and Parklife app that publishes static JSON to GitHub Pages. See README.md.
+The repo has three parts. `ios/` is the SwiftUI iPhone app. `portal/` is an Android app, a photo frame for a Meta Portal; read `portal/CLAUDE.md` before you change it. `api/` is a Rails and Parklife app that publishes static JSON to GitHub Pages. See README.md.
 
 ## Before you change how the app behaves
 

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Build Photo Frame and install it on the Portal over Wi-Fi via the app's
+# self-update endpoint (no adb needed). Confirm "Install" on the Portal screen.
+#   usage: bin/update-frame <portal-ip>
+# The upload token is read from the QR URL; pass it as PORTAL_FRAME_TOKEN, or it
+# is fetched over adb if a device is connected.
+set -euo pipefail
+cd "$(dirname "$0")/../photo-frame"
+IP="${1:?usage: $0 <portal-ip>}"
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
+# Use the Homebrew SDK unless ANDROID_HOME points at a real one.
+[[ -d "${ANDROID_HOME:-}/platforms" ]] || export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+TOKEN="${PORTAL_FRAME_TOKEN:-}"
+if [[ -z "$TOKEN" ]]; then
+  TOKEN="$( { adb -s "$IP:5555" shell run-as home.portal.frame cat shared_prefs/frame.xml 2>/dev/null || true; } \
+    | sed -n 's/.*name="token">\([^<]*\)<.*/\1/p')"
+fi
+[[ -n "$TOKEN" ]] || { echo "Set PORTAL_FRAME_TOKEN (the t= value from the QR URL)" >&2; exit 1; }
+./gradlew -q assembleDebug
+curl -fsS -X POST --data-binary @app/build/outputs/apk/debug/app-debug.apk \
+  -H 'Content-Type: application/vnd.android.package-archive' \
+  "http://$IP:8080/api/update?t=$TOKEN"

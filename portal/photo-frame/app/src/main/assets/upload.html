@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Photo Frame</title>
+<style>
+body{font:17px -apple-system,system-ui,sans-serif;margin:0;padding:20px;background:#111;color:#eee}
+h1{font-size:24px;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:#999;font-size:15px}
+label.btn{display:block;text-align:center;background:#0a84ff;color:#fff;padding:16px;border-radius:12px;font-weight:600}
+#status{margin:12px 0;min-height:1.4em;color:#aaa}
+progress{width:100%;height:6px;display:none}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.t{position:relative;aspect-ratio:1;background:#222;border-radius:6px;overflow:hidden}
+.t img,.t video{width:100%;height:100%;object-fit:contain;display:block}
+.t button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:30px;height:30px;
+background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:30px;padding:0}
+.t .badge{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;
+font-size:12px;padding:2px 6px;border-radius:4px}
+</style></head><body>
+<h1>Photo Frame</h1>
+<p class=sub>Add photos and videos. Videos play muted, up to 60 seconds.</p>
+<label class=btn>Add photos &amp; videos<input id=pick type=file accept="image/*,video/*" multiple hidden></label>
+<div id=status></div>
+<progress id=bar max=1 value=0></progress>
+<div id=grid></div>
+<script>
+const T=encodeURIComponent('__TOKEN__');
+const status=document.getElementById('status'),grid=document.getElementById('grid'),bar=document.getElementById('bar');
+const isVideo=n=>/\.(mp4|mov|m4v|webm|3gp)$/i.test(n);
+
+// Photos: downscale + re-encode as JPEG in the browser (handles HEIC and EXIF rotation).
+async function toJpeg(file){
+  try{
+    const bmp=await createImageBitmap(file);
+    const s=Math.min(1,1920/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');
+    c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',0.88));
+  }catch(e){return file}
+}
+
+// XHR (not fetch) so large videos show upload progress.
+function send(body,type,onProgress){
+  return new Promise(resolve=>{
+    const x=new XMLHttpRequest();
+    x.open('POST','/api/upload?t='+T);
+    x.setRequestHeader('Content-Type',type);
+    x.upload.onprogress=e=>e.lengthComputable&&onProgress(e.loaded/e.total);
+    x.onload=()=>resolve(x.status===200?null:(x.responseText||'Upload failed').trim());
+    x.onerror=()=>resolve('Network error');
+    x.send(body);
+  });
+}
+
+document.getElementById('pick').onchange=async e=>{
+  const files=[...e.target.files];let ok=0,lastErr='';
+  bar.style.display='block';
+  for(const [i,f] of files.entries()){
+    const video=f.type.startsWith('video/');
+    const label=`${video?'video':'photo'} ${i+1} of ${files.length}`;
+    status.textContent=`Preparing ${label}…`;bar.value=0;
+    const body=video?f:await toJpeg(f);
+    const type=video?(f.type||'video/mp4'):'image/jpeg';
+    const err=await send(body,type,p=>{bar.value=p;status.textContent=`Uploading ${label}… ${Math.round(p*100)}%`});
+    if(err)lastErr=err;else ok++;
+  }
+  bar.style.display='none';
+  status.textContent=ok===files.length?`Added ${ok} item${ok===1?'':'s'} ✓`:`Added ${ok} of ${files.length} — ${lastErr}`;
+  e.target.value='';load();
+};
+
+async function del(name,el){
+  if(!confirm(`Remove this ${isVideo(name)?'video':'photo'} from the frame?`))return;
+  const r=await fetch('/api/delete?t='+T+'&name='+encodeURIComponent(name),{method:'POST'});
+  if(r.ok)el.remove();
+}
+
+async function load(){
+  const names=await (await fetch('/api/list?t='+T)).json();
+  grid.innerHTML='';
+  if(!names.length&&!status.textContent)status.textContent='Nothing on the frame yet.';
+  for(const n of names){
+    const d=document.createElement('div');d.className='t';
+    const src='/photo/'+encodeURIComponent(n)+'?t='+T;
+    let m;
+    if(isVideo(n)){
+      m=document.createElement('video');m.muted=true;m.playsInline=true;m.preload='metadata';
+      m.src=src+'#t=0.1';
+      const b=document.createElement('span');b.className='badge';b.textContent='▶ video';d.append(b);
+    }else{
+      m=document.createElement('img');m.loading='lazy';m.src=src;
+    }
+    const x=document.createElement('button');x.textContent='×';x.onclick=()=>del(n,d);
+    // Whole image is shown (letterboxed, no cropping) so its shape is visible.
+    d.prepend(m);d.append(x);grid.append(d);
+  }
+}
+load();
+</script></body></html>
