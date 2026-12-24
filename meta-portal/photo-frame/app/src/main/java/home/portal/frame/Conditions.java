@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * What the frame shows, read from the Aquatic Park API's v1/latest.json. The API's contract is
@@ -51,7 +52,10 @@ final class Conditions {
   /** NOAA's Bay model at Pier 41, hourly, °F. */
   List<Point> waterTempF = Collections.emptyList();
 
-  /** The beach's posted status (safe | posted | discharge) and its date. See cityStatusAt and warningAt. */
+  /**
+   * The city's status for the beach, in lowercase (safe, posted, discharge, closed, or one this app
+   * doesn't know), and its date. Null when the city hasn't said. See cityStatusAt and warningAt.
+   */
   private String cityStatus;
   String cityStatusDate;
   /** The city's latest enterococcus sample, e.g. "31" or "<10", and its date (yyyy-MM-dd). */
@@ -122,7 +126,7 @@ final class Conditions {
   private void readQuality(JSONObject o) throws JSONException {
     JSONObject status = o.optJSONObject("cityStatus");
     if (status != null) {
-      cityStatus = string(status, "status");
+      cityStatus = known(string(status, "status"));
       cityStatusDate = string(status, "date");
     }
     JSONObject city = o.optJSONObject("citySample");
@@ -155,6 +159,12 @@ final class Conditions {
     return this;
   }
 
+  /** A status in lowercase, or null where the city hasn't said: "", "unknown" or "not sampled". */
+  private static String known(String status) {
+    String s = status == null ? "" : status.trim().toLowerCase(Locale.US);
+    return s.isEmpty() || s.equals("unknown") || s.equals("not sampled") ? null : s;
+  }
+
   /** The hour `now` is in, or null when the forecast doesn't cover it. */
   Hour hourAt(long now) {
     for (Hour h : hours) if (h.t <= now && now < h.t + HOUR_MS) return h;
@@ -175,11 +185,12 @@ final class Conditions {
   }
 
   /**
-   * The beach warning in effect, "posted" or "discharge", or null. Unlike "safe", a warning lasts from
-   * its day in San Francisco until the city changes it, however old it is.
+   * The beach warning in effect, or null: any status that isn't safe, also one this app doesn't know.
+   * Unlike "safe", a warning lasts from its day in San Francisco until the city changes it, however
+   * old it is.
    */
   String warningAt(long now) {
-    if (!"posted".equals(cityStatus) && !"discharge".equals(cityStatus)) return null;
+    if (cityStatus == null || cityStatus.equals("safe")) return null;
     // Dates are yyyy-MM-dd, so they compare as text.
     String today = Instant.ofEpochMilli(now).atZone(SF).toLocalDate().toString();
     return cityStatusDate != null && cityStatusDate.compareTo(today) > 0 ? null : cityStatus;

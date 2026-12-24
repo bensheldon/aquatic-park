@@ -17,11 +17,15 @@ final class Wording {
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
   private static final ZoneId SF_ZONE = ZoneId.of("America/Los_Angeles");
 
-  /** A status in the water column: a value, a gray detail, and the colors of its dot and value. */
+  /**
+   * A status in the water column: a value, a gray detail on the line below, and the colors of its dot
+   * and value. A beach warning also has its age, in gray after the value.
+   */
   static final class Status {
-    final String value, detail; final int dot, color;
-    Status(String value, String detail, int dot, int color) {
-      this.value = value; this.detail = detail; this.dot = dot; this.color = color;
+    final String value, age, detail; final int dot, color;
+    Status(String value, String detail, int dot, int color) { this(value, "", detail, dot, color); }
+    Status(String value, String age, String detail, int dot, int color) {
+      this.value = value; this.age = age; this.detail = detail; this.dot = dot; this.color = color;
     }
   }
 
@@ -58,14 +62,20 @@ final class Wording {
     return null;
   }
 
-  /** The beach warning in effect, in words, or null without one. */
+  /**
+   * The beach warning in effect, in words, or null without one: "Unsafe", "as of today" after it, and
+   * the reason below. A status this app doesn't know has no reason.
+   */
   static Status warning(Conditions c, long now) {
     String w = c.warningAt(now);
     if (w == null) return null;
-    int color = w.equals("posted") ? Palette.AMBER : Palette.RED;
-    String ago = ago(c.cityStatusDate, now);
-    return new Status(w.equals("posted") ? "Posted" : "Sewage discharge",
-        "Beach warning" + (ago == null ? "" : ", as of " + ago), color, color);
+    String age = asOf(c.cityStatusDate, now);
+    switch (w) {
+      case "posted": return new Status("Unsafe", age, "‘No Swimming’ signs posted", Palette.AMBER, Palette.AMBER);
+      case "discharge": return new Status("Unsafe", age, "Sewage discharge", Palette.RED, Palette.RED);
+      case "closed": return new Status("Closed", age, "Beach warning", Palette.RED, Palette.RED);
+      default: return new Status("Beach warning", "", age, Palette.AMBER, Palette.AMBER);
+    }
   }
 
   /**
@@ -109,6 +119,13 @@ final class Wording {
   private static String category(int aqi) {
     return aqi < 51 ? "Good" : aqi < 101 ? "Moderate" : aqi < 151 ? "Unhealthy for sensitive groups"
         : aqi < 201 ? "Unhealthy" : aqi < 301 ? "Very unhealthy" : "Hazardous";
+  }
+
+  /** "as of today" or "as of 2 days ago": how fresh the city's status is. "" without a date. */
+  private static String asOf(String ymd, long now) {
+    String ago = ago(ymd, now);
+    if (ago == null) return "";
+    return "as of " + (ago.equals("1d ago") ? "1 day ago" : ago.replace("d ago", " days ago"));
   }
 
   /** "today" or "3d ago" for a yyyy-MM-dd date, counted in San Francisco's days. */
