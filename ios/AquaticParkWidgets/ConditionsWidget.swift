@@ -143,16 +143,21 @@ struct ConditionsWidgetView: View {
 
     // MARK: - Lock screen
 
-    /// The arrow over the speed. During a beach warning, the warning takes the place of "kt".
+    /// The arrow over the speed. During a beach warning, "kt" moves beside the number
+    /// and the warning goes under them. The arrow is smaller then, which moves the warning up to
+    /// where the circle is wide enough for "Discharge".
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                arrow(size: 26)
-                Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                arrow(size: g.warning == nil ? 26 : 16)
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    if g.warning != nil { Text("kt").font(.system(size: 10)).foregroundStyle(.secondary) }
+                }
                 if let warning = g.warning {
-                    Text(warning.short).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(warning.short).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 } else {
                     Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
