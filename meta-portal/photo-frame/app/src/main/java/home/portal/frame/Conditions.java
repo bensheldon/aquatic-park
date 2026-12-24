@@ -23,8 +23,8 @@ final class Conditions {
     Event(long t, String type, float v) { this.t = t; this.type = type; this.v = v; }
   }
   static final class Hour {
-    final long t; final int temp; final String sky;
-    Hour(long t, int temp, String sky) { this.t = t; this.temp = temp; this.sky = sky; }
+    final long t; final int temp; final String windFrom, sky;
+    Hour(long t, int temp, String windFrom, String sky) { this.t = t; this.temp = temp; this.windFrom = windFrom; this.sky = sky; }
   }
 
   static final Conditions EMPTY = new Conditions();
@@ -38,18 +38,22 @@ final class Conditions {
   List<Point> tide = Collections.emptyList();           // every 10 min, drawn between the highs and lows
   List<Point> current = Collections.emptyList();        // every 30 min, knots (+ flood, - ebb)
   List<Event> currentEvents = Collections.emptyList();  // "flood", "ebb" and "slack"
-  /** Where the current is predicted, e.g. "ALCATRAZ SW". */
+  /** Where the current is predicted, e.g. "Alcatraz SW". */
   String currentPlace;
 
   List<Hour> hours = Collections.emptyList();
-  List<Point> tempF = Collections.emptyList();          // measured where it was, forecast elsewhere
+  List<Point> tempF = Collections.emptyList();          // station readings for the past, then the forecast
   List<Point> rainPct = Collections.emptyList();
+  List<Point> windMph = Collections.emptyList();
+  /** Hourly US Air Quality Index, modeled. Optional in the API. */
+  List<Point> airQuality = Collections.emptyList();
 
-  /** NOAA's Bay model at Pier 41, hourly, °F. A forecast, not a measurement. */
+  /** NOAA's Bay model at Pier 41, hourly, °F. */
   List<Point> waterTempF = Collections.emptyList();
 
-  /** The beach's posted status (safe | posted | discharge) and its date. See cityStatusAt. */
-  private String cityStatus, cityStatusDate;
+  /** The beach's posted status (safe | posted | discharge) and its date. See cityStatusAt and warningAt. */
+  private String cityStatus;
+  String cityStatusDate;
   /** The city's latest enterococcus sample, e.g. "31" or "<10", and its date (yyyy-MM-dd). */
   String citySample, cityDate;
   boolean cityOver;
@@ -97,7 +101,7 @@ final class Conditions {
     currentEvents = events(o.getJSONArray("events"));
     current = curve;
     // The same short name the iPhone app uses. Any other station shows the API's own name.
-    currentPlace = "SFB1204".equals(string(o, "station")) ? "ALCATRAZ SW" : string(o, "name");
+    currentPlace = "SFB1204".equals(string(o, "station")) ? "Alcatraz SW" : string(o, "name");
   }
 
   private void readWeather(JSONObject o) throws JSONException {
@@ -105,10 +109,12 @@ final class Conditions {
     List<Hour> hs = new ArrayList<>();
     for (int i = 0; i < a.length(); i++) {
       JSONObject p = a.getJSONObject(i);
-      hs.add(new Hour(time(p.getString("t")), (int) Math.round(p.getDouble("temp")), p.optString("sky")));
+      hs.add(new Hour(time(p.getString("t")), (int) Math.round(p.getDouble("temp")), p.optString("windDir"), p.optString("sky")));
     }
-    List<Point> temps = measuredThenForecast(points(o.getJSONArray("observedF")), points(o.getJSONArray("temperatureF")));
+    List<Point> temps = observedThenForecast(points(o.getJSONArray("observedF")), points(o.getJSONArray("temperatureF")));
     rainPct = points(o.getJSONArray("rainChance"));
+    windMph = optionalPoints(o, "windMph");
+    airQuality = optionalPoints(o, "airQuality");
     tempF = temps;
     hours = hs;
   }
@@ -142,7 +148,8 @@ final class Conditions {
   Conditions orElse(Conditions older) {
     if (tide.isEmpty()) { tide = older.tide; tideHiLo = older.tideHiLo; }
     if (current.isEmpty()) { current = older.current; currentEvents = older.currentEvents; currentPlace = older.currentPlace; }
-    if (hours.isEmpty()) { hours = older.hours; tempF = older.tempF; rainPct = older.rainPct; }
+    if (hours.isEmpty()) { hours = older.hours; tempF = older.tempF; rainPct = older.rainPct; windMph = older.windMph; }
+    if (airQuality.isEmpty()) airQuality = older.airQuality;
     if (waterTempF.isEmpty()) waterTempF = older.waterTempF;
     if (youtubeId == null) youtubeId = older.youtubeId;
     return this;
@@ -167,13 +174,24 @@ final class Conditions {
     }
   }
 
+  /**
+   * The beach warning in effect, "posted" or "discharge", or null. Unlike "safe", a warning lasts from
+   * its day in San Francisco until the city changes it, however old it is.
+   */
+  String warningAt(long now) {
+    if (!"posted".equals(cityStatus) && !"discharge".equals(cityStatus)) return null;
+    // Dates are yyyy-MM-dd, so they compare as text.
+    String today = Instant.ofEpochMilli(now).atZone(SF).toLocalDate().toString();
+    return cityStatusDate != null && cityStatusDate.compareTo(today) > 0 ? null : cityStatus;
+  }
+
   /** What has no data for `now`, e.g. "tides weather", or null when everything has. */
   String missing(long now) {
     List<String> names = new ArrayList<>();
     if (valueAt(tide, now) == null) names.add("tides");
     if (valueAt(current, now) == null) names.add("currents");
     if (hourAt(now) == null) names.add("weather");
-    if (cityStatusAt(now) == null) names.add("water");
+    if (cityStatusAt(now) == null && warningAt(now) == null) names.add("water");
     return names.isEmpty() ? null : String.join(" ", names);
   }
 
@@ -204,13 +222,13 @@ final class Conditions {
     return out;
   }
 
-  /** The measured temperatures, with the forecast before the first and after the last of them. */
-  static List<Point> measuredThenForecast(List<Point> measured, List<Point> forecast) {
-    if (measured.isEmpty()) return forecast;
-    long first = measured.get(0).t, last = measured.get(measured.size() - 1).t;
+  /** The station's temperatures, with the forecast before the first and after the last of them. */
+  static List<Point> observedThenForecast(List<Point> observed, List<Point> forecast) {
+    if (observed.isEmpty()) return forecast;
+    long first = observed.get(0).t, last = observed.get(observed.size() - 1).t;
     List<Point> out = new ArrayList<>();
     for (Point p : forecast) if (p.t < first) out.add(p);
-    out.addAll(measured);
+    out.addAll(observed);
     for (Point p : forecast) if (p.t > last) out.add(p);
     return out;
   }
@@ -222,6 +240,11 @@ final class Conditions {
       if (!p.isNull("v")) out.add(new Point(time(p.getString("t")), (float) p.getDouble("v")));
     }
     return out;
+  }
+
+  /** Points that may be missing without emptying the rest of their section. */
+  private static List<Point> optionalPoints(JSONObject o, String key) {
+    try { return points(o.getJSONArray(key)); } catch (JSONException | RuntimeException e) { return Collections.emptyList(); }
   }
 
   private static List<Event> events(JSONArray a) throws JSONException {

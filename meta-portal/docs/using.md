@@ -16,15 +16,20 @@
 Photos keep the display's 16:10 shape, just smaller, in the top-right. The left column, full height, has the **webcam** on top and the **current chart** below it. The **info bar** runs along the bottom, right of that column.
 
 ### Current sidebar (southwest of Alcatraz)
-Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The center line is slack: **ebb** extends left in green, **flood** extends right in blue. The vertical grid lines mark every knot. Each peak is labeled outside the curve with its speed (kt) and time, and each slack time sits in a small pill on the center line. The header shows the current right now, the next slack, and the next peak.
+Time runs top to bottom, from 12 h ago to 36 h ahead. The white line is now. The center line is slack: **ebb** extends left in green, **flood** extends right in blue. The vertical grid lines mark every knot. Each peak is labeled outside the curve with its speed (kt) and time, with an arrow for its direction, and each slack time sits on the center line.
+
+The header shows the current now, as in the iPhone app: its speed over its kind ("2.3 kt", "building ebb"), blue for flood and green for ebb. It's "building" from slack to the peak, "max" within 5% of the peak's speed, then "dying". Below 0.05 kt it says "Slack". The wavy arrow points right for flood and left for ebb. It tips up while the current builds and down while it dies, and is longer the closer the speed is to the peak's. Under it are the next two events, in the order they come.
 
 ### Info bar
 From left to right:
 - **Tide (Pier 41):** the same 48 h window as a curve, with high and low times only, no heights.
-- **Water quality:** the header shows the water temperature now ("WATER QUALITY 58°"), marked "Forecast" because it comes from NOAA's model of the bay at Pier 41, not from a sensor. Below it, water quality at Aquatic Park: two entries, each a status dot, the source and its bacteria count ("/100mL" = enterococcus bacteria per 100 mL, lab unit MPN/100mL), and how long ago it was sampled. **SFPUC** (SF Public Utilities Commission) is the city's weekly lab sample; its dot is green unless the beach is posted (amber, "Posted"), there's a sewage discharge (red), or the sample is over 104 (red). **Surfrider** is the volunteer Blue Water Task Force sample (red = over 104, amber = over 36).
-- **Weather:** same 48 h window. Red line is temperature, blue bars are chance of rain. The header shows the air temperature ("AIR 60°") and conditions right now.
+- **Water:** the header shows the water temperature now ("58.6°F"). It has no "Forecast" label, because the frame, like the iPhone app, says that only of times still ahead. Below it:
+  - **Water quality:** the latest sample of enterococcus bacteria (MPN per 100 mL), how long ago it was taken and by whom. It's the city's weekly lab sample (**SFPUC**, the SF Public Utilities Commission), or the volunteer **Surfrider** sample when that's newer. Green means it passed and the city says the beach is safe, and red means it's over 104. A Surfrider sample over 36 is amber. The dot is gray when the city's status is unknown.
+  - **Air quality:** the US Air Quality Index and its category, in the EPA's color.
+  - **Beach warning:** while the city has one, it comes first, in words: "Posted" in amber or "Sewage discharge" in red, over "Beach warning, as of today". The two lines under it get smaller. Nothing says "Good" then, and a sample that passed isn't green. A warning stays until the city changes it.
+- **Weather:** the same 48 h window. The red line is the air temperature and the blue line the water's, on one scale. The dashed line is the wind, with its strongest hour still ahead labeled in knots. Blue bars are the chance of rain. The header shows the air temperature, the wind ("12 kt S", where it comes from, and an arrow for where it blows) and the sky now.
 
-- **Webcam (top-left, "SERC WEBCAM"):** tap it to show it over the whole photo area, tap again to shrink it back. Live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
+- **Webcam (top-left, "SERC webcam"):** tap it to show it over the whole photo area, tap again to shrink it back. Live, muted video from the South End Rowing Club rooftop camera at Aquatic Park (Hyde St Pier, Alcatraz behind). A still frame shows underneath while the video loads.
 
 Tide and weather are the same width. Data refreshes hourly; the charts redraw every minute. If something is missing or out of date, the bottom-right corner says so ([what it means](data-feeds.md#the-aquatic-park-api)).
 
