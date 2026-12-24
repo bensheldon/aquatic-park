@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.bensheldon
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "10.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -17,6 +18,8 @@ targets:
     sources: [AquaticPark, Shared]
     dependencies:
       - target: AquaticParkWidgets
+      # Embedded, so TestFlight delivers the watch app with the iPhone app.
+      - target: AquaticParkWatch
     entitlements:
       path: AquaticPark/AquaticPark.entitlements
       properties:
@@ -71,6 +74,69 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: false
         SKIP_INSTALL: true
+  # The watch app. It fetches the API itself, so it works without the iPhone. Its App Group has the
+  # same name as the iPhone's, but on the watch it's separate storage, shared with the complications.
+  AquaticParkWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - AquaticParkWatch
+      - AquaticParkWatchShared
+      - path: Shared
+        # Live Activities don't exist on the watch.
+        excludes: [ScheduleActivity.swift]
+      - AquaticPark/Resources/Assets.xcassets
+    dependencies:
+      - target: AquaticParkWatchWidgets
+    entitlements:
+      path: AquaticParkWatch/AquaticParkWatch.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.bensheldon.aquaticpark]
+    info:
+      path: AquaticParkWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Aquatic Park
+        APIBaseURL: "https://bensheldon.github.io/aquatic-park"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.bensheldon.aquaticpark
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: false
+        SKIP_INSTALL: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AquaticParkWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - AquaticParkWatchWidgets
+      - AquaticParkWatchShared
+      - path: Shared
+        # Live Activities don't exist on the watch.
+        excludes: [ScheduleActivity.swift]
+    entitlements:
+      path: AquaticParkWatchWidgets/AquaticParkWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.bensheldon.aquaticpark]
+    info:
+      path: AquaticParkWatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Aquatic Park
+        APIBaseURL: "https://bensheldon.github.io/aquatic-park"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.watchkitapp.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: false
+        SKIP_INSTALL: true
   AquaticParkTests:
     type: bundle.unit-test
     platform: iOS
@@ -101,3 +167,7 @@ schemes:
         AquaticParkUITests: [test]
     test:
       targets: [AquaticParkTests, AquaticParkUITests]
+  AquaticParkWatch:
+    build:
+      targets:
+        AquaticParkWatch: all

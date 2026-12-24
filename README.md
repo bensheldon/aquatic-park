@@ -11,7 +11,7 @@ Aquatic Park pulls data from NOAA predictions and models, municipal, and nonprof
 
 | Folder | What |
 | --- | --- |
-| [`ios/`](ios/) | Native SwiftUI iPhone app ([join the TestFlight beta](https://testflight.apple.com/join/CS7Xuk3d)) |
+| [`ios/`](ios/) | Native SwiftUI iPhone app, with an Apple Watch app and complications ([join the TestFlight beta](https://testflight.apple.com/join/CS7Xuk3d)) |
 | [`meta-portal/`](meta-portal/) | Android photo frame for a Meta Portal, with the tide, current, weather, water quality and webcam around the photos |
 | [`api/`](api/) | Rails + Parklife static JSON API on GitHub Pages; hourly data in the `data` branch |
 

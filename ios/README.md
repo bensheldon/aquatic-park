@@ -28,6 +28,20 @@ xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
+## Watch app
+
+The watch app and its complications are embedded in the iPhone app, so TestFlight delivers both. They need watchOS 10. They read the published API themselves, so they work without the iPhone nearby, and keep the last response for when they're offline. App Groups don't sync between devices: the watch uses the same App Group name, but it only shares data between the watch app and its complications.
+
+Building it, `bin/ci` included, needs Xcode's watchOS platform:
+
+```sh
+xcodebuild -downloadPlatform watchOS
+```
+
+To see the complications in a simulator, build the `AquaticParkWatch` scheme for a watch simulator, then add "Tide and current" to a face such as Modular. While we choose a design, the watch app's last page switches between the versions.
+
+Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C choice (the watch follows its own region).
+
 ## Layout
 
 | Path | What |
@@ -35,6 +49,10 @@ xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
 | `Shared/` | Code the app and the widgets both compile: the API parser, the saved responses, `Glance` (the conditions at a time) and the current's arrow |
 | `Shared/Parsers.swift` | Pure parsers for every feed, plus time helpers (all SF time) |
 | `AquaticParkWidgets/` | The home screen and lock screen widgets |
+| `Shared/TideCurrentWindow.swift` | What the watch's charts and timeline show, with no drawing, so the iPhone's unit tests cover it |
+| `AquaticParkWatch/` | The watch app |
+| `AquaticParkWatchWidgets/` | The watch's complications |
+| `AquaticParkWatchShared/` | Views that the watch app and its complications both draw |
 | `AquaticPark/Sources/DashboardStore.swift` | Fetches the feeds in parallel |
 | `AquaticPark/Sources/Charts.swift` | Tide, current, and weather charts (SwiftUI `Canvas`) |
 | `AquaticPark/Sources/WaterCard.swift` | Water temperature and quality |
