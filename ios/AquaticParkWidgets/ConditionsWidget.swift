@@ -194,14 +194,11 @@ struct ConditionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    /// The speed and arrow, the kind, and the next slack or peak.
+    /// The speed and kind, then the next slack or peak. No arrow: the kind and color say the
+    /// direction, and the room goes to the tide chart.
     private var currentSummary: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                Text("Aquatic Park").font(.caption).foregroundStyle(Palette.secondary)
-                Spacer(minLength: 4)
-                arrow(size: 24)
-            }
+            Text("Aquatic Park").font(.caption).foregroundStyle(Palette.secondary)
             // The number large, then "kt" and the kind ("Dying ebb") small beside it, on up to two
             // lines, all in the ebb or flood color. That leaves room for the tide chart.
             // Centered on the number, so one or two lines of small text balance against its height.
@@ -230,7 +227,8 @@ struct ConditionsWidgetView: View {
         let scale = family == .systemSmall ? 0.5 : 1
         return TideStrip(points: entry.tide, now: entry.date,
                          before: ConditionsEntry.tideBefore * scale, after: ConditionsEntry.tideAfter * scale)
-            .frame(height: family == .systemSmall ? 30 : 40)
+            // The small size's chart fills the room that's left, within limits.
+            .frame(minHeight: family == .systemSmall ? 30 : 40, maxHeight: family == .systemSmall ? 38 : 40)
             .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
     }
 
@@ -311,8 +309,8 @@ struct ConditionsWidgetView: View {
 
     private var kindColor: Color { g.direction == 0 ? Palette.primary : g.currentColor }
 
-    /// The Current tab's wavy arrow. On the lock screen the system tints it, so it's drawn as a
-    /// template there and in the current's color on the home screen.
+    /// The Current tab's wavy arrow, on the lock screen sizes. The system tints it there, so it's
+    /// drawn as a template.
     private func arrow(size: CGFloat) -> some View {
         let img = WavyArrow.image(direction: g.direction, color: UIColor(renderingMode == .fullColor ? g.currentColor : .white),
                                      size: size, tilt: g.tilt, length: g.length)
