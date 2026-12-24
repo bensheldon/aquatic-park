@@ -1,6 +1,6 @@
 # Development
 
-Paths and commands here are relative to `portal/`.
+Paths and commands here are relative to `meta-portal/`.
 
 ## Layout
 | Path | What |

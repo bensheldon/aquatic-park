@@ -8,7 +8,7 @@ A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, p
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
 - **Weather** (NWS gridpoint MTR/85,107): temperature line and chance-of-rain bars over the same window, plus an hourly strip with wind and sky.
 
-The feeds are the same ones the Portal photo frame uses (its `docs/data-feeds.md` describes them). None needs a key. The app fetches everything on launch, every hour while it's open, when it comes back after more than an hour, and on pull-to-refresh. Charts redraw every minute. If a feed fails, the rest still show, and the footer lists what's missing. Requests send a generic `User-Agent` (`AquaticParkSwim/1.0 (iOS)`), which api.weather.gov asks for.
+The feeds are the same ones the Portal photo frame uses ([`meta-portal/docs/data-feeds.md`](../meta-portal/docs/data-feeds.md) describes them). None needs a key. The app fetches everything on launch, every hour while it's open, when it comes back after more than an hour, and on pull-to-refresh. Charts redraw every minute. If a feed fails, the rest still show, and the footer lists what's missing. Requests send a generic `User-Agent` (`AquaticParkSwim/1.0 (iOS)`), which api.weather.gov asks for.
 
 ## Build
 

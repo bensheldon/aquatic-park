@@ -12,7 +12,7 @@ Aquatic Park pulls data from NOAA predictions and models, municipal, and nonprof
 | Folder | What |
 | --- | --- |
 | [`ios/`](ios/) | Native SwiftUI iPhone app ([join the TestFlight beta](https://testflight.apple.com/join/CS7Xuk3d)) |
-| [`portal/`](portal/) | Android photo frame for a Meta Portal, with the tide, current, weather, water quality and webcam around the photos |
+| [`meta-portal/`](meta-portal/) | Android photo frame for a Meta Portal, with the tide, current, weather, water quality and webcam around the photos |
 | [`api/`](api/) | Rails + Parklife static JSON API on GitHub Pages; hourly data in the `data` branch |
 
 The data feeds are all public (NOAA CO-OPS, National Weather Service, SFPUC via DataSF, Surfrider SF, SERC's YouTube stream). The iOS README lists them.
