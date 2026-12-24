@@ -93,12 +93,10 @@ struct SmallView: View {
         }
     }
 
-    /// "2.0 kt ebb · max ebb 2:49 pm", with each part in its color where the face allows it.
+    /// "2.0 kt ebb", in its color where the face allows it. The next event doesn't fit in the corner.
     private var label: Text {
-        let full = renderingMode == .fullColor, parts = g.inlineParts
-        return parts.indices.reduce(Text("")) { all, i in
-            all + Text(i == 0 ? "" : " · ") + Text(parts[i].text).foregroundColor(full ? parts[i].color : .white)
-        }
+        let now = g.inlineParts[0]
+        return Text(now.text).foregroundColor(renderingMode == .fullColor ? now.color : .white)
     }
 }
 
