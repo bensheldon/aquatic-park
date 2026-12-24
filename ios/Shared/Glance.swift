@@ -2,7 +2,7 @@ import Foundation
 
 /// The city's warning for the beach, from the API's `cityStatus`. It's in effect from the status's
 /// day in San Francisco until a newer status replaces it.
-enum BeachWarning: String {
+enum BeachWarning: String, Codable {
     case posted, discharge
 
     init?(status: String?, date: String?, at time: Date) {
@@ -107,6 +107,15 @@ struct Glance: Equatable {
     var nextText: String? {
         guard let next else { return nil }
         return "\(Self.name(next)) \(Self.clock(next.t))"
+    }
+
+    /// The lock screen's one line, longest first: "Posted · 1.3 kt flood · slack 3:40 pm". Where that
+    /// doesn't fit during a beach warning, the next slack or peak gives way.
+    var inlineTexts: [String] {
+        guard let speedText else { return [warning?.short ?? "Aquatic Park"] }
+        let now = direction == 0 ? "Slack" : "\(speedText) \(direction > 0 ? "flood" : "ebb")"
+        let full = [warning?.short, now, nextText?.lowercased()].compactMap { $0 }
+        return (warning == nil ? [full] : [full, Array(full.prefix(2))]).map { $0.joined(separator: " · ") }
     }
 
     /// An arrow pointing where the wind blows to ("↘" for a wind from the NW), as in the app.

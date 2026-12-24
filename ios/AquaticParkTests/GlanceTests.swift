@@ -110,6 +110,17 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual([BeachWarning.posted, .discharge].map(\.short), ["Posted", "Discharge"])
     }
 
+    func testTheLockScreenLineStartsWithTheBeachWarning() {
+        var g = Glance(at: sfTime("2026-12-24 12:00"), feeds: ParsedFeeds())
+        XCTAssertEqual(g.inlineTexts, ["Aquatic Park"])
+        g.warning = .posted
+        XCTAssertEqual(g.inlineTexts, ["Posted"])
+        g.current = 1.3; g.next = Event(t: sfTime("2026-12-24 15:40"), type: "slack", v: 0)
+        XCTAssertEqual(g.inlineTexts, ["Posted · 1.3 kt flood · slack 3:40\u{00A0}pm", "Posted · 1.3 kt flood"])
+        g.warning = nil
+        XCTAssertEqual(g.inlineTexts, ["1.3 kt flood · slack 3:40\u{00A0}pm"])
+    }
+
     @MainActor func testTheScheduleListSaysForecastAndTheBeachWarning() {
         var f = feeds
         f.hours = [HourForecast(t: at(0), temp: 60, wind: "NW 10", sky: "Sunny")]

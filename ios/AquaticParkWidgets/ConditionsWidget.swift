@@ -143,15 +143,24 @@ struct ConditionsWidgetView: View {
 
     // MARK: - Lock screen
 
-    /// The arrow over the speed.
+    /// The arrow over the speed. During a beach warning, "kt" moves beside the number
+    /// and the warning goes under them. The arrow is smaller then, which moves the warning up to
+    /// where the circle is wide enough for "Discharge".
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                arrow(size: 26)
-                Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
+                arrow(size: g.warning == nil ? 26 : 16)
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    if g.warning != nil { Text("kt").font(.system(size: 10)).foregroundStyle(.secondary) }
+                }
+                if let warning = g.warning {
+                    Text(warning.short).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                } else {
+                    Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
             }
         }
         .accessibilityLabel(accessibilitySummary)
@@ -161,7 +170,16 @@ struct ConditionsWidgetView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 arrow(size: 18)
-                Text(g.speedText ?? "No data").font(.headline)
+                Text(g.speedText ?? "No data").font(.headline).layoutPriority(1)
+                if let warning = g.warning {
+                    Spacer(minLength: 2)
+                    // The triangle and the word, since the system's tint hides colors.
+                    HStack(spacing: 2) {
+                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
+                        Text(warning.short)
+                    }
+                    .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
             Text(g.kind ?? "Current").font(.subheadline)
             if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary) }
@@ -171,15 +189,10 @@ struct ConditionsWidgetView: View {
         .accessibilityLabel(accessibilitySummary)
     }
 
-    /// One line above the clock: "1.3 kt flood · slack 3:40 pm".
+    /// One line above the clock: "1.3 kt flood · slack 3:40 pm", with any beach warning first.
     private var inline: some View {
-        Text(inlineText)
-    }
-
-    private var inlineText: String {
-        guard let speed = g.speedText else { return "Aquatic Park" }
-        let current = g.direction == 0 ? "Slack" : "\(speed) \(g.direction > 0 ? "flood" : "ebb")"
-        return [current, g.nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
+        ViewThatFits { ForEach(g.inlineTexts, id: \.self) { Text($0) } }
+            .accessibilityLabel(accessibilitySummary)
     }
 
     // MARK: - Home screen
@@ -194,14 +207,11 @@ struct ConditionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    /// The speed and arrow, the kind, and the next slack or peak.
+    /// The speed and kind, then the next slack or peak. No arrow: the kind and color say the
+    /// direction, and the room goes to the tide chart.
     private var currentSummary: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                Text("Aquatic Park").font(.caption).foregroundStyle(Palette.secondary)
-                Spacer(minLength: 4)
-                arrow(size: 24)
-            }
+            Text("Aquatic Park").font(.caption).foregroundStyle(Palette.secondary)
             // The number large, then "kt" and the kind ("Dying ebb") small beside it, on up to two
             // lines, all in the ebb or flood color. That leaves room for the tide chart.
             // Centered on the number, so one or two lines of small text balance against its height.
@@ -230,7 +240,8 @@ struct ConditionsWidgetView: View {
         let scale = family == .systemSmall ? 0.5 : 1
         return TideStrip(points: entry.tide, now: entry.date,
                          before: ConditionsEntry.tideBefore * scale, after: ConditionsEntry.tideAfter * scale)
-            .frame(height: family == .systemSmall ? 30 : 40)
+            // The small size's chart fills the room that's left, within limits.
+            .frame(minHeight: family == .systemSmall ? 30 : 40, maxHeight: family == .systemSmall ? 38 : 40)
             .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
     }
 
@@ -311,8 +322,8 @@ struct ConditionsWidgetView: View {
 
     private var kindColor: Color { g.direction == 0 ? Palette.primary : g.currentColor }
 
-    /// The Current tab's wavy arrow. On the lock screen the system tints it, so it's drawn as a
-    /// template there and in the current's color on the home screen.
+    /// The Current tab's wavy arrow, on the lock screen sizes. The system tints it there, so it's
+    /// drawn as a template.
     private func arrow(size: CGFloat) -> some View {
         let img = WavyArrow.image(direction: g.direction, color: UIColor(renderingMode == .fullColor ? g.currentColor : .white),
                                      size: size, tilt: g.tilt, length: g.length)
@@ -322,8 +333,9 @@ struct ConditionsWidgetView: View {
     }
 
     private var accessibilitySummary: String {
-        guard let speed = g.speedText else { return "No current data" }
-        return [g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
+        let warning = g.warning.map { "Beach warning: \($0.name)" }
+        guard let speed = g.speedText else { return [warning, "No current data"].compactMap { $0 }.joined(separator: ", ") }
+        return [warning, g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

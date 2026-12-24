@@ -275,7 +275,7 @@ final class ScheduleTests: XCTestCase {
             let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: false)
             XCTAssertEqual(t, start)
             XCTAssertEqual(SchedulePlanner.header(start: start, startText: "4:00\u{00A0}pm", time: t, current: false, stale: false),
-                           .init(caption: "Scheduled", time: "4:00\u{00A0}pm", subtitle: nil))
+                           .init(caption: "Scheduled", time: "4:00\u{00A0}pm", subtitle: nil, ahead: true))
         }
     }
 
@@ -377,8 +377,35 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(c.speedText, "1.2 kt")
         XCTAssertEqual(c.windText, "10 kt")
         XCTAssertFalse(ScheduleConditions(Glance(at: t0 + 3 * 3600, feeds: f), fahrenheit: true).covered)
+        XCTAssertNil(c.warning)
+        f.cityStatus = "discharge"
+        XCTAssertEqual(ScheduleConditions(Glance(at: t0 + 3600, feeds: f), fahrenheit: true).warning, .discharge)
+        XCTAssertEqual(ScheduleConditions(Glance(at: t0 + 3 * 3600, feeds: f), fahrenheit: true).warning, .discharge, "shows even where the current doesn't reach")
     }
 
+    /// A Live Activity already running when the app updates keeps the state an older build saved.
+    func testAnActivityFromBuild37StillDecodes() throws {
+        let old = #"{"speedText":"1.2 kt","kind":"Building flood","direction":1,"tilt":30,"length":0.8,"next":"Slack 3:40 pm","waterTempF":58,"windKt":12,"windFrom":"NW","windArrow":"↘","fahrenheit":true,"time":820000000}"#
+        let c = try JSONDecoder().decode(ScheduleConditions.self, from: Data(old.utf8))
+        XCTAssertEqual(c.speedText, "1.2 kt")
+        XCTAssertNil(c.warning)
+        XCTAssertEqual([c.windText, c.shortWindText], ["12 kt NW ↘", "12 kt ↘"])
+        var new = c; new.warning = .posted
+        XCTAssertEqual(try JSONDecoder().decode(ScheduleConditions.self, from: JSONEncoder().encode(new)), new)
+    }
+
+    func testAScheduledActivitysWaterTemperatureIsAForecastUntilTheStart() {
+        let start = sf(2026, 12, 22, 16)
+        var c = ScheduleConditions(Glance(at: start, feeds: ParsedFeeds()), fahrenheit: true)
+        c.waterTempF = 58
+        func text(current: Bool, time: Date, stale: Bool) -> String? {
+            c.waterText(ahead: SchedulePlanner.header(start: start, startText: "4:00 pm", time: time, current: current, stale: stale).ahead)
+        }
+        XCTAssertEqual(text(current: false, time: start, stale: false), "Forecast 58°F")
+        XCTAssertEqual(text(current: false, time: start, stale: true), "58°F", "iOS marks it stale at the start")
+        XCTAssertEqual(text(current: true, time: start - 7200, stale: false), "58°F", "Now")
+        XCTAssertEqual(text(current: false, time: start + 3600, stale: false), "58°F", "after the start")
+    }
 }
 
 /// Day files for swims beyond v1/latest.json (ios/BEHAVIOR.md, "Swims").
