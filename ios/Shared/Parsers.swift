@@ -148,7 +148,8 @@ enum Parsers {
 
     // MARK: - NWS
 
-    /// Observations before the first forecast hour, followed by the forecast.
+    /// The station's temperatures before the first forecast hour, followed by the forecast. The API's
+    /// forecast series starts 48 hours back, so past temperatures are usually forecast values too.
     static func mergeTemps(observed: [Point], forecast: [Point]) -> [Point] {
         let first = forecast.first?.t ?? .distantFuture
         return observed.filter { $0.t < first } + forecast
@@ -252,7 +253,9 @@ extension ParsedFeeds {
             airQuality = points(w["airQuality"])
         }
         if let q = o["quality"] as? [String: Any] {
-            cityStatus = (q["cityStatus"] as? [String: Any])?["status"] as? String
+            let status = q["cityStatus"] as? [String: Any]
+            cityStatus = status?["status"] as? String
+            cityStatusDate = status?["date"] as? String
             if let c = q["citySample"] as? [String: Any], let value = c["value"] as? String {
                 citySample = CitySample(value: value, date: c["date"] as? String ?? "", over: c["over"] as? Bool ?? false)
             }

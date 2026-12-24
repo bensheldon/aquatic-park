@@ -60,7 +60,11 @@ extension Glance {
 
     var aqiColor: Color? { aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) } }
 
-    var qualityColor: Color? { quality.map { $0.over ? Palette.red : Palette.green } }
+    /// The beach warning's color while there is one, or the water quality sample's.
+    var qualityColor: Color? {
+        if let warning { return warning == .posted ? Palette.amber : Palette.red }
+        return quality.map { $0.over ? Palette.red : Palette.green }
+    }
 
     var accessibilitySummary: String {
         guard let speed = speedText else { return "No current data" }

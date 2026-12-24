@@ -88,6 +88,11 @@ struct WaterCard: View {
     }
 }
 
+extension BeachWarning {
+    /// The same colors as the weather and water tab's icon.
+    var color: Color { self == .posted ? Palette.amber : Palette.red }
+}
+
 /// One overall water-quality verdict from the city's posting status, its latest sample, and Surfrider.
 enum WaterQuality {
     case good, caution, unsafe, unknown

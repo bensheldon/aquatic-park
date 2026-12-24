@@ -186,7 +186,11 @@ struct ConditionsWidgetView: View {
                 currentSummary
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
-                    row("Quality", g.qualityText, dot: g.qualityColor)
+                    if let warning = g.warning {
+                        row("Beach", warning.short, dot: g.qualityColor)
+                    } else {
+                        row("Quality", g.qualityText, dot: g.qualityColor)
+                    }
                     row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
                     // The tide is the chart along the bottom.
                     row("Air", g.aqi.map { "AQI \($0)" }, dot: g.aqiColor)
@@ -218,7 +222,10 @@ struct ConditionsWidgetView: View {
                     }
                 }
                 // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
-                if let q = g.quality {
+                // A beach warning takes its place.
+                if let warning = g.warning {
+                    Dotted(warning.short, dot: g.qualityColor)
+                } else if let q = g.quality {
                     Dotted("\(q.value) MPN", dot: g.qualityColor, lessThanSize: 7)
                 }
             }

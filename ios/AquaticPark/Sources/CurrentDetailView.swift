@@ -152,9 +152,10 @@ struct CurrentDetailView: View {
     /// The water and weather values at the selected time, one per line: the water first, then the air.
     private var conditionsReadout: some View {
         let hour = store.hours.last(where: { $0.t <= time })
-        let h = store.waterTempHistory
-        let water = h.last.map { last in time >= last.t ? last.v : Parsers.interp(h, at: time) }
-        let air = store.tempF.isEmpty ? nil : Parsers.interp(store.tempF, at: time)
+        // Left out where the data doesn't reach, so "Forecast" is never said of a time with no forecast.
+        let water = Temperature.at(time, in: store.waterTempHistory, grace: 3 * 3600)
+        let air = Temperature.at(time, in: store.tempF)
+        let ahead = Scrub.isAhead(time, now: AppClock.now())
         let rain = store.rainPct.isEmpty ? nil : Parsers.interp(store.rainPct, at: time)
         let wind = store.windMph.isEmpty ? nil : Parsers.knots(Parsers.interp(store.windMph, at: time))
         // NWS gives the direction the wind blows FROM.
@@ -169,7 +170,7 @@ struct CurrentDetailView: View {
                     Text(hour.sky).fontWeight(.semibold).foregroundStyle(Palette.primary)
                 }
             }
-            if let air { row("Air temperature", Text(Temperature.degrees(air, fahrenheit: fahrenheit)), Palette.tempLabel) }
+            if let air { row("Air temperature", Text(Temperature.text(air, fahrenheit: fahrenheit, ahead: ahead)), Palette.tempLabel) }
             if let wind {
                 HStack(spacing: 4) {
                     Text("Wind").foregroundStyle(Palette.secondary)
@@ -192,7 +193,7 @@ struct CurrentDetailView: View {
                 row("Air quality", Text("AQI \(Int(aqi.rounded())) · \(AirQualityCategory(aqi: aqi).name)"), Palette.aqi(AirQualityCategory(aqi: aqi)))
             }
             if let water {
-                row("Water temperature", Text(Temperature.degrees(water, digits: 1, fahrenheit: fahrenheit)), Palette.waterTemp)
+                row("Water temperature", Text(Temperature.text(water, digits: 1, fahrenheit: fahrenheit, ahead: ahead)), Palette.waterTemp)
                     .padding(.top, 10)
             }
             qualityRows
@@ -203,17 +204,21 @@ struct CurrentDetailView: View {
     /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
     /// old it was then.
     @ViewBuilder private var qualityRows: some View {
+        let warning = BeachWarning(status: store.cityStatus, date: store.cityStatusDate, at: time)
+        // During a beach warning, a sample that passed isn't green.
+        let passed = warning == nil ? Palette.green : Palette.primary
         let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
         let surfrider: (value: Double, date: String, color: Color)? = {
             guard let s = store.surfrider, let v = s.value, let date = s.date,
                   QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
-            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : Palette.green)
+            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed)
         }()
+        if let warning { row("Beach warning", Text(warning.name), warning.color) }
         // Dates are yyyy-MM-dd, so they compare as text.
         if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
             sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true)
         } else if let city {
-            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : Palette.green, first: true)
+            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true)
         }
     }
 
