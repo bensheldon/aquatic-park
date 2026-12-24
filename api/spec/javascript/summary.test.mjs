@@ -2,7 +2,7 @@
 // (ios/AquaticParkTests/ConditionsSummaryTests.swift). Run with: node --test spec/javascript
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summary, currentText, skyText, waterTempText, airTempText, qualityText, usesFahrenheit, toggledUnit } from "../../public/summary.js";
+import { summary, currentText, skyText, waterTempText, airTempText, qualityText, warningText, inputs as fromAPI, usesFahrenheit, toggledUnit } from "../../public/summary.js";
 
 // A San Francisco time on 2026-12-xx (PST, UTC-8).
 const at = (day, hour, minute = 0) => new Date(Date.UTC(2026, 11, day, hour + 8, minute));
@@ -93,4 +93,35 @@ test("the weather says the cloud cover", () => {
 test("leaves out what the data does not cover", () => {
   const empty = { current: [], events: [], hours: [], rainPct: [], windMph: [], tempF: [], waterTemp: [], citySamples: [], airQuality: [] };
   assert.deepEqual(summary(empty, at(19, 11)), []);
+});
+
+test("a beach warning comes first and the summary never says good", () => {
+  for (const [status, name] of [["posted", "Posted"], ["discharge", "Sewage discharge"]]) {
+    const d = { ...inputs(), cityStatus: { status, date: "2026-12-19" }, airQuality: [p(at(19, 0), 40), p(at(20, 23), 40)] };
+    const s = summary(d, at(19, 11)).map(plain);
+    assert.equal(s[0], `Beach warning: ${name}, as of today.`);
+    assert.equal(s.at(-1), "Water quality is 10 MPN, tested 5 days ago by SFPUC. Air quality is AQI 40.");
+    assert.doesNotMatch(s.join(" "), /good/i);
+    assert.equal(plain(warningText(d, at(20, 11))), `Beach warning: ${name}, as of 1 day ago.`);
+    assert.equal(warningText(d, at(18, 23)), null, "before the warning's day");
+  }
+});
+
+test("a poor sample stays poor during a beach warning", () => {
+  const d = { ...inputs(), cityStatus: { status: "posted", date: "2026-12-19" }, citySamples: [{ value: "200", date: "2026-12-18", over: true }] };
+  assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is poor at 200 MPN, tested 1 day ago by SFPUC.");
+});
+
+test("no beach warning when the status is safe or missing", () => {
+  for (const cityStatus of [{ status: "safe", date: "2026-12-19" }, null, undefined]) {
+    const d = { ...inputs(), cityStatus };
+    assert.equal(warningText(d, at(19, 11)), null);
+    assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is good at 10 MPN, tested 5 days ago by SFPUC.");
+  }
+});
+
+test("reads the beach status from the API", () => {
+  const cityStatus = { status: "posted", date: "2026-12-19" };
+  assert.deepEqual(fromAPI({ quality: { cityStatus } }).cityStatus, cityStatus);
+  assert.equal(warningText({ ...inputs(), cityStatus: { status: "posted" } }, at(19, 11)), "Beach warning: Posted.", "a warning without a date still shows");
 });
