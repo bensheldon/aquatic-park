@@ -7,11 +7,18 @@ struct Dotted: View {
     let dot: Color?
     /// The "<"'s size, to suit the text around it.
     var lessThanSize: CGFloat = 9
-    init(_ text: String, dot: Color?, lessThanSize: CGFloat = 9) { self.text = text; self.dot = dot; self.lessThanSize = lessThanSize }
+    /// A symbol in the status color, in place of the circle.
+    var symbol: String?
+    init(_ text: String, dot: Color?, lessThanSize: CGFloat = 9, symbol: String? = nil) {
+        self.text = text; self.dot = dot; self.lessThanSize = lessThanSize; self.symbol = symbol
+    }
 
     var body: some View {
         HStack(spacing: 3) {
-            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            if let dot {
+                if let symbol { QualitySymbol.image(symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(dot) }
+                else { Circle().fill(dot).frame(width: 7, height: 7) }
+            }
             label.foregroundStyle(Palette.primary)
         }
     }

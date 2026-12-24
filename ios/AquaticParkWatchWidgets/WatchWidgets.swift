@@ -6,6 +6,7 @@ struct AquaticParkWatchWidgets: WidgetBundle {
     var body: some Widget {
         TideCurrentComplication()
         SmallComplication()
+        WaterAirComplication()
     }
 }
 
@@ -14,13 +15,13 @@ struct MomentEntry: TimelineEntry {
     var date: Date { moment.time }
 }
 
-/// One request for both complications: they ask for their timelines at about the same time.
+/// One request for all the complications: they ask for their timelines at about the same time.
 actor FeedLoader {
     static let shared = FeedLoader()
     private var loading: Task<ParsedFeeds, Never>?
 
     func load() async -> ParsedFeeds {
-        // The watch app or the other complication just got it.
+        // The watch app or another complication just got it.
         if let key = API.latestURL?.absoluteString, let at = ResponseCache.savedAt(key), Date.now.timeIntervalSince(at) < 300 {
             let saved = LatestFeed.saved()
             if saved.current != nil { return saved }
@@ -62,6 +63,8 @@ struct MomentProvider: TimelineProvider {
         f.currentEvents = [-8.0, -5, -2, 1, 4, 7, 10, 13, 16, 19].enumerated().map { i, h in
             i % 2 == 0 ? Event(t: at(h), type: "slack", v: 0) : Event(t: at(h), type: i % 4 == 1 ? "flood" : "ebb", v: i % 4 == 1 ? 2.1 : -2.1)
         }
+        f.citySamples = [CitySample(value: "10", date: DayFeed.date(of: now), over: false)]; f.citySample = f.citySamples?.first
+        f.airQuality = [Point(t: at(-1), v: 38), Point(t: at(20), v: 38)]
         return MomentEntry(moment: WatchMoment(at: now, feeds: f))
     }
 }
@@ -84,6 +87,17 @@ struct SmallComplication: Widget {
         }
         .configurationDisplayName("Current")
         .description("The current now, and the next slack or max.")
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
+struct WaterAirComplication: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "WaterAir", provider: MomentProvider()) { entry in
+            WaterAirView(glance: entry.moment.glance).containerBackground(.black, for: .widget)
+        }
+        .configurationDisplayName("Water and air quality")
+        .description("The city's latest water sample or beach warning, and the AQI.")
         .supportedFamilies([.accessoryCircular])
     }
 }

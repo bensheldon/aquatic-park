@@ -77,7 +77,7 @@ final class TideCurrentWindowTests: XCTestCase {
         var g = Glance.sample
         func rows(ahead: Bool = false) -> [WatchRow] { g.watchRows(ahead: ahead, fahrenheit: true) }
         XCTAssertEqual(rows().map(\.label), ["Water", "Quality", "Air", "Wind", "AQI"])
-        XCTAssertEqual(rows().last, WatchRow(label: "AQI", value: "38", dot: Palette.aqi(.good)))
+        XCTAssertEqual(rows().last, WatchRow(label: "AQI", value: "38", dot: Palette.aqi(.good), symbol: QualitySymbol.air))
         XCTAssertEqual(rows(ahead: true)[0].value, "Forecast 56.5°F")
         XCTAssertEqual(rows(ahead: true)[3].value?.hasPrefix("12 kt"), true)
         g.warning = .posted

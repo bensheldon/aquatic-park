@@ -9,13 +9,15 @@ enum QualitySymbol {
 /// The water quality over the air quality, for the watch's small complication.
 struct WaterAir: Equatable {
     struct Half: Equatable {
-        /// Nil shows as a gray dash: there's no data, or it's too old.
+        /// Nil shows as a gray dash: there's no data, or the sample is too old to go by.
         var text: String?
         var color: Color = Palette.secondary
         /// Bad results fill their half, so they stand out on faces with one color too.
         var bad = false
-        /// "Posted" or "Unsafe" stands in for the water's number.
+        /// A beach warning: "Unsafe" stands in for the water's number.
         var warning = false
+        /// "3d ago" or "today": how old the water's sample is. The air has none.
+        var age: String?
     }
 
     var water = Half()
@@ -25,11 +27,12 @@ struct WaterAir: Equatable {
     static let oldestSample = 10
 
     init(_ g: Glance) {
-        if let warning = g.warning, let color = g.qualityColor {
-            // "Discharge" doesn't fit.
-            water = Half(text: warning == .posted ? "Posted" : "Unsafe", color: color, bad: true, warning: true)
-        } else if let q = g.quality, let color = g.qualityColor, let days = Parsers.daysAgo(q.date, now: g.time), days <= Self.oldestSample {
-            water = Half(text: Self.short(q.value), color: color, bad: q.over)
+        if g.warning != nil, let color = g.qualityColor {
+            // The same word for either warning. The color, and VoiceOver, say which it is.
+            water = Half(text: "Unsafe", color: color, bad: true, warning: true)
+        } else if let q = g.quality, let color = g.qualityColor, let days = Parsers.daysAgo(q.date, now: g.time) {
+            let age = days <= 0 ? "today" : "\(days)d ago"
+            water = days > Self.oldestSample ? Half(age: age) : Half(text: Self.short(q.value), color: color, bad: q.over, age: age)
         }
         if let aqi = g.aqi, let color = g.aqiColor { air = Half(text: "\(aqi)", color: color, bad: aqi > 100) }
     }
@@ -43,8 +46,13 @@ struct WaterAir: Equatable {
 
     /// What VoiceOver says.
     static func spoken(_ g: Glance) -> String {
-        let w = WaterAir(g)
-        let water = g.warning.map { "Beach warning: \($0.name)" } ?? (w.water.text == nil ? "No recent water quality" : "Water quality \(g.qualityText ?? "")")
-        return [water, g.aqi.map { "AQI \($0)" } ?? "No air quality"].joined(separator: ", ")
+        [g.warning.map { "Beach warning: \($0.name)" } ?? spokenSample(g) ?? "No water quality", g.aqiSpoken ?? "No air quality"].joined(separator: ", ")
+    }
+
+    /// "Water quality 52 MPN, good, sampled 3 days ago", or only the age of one that's too old.
+    private static func spokenSample(_ g: Glance) -> String? {
+        guard let q = g.quality, let good = g.qualitySpoken, let days = Parsers.daysAgo(q.date, now: g.time) else { return nil }
+        let sampled = days <= 0 ? "sampled today" : "sampled \(days) day\(days == 1 ? "" : "s") ago"
+        return days > oldestSample ? "No recent water quality, last \(sampled)" : "\(good), \(sampled)"
     }
 }

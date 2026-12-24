@@ -200,7 +200,7 @@ private struct WaterPage: View {
     private func row(_ r: WatchRow) -> some View {
         HStack(spacing: 6) {
             Text(r.label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading)
-            Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13)
+            Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13, symbol: r.symbol)
                 .font(.system(size: 18, weight: .medium, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .combine)
