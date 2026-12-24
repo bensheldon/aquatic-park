@@ -28,16 +28,16 @@ struct WideView: View {
             } else {
                 // Each line is the first of these that fits, so nothing is cut off.
                 ViewThatFits(in: .horizontal) {
-                    now(18); now(17); now(16); now(15)
-                    now(16, water: false); now(15, water: false); now(14, water: false); now(smallestText, water: false)
+                    // The water temperature always shows.
+                    now(18); now(17); now(16); now(15); now(14); now(13); now(smallestText)
+                    now(smallestText, tracking: -0.4)
                 }
                 // Into the empty space above and below the lines' letters.
                 TideCurrentChart(window: moment.chart).padding(.top, -1).padding(.bottom, -3)
                 ViewThatFits(in: .horizontal) {
                     next(14); next(13); next(smallestText)
-                    next(13, direction: false); next(smallestText, direction: false)
                     next(14, speed: false); next(13, speed: false); next(smallestText, speed: false)
-                    next(13, direction: false, speed: false); next(smallestText, direction: false, speed: false)
+                    next(14, direction: false, speed: false); next(13, direction: false, speed: false); next(smallestText, direction: false, speed: false)
                     next(smallestText, direction: false, speed: false, half: false)
                 }
             }
@@ -49,11 +49,11 @@ struct WideView: View {
     }
 
     /// "2.0 kt building ebb   59°"
-    private func now(_ size: CGFloat, water: Bool = true) -> some View {
-        HStack(spacing: 4) {
-            Text(g.nowText).foregroundStyle(full ? g.currentColor : .white).widgetAccentable()
-            if water, let w = g.waterTempF {
-                Spacer(minLength: 6)
+    private func now(_ size: CGFloat, tracking: CGFloat = 0) -> some View {
+        HStack(spacing: 0) {
+            Text(g.nowText).tracking(tracking).foregroundStyle(full ? g.currentColor : .white).widgetAccentable()
+            if let w = g.waterTempF {
+                Spacer(minLength: 7)
                 Text("\(Int(Temperature.value(w, fahrenheit: fahrenheit).rounded()))°").foregroundStyle(plain)
             }
         }
