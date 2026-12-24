@@ -135,19 +135,26 @@ struct RoundView: View {
 }
 
 /// The water quality over the air quality, for the small slot. A bad result fills its half.
+/// The water's half is a little taller, for the sample's age under its number.
 struct WaterAirView: View {
     let glance: Glance
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.isLuminanceReduced) private var dimmed
     private var full: Bool { renderingMode == .fullColor }
 
+    /// The only text under 12 points: at 7 its letters run together, and 9 nearly touches the edge at 40 mm.
+    private static let ageSize: CGFloat = 8
+    private static let iconWidth: CGFloat = 9.5, iconGap: CGFloat = 1.5
+    /// A digit's height, as a share of its font's size.
+    private static let cap: CGFloat = 0.705
+
     var body: some View {
         let halves = WaterAir(glance)
         GeometryReader { geo in
-            let d = min(geo.size.width, geo.size.height)
-            VStack(spacing: 1.5) {
-                half(halves.water, QualitySymbol.water, d, top: true)
-                half(halves.air, QualitySymbol.air, d, top: false)
+            let d = min(geo.size.width, geo.size.height), split: CGFloat = 1.5, waterHeight = d * 0.565 - split / 2
+            VStack(spacing: split) {
+                half(halves.water) { water(halves.water, d, waterHeight) }.frame(height: waterHeight)
+                half(halves.air) { air(halves.air, d) }.frame(height: d - split - waterHeight)
             }
             .frame(width: d, height: d).clipShape(Circle())
             .frame(width: geo.size.width, height: geo.size.height)
@@ -156,42 +163,64 @@ struct WaterAirView: View {
         .accessibilityLabel(WaterAir.spoken(glance))
     }
 
-    @ViewBuilder private func half(_ h: WaterAir.Half, _ symbol: String, _ d: CGFloat, top: Bool) -> some View {
-        let color = full ? h.color : .white.opacity(h.text == nil ? 0.6 : 1)
-        // The value sits toward the circle's middle, where it's widest.
-        let y = (d < 49 ? 2.4 : 3) * (top ? 1 : -1)
+    @ViewBuilder private func half(_ h: WaterAir.Half, @ViewBuilder _ content: () -> some View) -> some View {
         if h.bad {
             // The value is cut out of the fill, because a tinted face would draw both in one color.
             ZStack {
-                Rectangle().fill(color.opacity(dimmed ? 0.8 : 1))
-                value(h, symbol, d).offset(y: h.warning ? (d < 49 ? 4.8 : 4.6) : y).blendMode(.destinationOut)
+                Rectangle().fill(full ? h.color : .white).opacity(dimmed ? 0.8 : 1)
+                content().blendMode(.destinationOut)
             }
             .compositingGroup().widgetAccentable()
         } else {
             ZStack {
                 AccessoryWidgetBackground()
-                value(h, symbol, d).offset(y: y).foregroundStyle(color).widgetAccentable()
+                content().foregroundStyle(full ? h.color : .white).widgetAccentable()
             }
         }
     }
 
-    @ViewBuilder private func value(_ h: WaterAir.Half, _ symbol: String, _ d: CGFloat) -> some View {
-        let size: CGFloat = d < 49 ? smallestText : 15
+    /// The number, with the sample's age right under it, both placed up from the bottom of the half.
+    @ViewBuilder private func water(_ h: WaterAir.Half, _ d: CGFloat, _ height: CGFloat) -> some View {
+        let compact = d < 49
         if h.warning {
-            Text(h.text ?? "").font(boldFont(smallestText)).tracking(-0.6).fixedSize()
+            Text(h.text ?? "").font(boldFont(smallestText)).tracking(-0.6).fixedSize().position(x: d / 2, y: height - (compact ? 7.5 : 9.5))
+        } else if let age = h.age {
+            let text = h.text ?? "–", faint = h.text == nil && !full
+            let ageHeight = Self.ageSize * Self.cap, bottom: CGFloat = compact ? 2.1 : 2.6
+            let baseline = height - bottom - ageHeight - (compact ? 1.7 : 2.2)
+            let fit = Self.fit(text, compact) { Self.chord(baseline - $0 + 0.8, d) - 1.5 }
+            value(text, fit, QualitySymbol.water, d, y: baseline - fit.size * Self.cap / 2).opacity(faint ? 0.6 : 1)
+            Text(age).font(.system(size: Self.ageSize, weight: .bold)).fixedSize().opacity(faint ? 0.85 : 1)
+                .position(x: d / 2, y: height - bottom - ageHeight / 2)
         } else {
-            // Four digits have no room for the symbol.
-            ViewThatFits(in: .horizontal) {
-                ForEach([size, 14, 13].filter { $0 <= size }, id: \.self) { size in
-                    HStack(spacing: 1.5) {
-                        Image(systemName: symbol).font(.system(size: 8.5, weight: .bold))
-                        Text(h.text ?? "–").font(boldFont(size))
-                    }
-                }
-                Text(h.text ?? "–").font(boldFont(size))
-                Text(h.text ?? "–").font(boldFont(smallestText))
-            }
-            .lineLimit(1).frame(width: d * (d < 49 ? 0.85 : 0.81))
+            value("–", (compact ? smallestText : 15, true), QualitySymbol.water, d, y: height / 2 + 1).opacity(full ? 1 : 0.6)
         }
+    }
+
+    private func air(_ h: WaterAir.Half, _ d: CGFloat) -> some View {
+        let compact = d < 49, top: CGFloat = compact ? 2.4 : 3, start = d * 0.565 + 0.75 + top, text = h.text ?? "–"
+        let fit = Self.fit(text, compact) { Self.chord(d - start - $0 + 0.8, d) - 1 }
+        return value(text, fit, QualitySymbol.air, d, y: top + fit.size * Self.cap / 2).opacity(h.text == nil && !full ? 0.6 : 1)
+    }
+
+    private func value(_ text: String, _ fit: (size: CGFloat, icon: Bool), _ symbol: String, _ d: CGFloat, y: CGFloat) -> some View {
+        HStack(spacing: Self.iconGap) {
+            if fit.icon { QualitySymbol.image(symbol).font(.system(size: 8.5, weight: .bold)).frame(width: Self.iconWidth) }
+            Text(text).font(boldFont(fit.size))
+        }
+        .fixedSize().position(x: d / 2, y: y)
+    }
+
+    /// How wide the circle is, this far in from its top or bottom.
+    private static func chord(_ y: CGFloat, _ d: CGFloat) -> CGFloat { 2 * max(0, y * (d - y)).squareRoot() }
+
+    /// The biggest text that fits with its icon, or else without it. `room` takes the digits' height.
+    private static func fit(_ text: String, _ compact: Bool, room: (CGFloat) -> CGFloat) -> (size: CGFloat, icon: Bool) {
+        let sizes: [CGFloat] = compact ? [smallestText] : [15, 14, 13, smallestText]
+        func fits(_ size: CGFloat, _ extra: CGFloat) -> Bool {
+            (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .semibold)]).width + extra <= room(size * cap)
+        }
+        if let size = sizes.first(where: { ($0 > smallestText || compact) && fits($0, iconWidth + iconGap) }) { return (size, true) }
+        return (sizes.first { fits($0, 0) } ?? smallestText, false)
     }
 }

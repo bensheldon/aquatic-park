@@ -52,6 +52,6 @@ adb shell am start -n home.portal.frame/.FrameActivity
 ## Info bar data sources
 Since December 2026 everything except the photos and the webcam's pictures comes from the Aquatic Park API; see [data feeds](../docs/data-feeds.md). Before that, the frame fetched each source itself. Two things changed with the move:
 - Currents: from North Point, Pier 35 (SFB1205, 12 ft) to southwest of Alcatraz (SFB1204, 2 ft), the station the iPhone app uses.
-- Water temperature: from the nearest working sensor (Alameda, which runs warmer) to NOAA's Bay model at Pier 41, a forecast. The Golden Gate sensor (9414290) had reported nothing since at least 2026-10-01.
+- Water temperature: from the nearest working sensor (Alameda, which runs warmer) to NOAA's Bay model at Pier 41. The Golden Gate sensor (9414290) had reported nothing since at least 2026-10-01.
 
 - Webcam: SERC rooftop cam, YouTube live `SRke6xyWHwU` (from https://serc.com/webcam → serc-live-webcam.ps-07f.workers.dev/embed). See gotchas for how it's made to play.

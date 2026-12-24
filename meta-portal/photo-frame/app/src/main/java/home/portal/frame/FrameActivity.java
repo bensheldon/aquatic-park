@@ -111,7 +111,7 @@ public class FrameActivity extends Activity {
     back = newImageView();
     front = newImageView();
     empty = new TextView(this);
-    empty.setTextColor(Color.GRAY);
+    empty.setTextColor(Palette.SECONDARY);
     empty.setTextSize(20);
     empty.setPadding(48, 48, 48, 48);
     empty.setText("No photos or videos yet.\n\nScan the QR code with your phone to add some.");
@@ -140,10 +140,9 @@ public class FrameActivity extends Activity {
     FrameLayout camPanel = new FrameLayout(this);
     camPanel.setBackgroundColor(Color.BLACK);
     TextView camLabel = new TextView(this);
-    camLabel.setText("SERC WEBCAM");
-    camLabel.setTextColor(Color.rgb(0x9A, 0x9A, 0x9A));
-    camLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15);
-    camLabel.setLetterSpacing(0.06f);
+    camLabel.setText("SERC webcam");
+    camLabel.setTextColor(Palette.SECONDARY);
+    camLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16);
     camLabel.setIncludeFontPadding(false);
     FrameLayout.LayoutParams labelLp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -166,7 +165,7 @@ public class FrameActivity extends Activity {
     // While big, a "Minimize" button fills the webcam's usual spot.
     TextView minimize = new TextView(this);
     minimize.setText("Minimize");
-    minimize.setTextColor(Color.rgb(0xDA, 0xDA, 0xDA));
+    minimize.setTextColor(Palette.PRIMARY);
     minimize.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18);
     minimize.setGravity(Gravity.CENTER);
     android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();

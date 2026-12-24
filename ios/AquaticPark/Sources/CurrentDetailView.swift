@@ -190,7 +190,9 @@ struct CurrentDetailView: View {
                 row("Cloud cover", Text("\(Int(clouds.rounded()))%"), Palette.primary)
             }
             if let aqi {
-                row("Air quality", Text("AQI \(Int(aqi.rounded())) · \(AirQualityCategory(aqi: aqi).name)"), Palette.aqi(AirQualityCategory(aqi: aqi)))
+                let category = AirQualityCategory(aqi: aqi)
+                row("Air quality", Text("\(QualitySymbol.image(QualitySymbol.air)) AQI \(Int(aqi.rounded())) · \(category.name)")
+                    .accessibilityLabel("AQI \(Int(aqi.rounded())), \(category.name)"), Palette.aqi(category))
             }
             if let water {
                 row("Water temperature", Text(Temperature.text(water, digits: 1, fahrenheit: fahrenheit, ahead: ahead)), Palette.waterTemp)
@@ -216,14 +218,15 @@ struct CurrentDetailView: View {
         if let warning { row("Beach warning", Text(warning.name), warning.color) }
         // Dates are yyyy-MM-dd, so they compare as text.
         if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
-            sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true)
+            sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true, icon: warning == nil)
         } else if let city {
-            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true)
+            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true, icon: warning == nil)
         }
     }
 
-    /// `first`: only the first sample's line says "Water quality".
-    private func sampleRow(_ label: String, value: String, date: String, color: Color, first: Bool) -> some View {
+    /// `first`: only the first sample's line says "Water quality". `icon`: left out during a beach
+    /// warning, whose own line comes first.
+    private func sampleRow(_ label: String, value: String, date: String, color: Color, first: Bool, icon: Bool) -> some View {
         // "<10" is below what the test can measure: "under 10".
         let shown = value.hasPrefix("<") ? "under " + value.dropFirst().trimmingCharacters(in: .whitespaces) : value
         let ago = Parsers.sampledAgo(date, now: time)?.replacingOccurrences(of: "Sampled ", with: "") ?? ""
@@ -232,7 +235,8 @@ struct CurrentDetailView: View {
             Text(first ? "Water quality" : "").foregroundStyle(Palette.secondary)
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
-                Text("\(shown) MPN").fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
+                (icon ? Text("\(QualitySymbol.image(QualitySymbol.water)) \(shown) MPN") : Text("\(shown) MPN"))
+                    .accessibilityLabel("\(shown) MPN").fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
                 Text("\(ago) · \(label)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
             }
         }

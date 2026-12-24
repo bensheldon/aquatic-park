@@ -14,10 +14,10 @@ final class WaterAirTests: XCTestCase {
 
     func testGoodResultsAreNumbersAndBadOnesFillTheirHalf() {
         let good = WaterAir(glance())
-        XCTAssertEqual(good.water, .init(text: "52", color: Palette.green))
+        XCTAssertEqual(good.water, .init(text: "52", color: Palette.green, age: "3d ago"))
         XCTAssertEqual(good.air, .init(text: "38", color: Palette.aqi(.good)))
         let bad = WaterAir(glance(value: "231", over: true, aqi: 162))
-        XCTAssertEqual(bad.water, .init(text: "231", color: Palette.red, bad: true))
+        XCTAssertEqual(bad.water, .init(text: "231", color: Palette.red, bad: true, age: "3d ago"))
         XCTAssertEqual(bad.air, .init(text: "162", color: Palette.aqi(.unhealthy), bad: true))
         XCTAssertFalse(WaterAir(glance(aqi: 100)).air.bad)
         XCTAssertTrue(WaterAir(glance(aqi: 101)).air.bad)
@@ -29,11 +29,29 @@ final class WaterAirTests: XCTestCase {
         XCTAssertFalse(WaterAir.spoken(glance(warning: .discharge)).contains("52"))
     }
 
-    func testAnOldSampleOrMissingDataIsAGrayDash() {
+    func testTheSamplesAgeAlwaysShows() {
+        func age(_ date: String) -> String? { WaterAir(glance(sample: date)).water.age }
+        XCTAssertEqual(["2026-12-24", "2026-12-23", "2026-12-14", "2026-12-12"].map(age), ["today", "1d ago", "10d ago", "12d ago"])
+        XCTAssertNil(WaterAir(glance(warning: .posted)).water.age, "a warning isn't a sample")
+        XCTAssertNil(WaterAir(glance()).air.age)
+    }
+
+    func testASampleOver10DaysOldIsAGrayDashWithItsAge() {
         XCTAssertEqual(WaterAir(glance(sample: "2026-12-14")).water.text, "52", "10 days old")
-        XCTAssertEqual(WaterAir(glance(sample: "2026-12-13", value: "231", over: true)).water, .init(), "11 days old")
+        XCTAssertEqual(WaterAir(glance(sample: "2026-12-13", value: "231", over: true)).water, .init(age: "11d ago"))
+    }
+
+    func testMissingDataIsAGrayDash() {
         XCTAssertEqual(WaterAir(glance(sample: nil, aqi: nil)).water, .init())
         XCTAssertEqual(WaterAir(glance(sample: nil, aqi: nil)).air, .init())
+    }
+
+    func testVoiceOverSaysTheSamplesAge() {
+        XCTAssertEqual(WaterAir.spoken(glance()), "Water quality 52 MPN, good, sampled 3 days ago, Air quality index 38, good")
+        XCTAssertTrue(WaterAir.spoken(glance(sample: "2026-12-24")).contains("sampled today"))
+        XCTAssertTrue(WaterAir.spoken(glance(sample: "2026-12-23")).contains("sampled 1 day ago"))
+        XCTAssertEqual(WaterAir.spoken(glance(sample: "2026-12-12")), "No recent water quality, last sampled 12 days ago, Air quality index 38, good")
+        XCTAssertTrue(WaterAir.spoken(glance(sample: nil, aqi: nil)).contains("No water quality"))
     }
 
     func testLongCountsAreInThousands() {

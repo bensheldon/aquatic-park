@@ -1,0 +1,123 @@
+package home.portal.frame;
+
+import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * What the info bar and the current sidebar say, in the iPhone app's words (ios/BEHAVIOR.md). Kept
+ * apart from the drawing so unit tests can check it.
+ */
+final class Wording {
+  private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
+  private static final ZoneId SF_ZONE = ZoneId.of("America/Los_Angeles");
+
+  /** A status in the water column: a value, a gray detail, and the colors of its dot and value. */
+  static final class Status {
+    final String value, detail; final int dot, color;
+    Status(String value, String detail, int dot, int color) {
+      this.value = value; this.detail = detail; this.dot = dot; this.color = color;
+    }
+  }
+
+  private Wording() { }
+
+  /** "2.7 kt", whichever way it flows. */
+  static String knots(float v) { return String.format(Locale.US, "%.1f kt", Math.abs(v)); }
+
+  /** "2:49 pm", in San Francisco. */
+  static String time(long t) {
+    SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
+    f.setTimeZone(SF);
+    return f.format(new Date(t)).toLowerCase(Locale.US);
+  }
+
+  /** "56°F". The unit always shows. */
+  static String air(float f) { return Math.round(f) + "°F"; }
+
+  /** "58.6°F". No "Forecast": that's only for times still ahead, and this is for now. */
+  static String water(float f) { return String.format(Locale.US, "%.1f°F", f); }
+
+  /** Wind shows in knots, the unit used on the water. The API sends mph. */
+  static int windKnots(float mph) { return Math.round(mph * 0.868976f); }
+
+  /** "12 kt S": the speed and where the wind comes from. */
+  static String wind(float mph, String from) {
+    return windKnots(mph) + " kt" + (compassDegrees(from) == null ? "" : " " + from);
+  }
+
+  /** Degrees clockwise from north for a compass point ("NNE" is 22.5), or null if it isn't one. */
+  static Float compassDegrees(String point) {
+    String[] points = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"};
+    for (int i = 0; i < points.length; i++) if (points[i].equals(point)) return i * 22.5f;
+    return null;
+  }
+
+  /** The beach warning in effect, in words, or null without one. */
+  static Status warning(Conditions c, long now) {
+    String w = c.warningAt(now);
+    if (w == null) return null;
+    int color = w.equals("posted") ? Palette.AMBER : Palette.RED;
+    String ago = ago(c.cityStatusDate, now);
+    return new Status(w.equals("posted") ? "Posted" : "Sewage discharge",
+        "Beach warning" + (ago == null ? "" : ", as of " + ago), color, color);
+  }
+
+  /**
+   * The latest water quality sample, the city's or Surfrider's, or null without one. It's only green
+   * when the city says the beach is safe: not during a beach warning, or when its status is unknown.
+   */
+  static Status quality(Conditions c, long now) {
+    boolean warned = c.warningAt(now) != null, safe = "safe".equals(c.cityStatusAt(now));
+    // Dates are yyyy-MM-dd, so they compare as text.
+    if (c.surfrider != null && c.surfriderDate != null
+        && (c.citySample == null || c.cityDate == null || c.surfriderDate.compareTo(c.cityDate) > 0)) {
+      int color = c.surfriderStale ? Palette.SECONDARY : c.surfriderOver ? Palette.RED : c.surfriderCaution ? Palette.AMBER : 0;
+      return sample(String.valueOf(Math.round(c.surfrider)), c.surfriderDate, "Surfrider", color, safe, warned, now);
+    }
+    if (c.citySample == null) return null;
+    return sample(c.citySample, c.cityDate, "SFPUC", c.cityOver ? Palette.RED : 0, safe, warned, now);
+  }
+
+  /** `color`: 0 for a sample that passed. */
+  private static Status sample(String value, String date, String source, int color, boolean safe, boolean warned, long now) {
+    // "<10" is below what the test can measure. With a warning above it there's no room for "under".
+    String shown = value.startsWith("<") && !warned ? "under " + value.substring(1).trim() : value;
+    String ago = ago(date, now);
+    int dot = color != 0 ? color : safe ? Palette.GREEN : Palette.SECONDARY;
+    return new Status(shown + " MPN", (ago == null ? "" : ago + " · ") + source, dot,
+        color != 0 ? color : safe ? Palette.GREEN : Palette.PRIMARY);
+  }
+
+  /**
+   * The US Air Quality Index now and its EPA category, or null where the data doesn't reach. During a
+   * beach warning, good air shows only its number, so "good" can't be misread as the water.
+   */
+  static Status airQuality(Conditions c, long now) {
+    Float v = Conditions.valueAt(c.airQuality, now);
+    if (v == null) return null;
+    int aqi = Math.round(v), color = Palette.aqi(aqi);
+    if (aqi < 51 && c.warningAt(now) != null) return new Status("AQI " + aqi, "", color, Palette.PRIMARY);
+    return new Status("AQI " + aqi, category(aqi), color, color);
+  }
+
+  private static String category(int aqi) {
+    return aqi < 51 ? "Good" : aqi < 101 ? "Moderate" : aqi < 151 ? "Unhealthy for sensitive groups"
+        : aqi < 201 ? "Unhealthy" : aqi < 301 ? "Very unhealthy" : "Hazardous";
+  }
+
+  /** "today" or "3d ago" for a yyyy-MM-dd date, counted in San Francisco's days. */
+  static String ago(String ymd, long now) {
+    try {
+      long days = ChronoUnit.DAYS.between(LocalDate.parse(ymd), Instant.ofEpochMilli(now).atZone(SF_ZONE).toLocalDate());
+      return days <= 0 ? "today" : days + "d ago";
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+}

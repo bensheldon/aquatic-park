@@ -16,7 +16,7 @@ struct Dotted: View {
     var body: some View {
         HStack(spacing: 3) {
             if let dot {
-                if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(dot) }
+                if let symbol { QualitySymbol.image(symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(dot) }
                 else { Circle().fill(dot).frame(width: 7, height: 7) }
             }
             label.foregroundStyle(Palette.primary)
