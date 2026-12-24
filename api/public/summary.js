@@ -84,6 +84,7 @@ export function inputs(api) {
     airQuality: toPoints(w.airQuality),
     waterTemp: toPoints(api.waterTemp?.history),
     citySamples: q.citySamples || (q.citySample ? [q.citySample] : []),
+    cityStatus: q.cityStatus || null,
     fahrenheit: usesFahrenheit(),
   };
 }
@@ -197,16 +198,39 @@ export function usesFahrenheit(language = globalThis.navigator?.language ?? "en-
   return ["US", "PR", "GU", "VI", "AS", "MP", "UM", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH"].includes(region);
 }
 
+// The city's statuses that warn swimmers, in the app's words.
+const WARNINGS = { posted: "Posted", discharge: "Sewage discharge" };
+
+/** The beach warning in effect, "posted" or "discharge": from its status's day until a newer status replaces it. */
+export function warning(d, time) {
+  const { status, date } = d.cityStatus || {};
+  if (!Object.hasOwn(WARNINGS, status ?? "")) return null;
+  return date && date.slice(0, 10) > ymdFmt.format(time) ? null : status;
+}
+
+/** "Beach warning: Posted, as of today." */
+export function warningText(d, time) {
+  const w = warning(d, time);
+  if (!w) return null;
+  return `Beach warning: ${WARNINGS[w]}${d.cityStatus.date ? `, as of ${ago(d.cityStatus.date, time)}` : ""}.`;
+}
+
+/** "today", "1 day ago" or "5 days ago", for a yyyy-MM-dd date. */
+function ago(date, time) {
+  const days = dayDiff(new Date(date.slice(0, 10) + "T12:00:00Z"), time);
+  return days <= 0 ? "today" : `${days}${NBSP}day${days === 1 ? "" : "s"} ago`;
+}
+
 export function qualityText(d, time) {
   // The newest sample whose day has started in San Francisco.
   const today = ymdFmt.format(time);
   const s = d.citySamples.filter((s) => s.date.slice(0, 10) <= today).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   if (!s) return null;
-  const days = dayDiff(new Date(s.date.slice(0, 10) + "T12:00:00Z"), time);
-  const ago = days <= 0 ? "tested today" : `tested ${days}${NBSP}day${days === 1 ? "" : "s"} ago`;
   // "<10" is below what the test can measure: "under 10".
   const value = s.value.startsWith("<") ? `under ${s.value.slice(1).trim()}` : s.value;
-  return `Water quality is ${s.over ? "poor" : "good"} at ${value}${NBSP}MPN, ${ago} by SFPUC.`;
+  // During a beach warning, a sample that passed isn't called good.
+  const quality = s.over ? "poor at " : warning(d, time) ? "" : "good at ";
+  return `Water quality is ${quality}${value}${NBSP}MPN, tested ${ago(s.date, time)} by SFPUC.`;
 }
 
 const AQI_NAMES = [[51, "good"], [101, "moderate"], [151, "unhealthy for sensitive groups"], [201, "unhealthy"], [301, "very unhealthy"], [Infinity, "hazardous"]];
@@ -214,13 +238,17 @@ const AQI_NAMES = [[51, "good"], [101, "moderate"], [151, "unhealthy for sensiti
 export function aqiText(d, time) {
   const aqi = valueAt(d.airQuality, time);
   if (aqi === null) return null;
-  return `Air quality is ${AQI_NAMES.find(([max]) => aqi < max)[1]} at AQI${NBSP}${Math.round(aqi)}.`;
+  const name = AQI_NAMES.find(([max]) => aqi < max)[1];
+  // The summary never says "good" during a beach warning, so it can't be misread as the water.
+  const category = name === "good" && warning(d, time) ? "" : `${name} at `;
+  return `Air quality is ${category}AQI${NBSP}${Math.round(aqi)}.`;
 }
 
-/** One paragraph per topic: current, sky and wind, temperatures, quality. Empty topics are left out. */
+/** One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out. */
 export function summary(d, time) {
   const join = (...parts) => parts.filter(Boolean).join(" ");
   return [
+    warningText(d, time),
     currentText(d, time),
     join(waterTempText(d, time), airTempText(d, time)),
     windText(d, time),
@@ -251,6 +279,8 @@ export async function mount(el, url = "v1/latest.json") {
     unitButton.querySelectorAll("[data-unit]").forEach((u) => u.classList.toggle("cs-on", (u.dataset.unit === "F") === d.fahrenheit));
     const paragraphs = summary(d, time);
     text.replaceChildren(...(paragraphs.length ? paragraphs : ["Waiting for data"]).map((p) => Object.assign(document.createElement("p"), { textContent: p })));
+    const w = warning(d, time); // always the first paragraph, in bold and the warning's color
+    if (w) text.firstChild.className = `cs-warning cs-${w}`;
     label.textContent = labelFmt.format(time);
     el.classList.toggle("cs-traveling", traveling);
     nowButton.hidden = !traveling;
