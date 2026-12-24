@@ -14,7 +14,7 @@ struct WaterAir: Equatable {
         var color: Color = Palette.secondary
         /// Bad results fill their half, so they stand out on faces with one color too.
         var bad = false
-        /// "Posted" or "Unsafe" stands in for the water's number.
+        /// A beach warning: "Unsafe" stands in for the water's number.
         var warning = false
         /// "3d ago" or "today": how old the water's sample is. The air has none.
         var age: String?
@@ -27,9 +27,9 @@ struct WaterAir: Equatable {
     static let oldestSample = 10
 
     init(_ g: Glance) {
-        if let warning = g.warning, let color = g.qualityColor {
-            // "Discharge" doesn't fit.
-            water = Half(text: warning == .posted ? "Posted" : "Unsafe", color: color, bad: true, warning: true)
+        if g.warning != nil, let color = g.qualityColor {
+            // The same word for either warning. The color, and VoiceOver, say which it is.
+            water = Half(text: "Unsafe", color: color, bad: true, warning: true)
         } else if let q = g.quality, let color = g.qualityColor, let days = Parsers.daysAgo(q.date, now: g.time) {
             let age = days <= 0 ? "today" : "\(days)d ago"
             water = days > Self.oldestSample ? Half(age: age) : Half(text: Self.short(q.value), color: color, bad: q.over, age: age)

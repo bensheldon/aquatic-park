@@ -24,9 +24,12 @@ final class WaterAirTests: XCTestCase {
     }
 
     func testABeachWarningTakesTheSamplesPlace() {
-        XCTAssertEqual(WaterAir(glance(warning: .posted)).water, .init(text: "Posted", color: Palette.amber, bad: true, warning: true))
+        XCTAssertEqual(WaterAir(glance(warning: .posted)).water, .init(text: "Unsafe", color: Palette.amber, bad: true, warning: true))
         XCTAssertEqual(WaterAir(glance(sample: nil, warning: .discharge)).water, .init(text: "Unsafe", color: Palette.red, bad: true, warning: true))
         XCTAssertFalse(WaterAir.spoken(glance(warning: .discharge)).contains("52"))
+        XCTAssertTrue(WaterAir.spoken(glance(warning: .posted)).hasPrefix("Beach warning: \(BeachWarning.posted.name),"))
+        XCTAssertTrue(WaterAir.spoken(glance(warning: .discharge)).hasPrefix("Beach warning: \(BeachWarning.discharge.name),"))
+        XCTAssertNotEqual(BeachWarning.posted.name, BeachWarning.discharge.name)
     }
 
     func testTheSamplesAgeAlwaysShows() {
