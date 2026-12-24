@@ -71,10 +71,4 @@ extension Glance {
         return [direction == 0 ? "Slack" : "\(kind ?? "") at \(speed)", nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
     }
-
-    /// "ebb", "flood" or "slack".
-    var directionWord: String? { current.map { _ in direction == 0 ? "slack" : direction > 0 ? "flood" : "ebb" } }
-
-    /// "High 5:10 pm": the next high or low tide.
-    var nextTideText: String? { nextTide.map { "\($0.type == "H" ? "High" : "Low") \(Self.clock($0.t))" } }
 }

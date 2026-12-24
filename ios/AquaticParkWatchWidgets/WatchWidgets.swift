@@ -11,7 +11,6 @@ struct AquaticParkWatchWidgets: WidgetBundle {
 
 struct MomentEntry: TimelineEntry {
     var moment: WatchMoment
-    var small = SmallStyle.chosen
     var date: Date { moment.time }
 }
 
@@ -81,10 +80,10 @@ struct TideCurrentComplication: Widget {
 struct SmallComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TideCurrentSmall", provider: MomentProvider()) { entry in
-            SmallView(moment: entry.moment, style: entry.small).containerBackground(.black, for: .widget)
+            SmallView(moment: entry.moment).containerBackground(.black, for: .widget)
         }
-        .configurationDisplayName("Tide and current, small")
-        .description("The tide and the current now.")
+        .configurationDisplayName("Current")
+        .description("The current now, and the next slack or max.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryInline])
     }
 }

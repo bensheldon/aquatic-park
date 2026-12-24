@@ -1,113 +1,89 @@
 import SwiftUI
 import WidgetKit
 
-/// The wide complication: the tide and the current now, and over the hours around now.
+private func boldFont(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+
+/// "2.7": a current's speed, without its direction.
+private func knots(_ v: Double) -> String { String(format: "%.1f", abs(v)) }
+
+/// "7:30", without "a" or "p".
+private func shortClock(_ t: Date) -> String { String(Parsers.clock(t).dropLast()) }
+
+/// The wide complication: the current now, the next slack and max, and the current along the
+/// tide's curve. The tide has no words, because its height doesn't matter for swimming.
 struct WideView: View {
     let moment: WatchMoment
     /// °F or °C follows the watch's own region.
     var fahrenheit = Temperature.systemFahrenheit
     @Environment(\.widgetRenderingMode) private var renderingMode
     private var g: Glance { moment.glance }
+    private var full: Bool { renderingMode == .fullColor }
+    private var plain: Color { full ? Palette.primary : .white }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            if g.current == nil && g.tide == nil {
+            if g.current == nil {
                 Text("Aquatic Park").font(.headline).widgetAccentable()
                 Text("No data. Open the app to update.").font(.footnote).foregroundStyle(.secondary)
             } else {
-                Fitted { header($0) }
+                // Each line is the first of these that fits, so nothing is cut off.
+                ViewThatFits(in: .horizontal) {
+                    now(18); now(17); now(16); now(15)
+                    now(16, water: false); now(15, water: false); now(14, water: false); now(smallestText, water: false)
+                }
                 TideCurrentChart(window: moment.chart)
-                Fitted(max: 13) { next($0) }
+                ViewThatFits(in: .horizontal) {
+                    next(14); next(13); next(smallestText)
+                    next(13, direction: false); next(smallestText, direction: false)
+                    next(14, speed: false); next(13, speed: false); next(smallestText, speed: false)
+                    next(13, direction: false, speed: false); next(smallestText, direction: false, speed: false)
+                    next(smallestText, direction: false, speed: false, half: false)
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([g.tideText.map { "Tide \($0)" }, g.nextTideText, g.accessibilitySummary].compactMap { $0 }.joined(separator: ", "))
-    }
-
-    /// "5.7 ft ↓": the tide now, and whether it's rising.
-    @ViewBuilder private func tideNow(_ fit: Fit) -> some View {
-        if let tide = g.tide {
-            Text(feet(tide) + (fit.units ? " ft" : "") + (g.tideRising.map { $0 ? " ↑" : " ↓" } ?? ""))
-        }
-    }
-
-    /// "2.4 kt Max ebb", or "Slack". The words give the direction on a tinted face.
-    @ViewBuilder private func currentNow(_ fit: Fit) -> some View {
-        if let speed = g.current {
-            if g.direction != 0 { Text(String(format: "%.1f", abs(speed)) + (fit.units ? " kt" : "")).foregroundStyle(renderingMode == .fullColor ? g.currentColor : .white) }
-            Text((fit.phase ? g.kind : g.directionWord?.capitalized) ?? "")
-                .foregroundStyle(renderingMode == .fullColor ? g.currentColor : .white).widgetAccentable()
-        }
-    }
-
-    /// "Slack 3:40p" or "Max 2:49p". The current now already says which way it's building.
-    @ViewBuilder private func nextCurrent(_ fit: Fit) -> some View {
-        if let n = g.next { event(n.type == "slack" ? "Slack" : g.direction == 0 ? Glance.name(n) : "Max", n.t, fit, color: n.type == "flood" ? Palette.flood : n.type == "ebb" ? Palette.ebb : Palette.primary) }
-    }
-
-    /// "5.7 ft ↓   2.4 kt Max ebb"
-    private func header(_ fit: Fit) -> some View {
-        HStack(spacing: 3) { tideNow(fit); Spacer(minLength: 5); currentNow(fit) }.font(boldFont(fit.size))
-    }
-
-    /// "Low 5:04p  Slack 3:40p  58°"
-    private func next(_ fit: Fit) -> some View {
-        HStack(spacing: 3) {
-            if let t = g.nextTide { event(t.type == "H" ? "High" : "Low", t.t, fit) }
-            Spacer(minLength: 4)
-            nextCurrent(fit)
-            if fit.units, let w = g.waterTempF {
-                Spacer(minLength: 4)
-                Text("\(Int(Temperature.value(w, fahrenheit: fahrenheit).rounded()))°")
-            }
-        }
-        .font(boldFont(fit.size))
-    }
-
-    @ViewBuilder private func event(_ name: String, _ t: Date, _ fit: Fit, color: Color = Palette.primary) -> some View {
-        Text(name).foregroundStyle(renderingMode == .fullColor ? color : .white).widgetAccentable()
-        // Without "a" or "p" when there's no room: it's always the next one.
-        Text(fit.phase ? Parsers.clock(t) : String(Parsers.clock(t).dropLast()))
-    }
-}
-
-private func boldFont(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
-
-/// "5.7" or "−1.7", with a real minus sign.
-private func feet(_ v: Double) -> String {
-    let s = String(format: "%.1f", v)
-    return s == "-0.0" ? "0.0" : s.replacingOccurrences(of: "-", with: "−")
-}
-
-/// How much of a line to show.
-struct Fit {
-    var size: CGFloat
-    /// With "ft" and "kt", and the water temperature.
-    var units = true
-    /// With "Building", "Max" or "Dying", and "a" or "p" after times.
-    var phase = true
-}
-
-/// A line at the largest size that fits, so nothing is cut off. When even `smallestText` is too
-/// wide (the smallest watches), it leaves out the units, then the phase.
-struct Fitted<Line: View>: View {
-    var max: CGFloat = 15
-    @ViewBuilder var line: (Fit) -> Line
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            line(Fit(size: max)); line(Fit(size: max - 1)); line(Fit(size: smallestText))
-            line(Fit(size: smallestText, units: false)); line(Fit(size: smallestText, units: false, phase: false))
         }
         .lineLimit(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(moment.spoken)
+    }
+
+    /// "2.0 kt Building ebb   59°"
+    private func now(_ size: CGFloat, water: Bool = true) -> some View {
+        HStack(spacing: 4) {
+            Group {
+                if let v = g.current, g.direction != 0 { Text("\(knots(v)) kt") }
+                Text(g.kind ?? "")
+            }
+            .foregroundStyle(full ? g.currentColor : .white).widgetAccentable()
+            if water, let w = g.waterTempF {
+                Spacer(minLength: 6)
+                Text("\(Int(Temperature.value(w, fahrenheit: fahrenheit).rounded()))°").foregroundStyle(plain)
+            }
+        }
+        .font(boldFont(size))
+    }
+
+    /// "Max ebb 2.7 kt 2:49p   Slack 7:30p". `half` is the "a" or "p".
+    private func next(_ size: CGFloat, direction: Bool = true, speed: Bool = true, half: Bool = true) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(moment.upcoming.enumerated()), id: \.offset) { i, e in
+                if i > 0 { Spacer(minLength: 7) }
+                if e.type == "slack" {
+                    Text("Slack")
+                } else {
+                    Text(["Max", direction ? e.type : nil, speed ? "\(knots(e.v)) kt" : nil].compactMap { $0 }.joined(separator: " "))
+                        .foregroundStyle(!full ? .white : e.type == "flood" ? Palette.flood : Palette.ebb).widgetAccentable()
+                }
+                Text(half ? Parsers.clock(e.t) : shortClock(e.t))
+            }
+        }
+        .font(boldFont(size)).foregroundStyle(plain)
     }
 }
 
-/// The small complications: the tide and the current now.
+/// The small complications: the current now.
 struct SmallView: View {
     let moment: WatchMoment
-    let style: SmallStyle
     @Environment(\.widgetFamily) private var family
     private var g: Glance { moment.glance }
 
@@ -116,99 +92,63 @@ struct SmallView: View {
         case .accessoryInline: Text(g.inlineText)
         case .accessoryCorner:
             CurrentArrow(glance: g, size: 30).widgetLabel(g.inlineText).accessibilityLabel(g.accessibilitySummary)
-        default: RoundView(moment: moment, style: style)
+        default: RoundView(moment: moment)
         }
     }
 }
 
-/// The round one. An up or down arrow is always the tide; a left or right arrow is always the
-/// current (ebb left, flood right).
+/// The round one: the speed in a ring that ebb fills to the left and flood to the right, over
+/// what's next. "Max" means the current is building, and "Slack" means it's dying.
 struct RoundView: View {
     let moment: WatchMoment
-    let style: SmallStyle
     @Environment(\.widgetRenderingMode) private var renderingMode
     private var g: Glance { moment.glance }
     private var full: Bool { renderingMode == .fullColor }
-
-    private var tide: String { g.tide.map { feet($0) + (g.tideRising.map { $0 ? "↑" : "↓" } ?? "") } ?? "–" }
-    private var speed: String { g.current.map { String(format: "%.1f", abs($0)) } ?? "–" }
-    private var arrow: String { g.direction == 0 ? "" : g.direction > 0 ? "→" : "←" }
-    private var word: String { g.directionWord ?? "" }
-    private var tideColor: Color { full ? Palette.primary : .white }
-    private var currentColor: Color { full ? g.currentColor : .white }
+    private var color: Color { full ? g.currentColor : .white }
 
     var body: some View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
-            // Three lines don't fit in the circle on watches under 45 mm (42 to 47 points).
+            // The time doesn't fit in the circle on watches under 45 mm (42 to 47 points).
             let compact = d < 49
+            // Each line is placed by its middle, down from the circle's middle.
             ZStack {
-                switch style {
-                case .stack: AccessoryWidgetBackground().clipShape(Circle()); stack(compact)
-                case .gauge: gauge(d, compact)
-                case .curve: AccessoryWidgetBackground().clipShape(Circle()); curve(d, compact)
+                Canvas { ctx, size in ring(ctx, size, d, compact) }.widgetAccentable()
+                speed(compact ? smallestText : 15).foregroundStyle(color).widgetAccentable().offset(y: compact ? -3 : -8)
+                if let next = moment.upcoming.first {
+                    Group {
+                        Text(next.type == "slack" ? "Slack" : "Max").offset(y: compact ? 10 : 5)
+                        if !compact { Text(shortClock(next.t)).offset(y: 17) }
+                    }
+                    .font(boldFont(smallestText)).foregroundStyle(full ? Palette.primary : .white)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([g.tideText.map { "Tide \($0)" }, g.accessibilitySummary].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(moment.spoken)
     }
 
-    private func stack(_ compact: Bool) -> some View {
-        VStack(spacing: -3) {
-            Text(tide).font(boldFont(compact ? 14 : 15)).foregroundStyle(tideColor)
-            // The arrow stands in for the word when there's no room for it.
-            Text(compact ? speed + arrow : speed).font(boldFont(compact ? 14 : 17)).foregroundStyle(currentColor).widgetAccentable()
-            if !compact { Text(word).font(boldFont(smallestText)).foregroundStyle(currentColor).widgetAccentable() }
-        }
+    /// "2.0kt". "kt" says it's the current.
+    private func speed(_ size: CGFloat) -> Text {
+        guard let v = g.current else { return Text("–").font(boldFont(size)) }
+        return Text(knots(v)).font(boldFont(size)) + Text("kt").font(boldFont(smallestText))
     }
 
-    private func gauge(_ d: CGFloat, _ compact: Bool) -> some View {
-        ZStack {
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2), r = d / 2 - 1.5
-                // 0 is slack, at the top; the ends are the fastest current in the data.
-                func angle(_ f: Double) -> Angle { .degrees(-90 + 115 * f) }
-                func arc(_ a: Double, _ b: Double) -> Path { Path { $0.addArc(center: c, radius: r, startAngle: angle(a), endAngle: angle(b), clockwise: false) } }
-                let style = StrokeStyle(lineWidth: 3, lineCap: .round)
-                ctx.stroke(arc(-1, -0.1), with: .color((full ? Palette.ebb : .white).opacity(0.35)), style: style)
-                ctx.stroke(arc(0.1, 1), with: .color((full ? Palette.flood : .white).opacity(0.35)), style: style)
-                guard let v = g.current else { return }
-                let f = min(1, max(-1, v / moment.chart.fastest))
-                if f > 0.1 { ctx.stroke(arc(0.1, f), with: .color(full ? Palette.flood : .white), style: style) }
-                if f < -0.1 { ctx.stroke(arc(f, -0.1), with: .color(full ? Palette.ebb : .white), style: style) }
-            }
-            .widgetAccentable()
-            VStack(spacing: -3) {
-                Text(g.direction == 0 ? speed : speed + arrow).font(boldFont(smallestText)).foregroundStyle(currentColor).widgetAccentable()
-                Text(tide).font(boldFont(compact ? 12 : 14)).foregroundStyle(tideColor)
-                // The next slack, without "am" or "pm": it's always within hours.
-                if !compact {
-                    Text(moment.nextSlack.map { String(Parsers.clock($0).dropLast()) } ?? " ").font(boldFont(smallestText)).foregroundStyle(currentColor)
-                }
-            }
+    private func ring(_ ctx: GraphicsContext, _ size: CGSize, _ d: CGFloat, _ compact: Bool) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let line = StrokeStyle(lineWidth: compact ? 3 : 3.6, lineCap: .round), radius = (d - line.lineWidth) / 2 - 0.2
+        let end = compact ? 108.0 : 118.0, start = 0.12
+        // From the top, 0, to the fastest current in the chart, 1. Ebb goes left and flood goes right.
+        func arc(_ to: Double, flood: Bool) -> Path {
+            let a = Angle.degrees(-90 + (flood ? end : -end) * start), b = Angle.degrees(-90 + (flood ? end : -end) * to)
+            return Path { $0.addArc(center: center, radius: radius, startAngle: a, endAngle: b, clockwise: !flood) }
         }
-    }
-
-    private func curve(_ d: CGFloat, _ compact: Bool) -> some View {
-        VStack(spacing: 0) {
-            Text(tide).font(boldFont(compact ? 12 : 14)).foregroundStyle(tideColor)
-            Canvas { ctx, size in
-                let w = moment.chart
-                guard let lo = w.samples.map(\.tide).min(), let hi = w.samples.map(\.tide).max(), hi > lo else { return }
-                func p(_ t: Date, _ v: Double) -> CGPoint {
-                    CGPoint(x: size.width * CGFloat(t.timeIntervalSince(w.start) / w.end.timeIntervalSince(w.start)),
-                            y: size.height - 3 - CGFloat((v - lo) / (hi - lo)) * (size.height - 6))
-                }
-                ctx.stroke(Path { $0.addLines(w.samples.map { p($0.t, $0.tide) }) }, with: .color(tideColor), lineWidth: 1.5)
-                let now = p(w.time, w.tide(at: w.time))
-                ctx.fill(Path(ellipseIn: CGRect(x: now.x - 3, y: now.y - 3, width: 6, height: 6)), with: .color(.white))
-            }
-            .frame(width: d - 8, height: d * (compact ? 0.2 : 0.28))
-            .widgetAccentable()
-            Text(g.direction == 0 ? word : speed + arrow).font(boldFont(compact ? 12 : 13)).foregroundStyle(currentColor)
-        }
+        ctx.stroke(arc(1, flood: false), with: .color((full ? Palette.ebb : .white).opacity(0.3)), style: line)
+        ctx.stroke(arc(1, flood: true), with: .color((full ? Palette.flood : .white).opacity(0.3)), style: line)
+        guard let v = g.current, g.direction != 0 else { return }
+        // Never shorter than this, so a weak current still shows its side.
+        ctx.stroke(arc(max(0.24, min(1, abs(v) / moment.chart.fastest)), flood: v > 0), with: .color(color), style: line)
     }
 }

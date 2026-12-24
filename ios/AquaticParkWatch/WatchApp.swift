@@ -46,7 +46,6 @@ struct WatchView: View {
     @State private var scrub = CrownScrub()
     /// The `-page N` launch argument opens another page, for screenshots.
     @State private var page = UserDefaults.standard.integer(forKey: "page")
-    @AppStorage(SmallStyle.key, store: AppGroup.defaults) private var small = SmallStyle.standard
     @Environment(\.scenePhase) private var phase
 
     private var time: Date { scrub.time(now: now) }
@@ -56,10 +55,9 @@ struct WatchView: View {
             CurrentPage(moment: WatchMoment(at: time, feeds: store.feeds),
                         scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t)
                 .tag(0)
-            WaterPage(g: Glance(at: time, feeds: store.feeds), warning: BeachStatus.warning(store.feeds.cityStatus), time: time, scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t,
+            WaterPage(g: Glance(at: time, feeds: store.feeds), time: time, scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t,
                       footer: store.feeds.updatedAt.map { FooterText.text(updatedAt: $0, offline: store.offline, now: now) })
                 .tag(1)
-            StylePage(small: $small).tag(2)
         }
         .tabViewStyle(.page)
         .task {
@@ -73,7 +71,6 @@ struct WatchView: View {
         .onChange(of: phase) { _, new in
             if new == .active { now = AppClock.now(); Task { await store.refreshIfNeeded(now: now) } }
         }
-        .onChange(of: small) { WidgetCenter.shared.reloadTimelines(ofKind: "TideCurrentSmall") }
     }
 }
 
@@ -122,7 +119,7 @@ private struct TimeLabel: View {
     }()
 }
 
-/// The current and the tide, with the chart.
+/// The current, with the chart and what's next.
 private struct CurrentPage: View {
     let moment: WatchMoment
     @Binding var scrub: CrownScrub
@@ -145,44 +142,40 @@ private struct CurrentPage: View {
                 CurrentArrow(glance: g, size: 32)
             }
             .foregroundStyle(g.currentColor)
-            if let next = g.nextText { Text(next).font(.system(size: 15)).foregroundStyle(Palette.primary) }
             TideCurrentChart(window: moment.chart, traveling: scrub.traveling).padding(.vertical, 2)
-            HStack {
-                Text(g.tideText ?? "No tide").foregroundStyle(Palette.primary)
-                Spacer(minLength: 4)
-                if let next = g.nextTideText { Text(next).foregroundStyle(Palette.secondary) }
+            ForEach(Array(moment.upcoming.enumerated()), id: \.offset) { _, e in
+                HStack {
+                    Text(WatchMoment.name(e)).foregroundStyle(e.type == "slack" ? Palette.primary : e.type == "flood" ? Palette.flood : Palette.ebb)
+                    Spacer(minLength: 4)
+                    Text(Glance.clock(e.t)).monospacedDigit().foregroundStyle(Palette.primary)
+                }
+                .font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+                .accessibilityElement(children: .combine)
             }
-            .font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 4)
         .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
     }
 }
 
-/// The city's beach warning, from the API's `cityStatus`.
-private enum BeachStatus {
-    static func warning(_ status: String?) -> String? {
-        switch status { case "posted": "Posted"; case "discharge": "Sewage discharge"; default: nil }
-    }
-}
-
 /// The water, the air and the wind, one per line.
 private struct WaterPage: View {
     let g: Glance
-    let warning: String?
     let time: Date
     @Binding var scrub: CrownScrub
     let now: Date
     let dataEnd: Date?
     let footer: String?
+    /// Temperatures still ahead say "Forecast", as on the iPhone.
+    private var ahead: String { scrub.hours > 0 ? "Forecast " : "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             TimeLabel(scrub: $scrub, time: time, now: now)
-            row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: Temperature.systemFahrenheit) })
+            row("Water", g.waterTempF.map { ahead + Temperature.degrees($0, digits: 1, fahrenheit: Temperature.systemFahrenheit) })
             // A beach warning takes the place of the last sample, which may have passed.
-            row("Quality", warning ?? g.qualityText, dot: warning == nil ? g.qualityColor : Palette.red)
-            row("Air", g.airTempF.map { Temperature.degrees($0, fahrenheit: Temperature.systemFahrenheit) })
+            if let warning = g.warning { row("Beach", warning.short, dot: g.qualityColor) } else { row("Quality", g.qualityText, dot: g.qualityColor) }
+            row("Air", g.airTempF.map { ahead + Temperature.degrees($0, fahrenheit: Temperature.systemFahrenheit) })
             row("Wind", g.windKt.map { kt in ["\(kt) kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
             Spacer(minLength: 0)
             if let footer { Text(footer).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.9) }
@@ -199,19 +192,5 @@ private struct WaterPage: View {
                 .font(.system(size: 18, weight: .medium, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Chooses the small complication's version, while there are three to compare.
-private struct StylePage: View {
-    @Binding var small: SmallStyle
-
-    var body: some View {
-        List {
-            Picker("Small complication", selection: $small) {
-                ForEach(SmallStyle.allCases) { Text($0.name).tag($0) }
-            }
-            .pickerStyle(.inline)
-        }
     }
 }

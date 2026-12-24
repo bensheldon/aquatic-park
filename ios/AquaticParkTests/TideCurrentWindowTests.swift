@@ -22,28 +22,52 @@ final class TideCurrentWindowTests: XCTestCase {
 
     func testTheCurrentTurnsAtItsOwnTimeNotAtHighOrLowTide() {
         let w = TideCurrentWindow(at: at(0), feeds: feeds)
-        let ebb = w.bars.filter { $0.v < -0.1 }
+        let ebb = w.bristles.filter { $0.v < -0.1 }
         XCTAssertEqual(ebb.first?.t, at(1.5), "slack is at 1 h, an hour after high tide")
         XCTAssertEqual(ebb.last?.t, at(6.5), "slack is at 7 h, an hour after low tide")
-        XCTAssertEqual(w.currentEvents.filter { $0.type == "slack" }.map(\.t), [at(1), at(7)])
-        XCTAssertEqual(w.tideEvents.map(\.t), [at(0), at(6), at(12)], "the tide isn't moved to meet the current")
+        XCTAssertEqual(w.samples.min { $0.tide < $1.tide }?.t, at(6), "the tide isn't moved to meet the current")
     }
 
-    func testBarsAreOnTheClocksHalfHours() {
+    func testBristlesAreOnTheClocksHalfHours() {
         let w = TideCurrentWindow(at: at(0) + 7 * 60, feeds: feeds)
-        XCTAssertEqual(w.bars.first?.t, at(-2.5))
-        XCTAssertEqual(w.bars.count, 30)
-        XCTAssertTrue(w.bars.contains { $0.v > 1 } && w.bars.contains { $0.v < -1 })
+        XCTAssertEqual(w.bristles.first?.t, at(-2.5))
+        XCTAssertEqual(w.bristles.count, 30)
+        XCTAssertTrue(w.bristles.contains { $0.v > 1 } && w.bristles.contains { $0.v < -1 })
+    }
+
+    func testEveryBristleStaysInsideTheChart() {
+        for h in stride(from: 0.0, to: 24, by: 0.5) {
+            let w = TideCurrentWindow(at: at(h), feeds: feeds), height = 34.0, longest = 12.0, gap = 4.0
+            let (top, bottom) = w.fit(height: height, longest: longest, gap: gap)
+            XCTAssertGreaterThan(bottom - top, 0, "the tide still rises and falls, at \(h) h")
+            let lo = w.samples.map(\.tide).min()!, hi = w.samples.map(\.tide).max()!
+            for b in w.bristles {
+                let y = bottom - (w.tide(at: b.t) - lo) / (hi - lo) * (bottom - top)
+                let end = y - (b.v > 0 ? 1 : -1) * (gap + abs(b.v) / w.fastest * longest)
+                XCTAssertTrue((-0.5...height + 0.5).contains(end), "\(end) at \(h) h")
+            }
+        }
+    }
+
+    func testTheNextSlackAndMaxComeInOrderAndNeverRepeatNow() {
+        func next(_ h: Double) -> [Date] { WatchMoment(at: at(h), feeds: feeds).upcoming.map(\.t) }
+        XCTAssertEqual(next(0), [at(1), at(4)], "slack, then max ebb")
+        XCTAssertEqual(next(2), [at(4), at(7)], "max ebb, then slack")
+        XCTAssertEqual(WatchMoment(at: at(3.95), feeds: feeds).glance.kind, "Max ebb")
+        XCTAssertEqual(next(3.95), [at(7), at(10)], "it's max ebb now, so the next max is the flood")
+        XCTAssertEqual(WatchMoment(at: at(0.99), feeds: feeds).glance.kind, "Slack")
+        XCTAssertEqual(next(0.99), [at(4), at(7)], "it's slack now, so the next slack is the one after the ebb")
+        XCTAssertEqual(WatchMoment(at: at(2), feeds: feeds).upcoming.map(WatchMoment.name), ["Max ebb 2.0 kt", "Slack"])
     }
 
     func testNothingIsDrawnWhereThereIsNoData() {
         let w = TideCurrentWindow(at: at(100), feeds: feeds)
-        XCTAssertTrue(w.samples.isEmpty && w.bars.isEmpty)
+        XCTAssertTrue(w.samples.isEmpty && w.bristles.isEmpty)
         // Where only the tide is known, there's a curve but no current.
         var f = feeds; f.current = nil
         let tideOnly = TideCurrentWindow(at: at(0), feeds: f)
         XCTAssertFalse(tideOnly.samples.isEmpty)
-        XCTAssertTrue(tideOnly.bars.isEmpty)
+        XCTAssertTrue(tideOnly.bristles.isEmpty)
     }
 
     func testTheTimelineFollowsThePredictionsThenSaysNoData() {

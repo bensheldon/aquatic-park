@@ -1,26 +1,5 @@
 import Foundation
 
-/// The versions of the watch's small round complication, while we choose one. The watch app's last
-/// page sets it, and the complication reads it. To choose for good, keep one case and delete the page.
-enum SmallStyle: String, CaseIterable, Identifiable {
-    /// The tide over the current, with the direction as a word.
-    case stack
-    /// Both and the next slack's time, inside a gauge of the current: ebb to the left, slack at the
-    /// top, flood to the right.
-    case gauge
-    /// Both, with a small tide curve between them.
-    case curve
-
-    static let key = "smallStyle"
-    static let standard = SmallStyle.gauge
-    static var chosen: SmallStyle { AppGroup.defaults.string(forKey: key).flatMap(SmallStyle.init) ?? standard }
-
-    var id: String { rawValue }
-    var name: String {
-        switch self { case .stack: "Stack"; case .gauge: "Gauge"; case .curve: "Curve" }
-    }
-}
-
 /// The tide and the current over one stretch of time, ready to draw: what the watch's wide
 /// complication shows. Both use the same times, exactly as NOAA predicts them. The current turns
 /// at its own time, not at high or low tide, and the chart must show that.
@@ -31,8 +10,8 @@ struct TideCurrentWindow: Equatable {
         var tide: Double
     }
 
-    /// The current at one time, for the bars.
-    struct Bar: Equatable {
+    /// The current at one time, drawn as one bristle: up from the tide line for flood, down for ebb.
+    struct Bristle: Equatable {
         var t: Date
         /// Knots: positive floods, negative ebbs.
         var v: Double
@@ -42,16 +21,14 @@ struct TideCurrentWindow: Equatable {
     var start: Date, end: Date
     /// Every 10 minutes.
     var samples: [Sample] = []
+    /// The current, to an hour past both ends.
+    var current: [Point] = []
     /// Every half hour, on the clock.
-    var bars: [Bar] = []
-    /// The highs and lows.
-    var tideEvents: [Event] = []
-    /// The slacks and the peaks.
-    var currentEvents: [Event] = []
+    var bristles: [Bristle] = []
     /// The fastest current in all the data, so a speed looks the same at any time.
     var fastest: Double
 
-    static let barStep: TimeInterval = 1800
+    static let bristleStep: TimeInterval = 1800
     /// Hours shown before and after now.
     static let hours = (before: 3.0, after: 12.0)
 
@@ -72,14 +49,13 @@ struct TideCurrentWindow: Equatable {
             let t = start + Double(i) * step
             if let h = value(tide, t) { samples.append(Sample(t: t, tide: h)) }
         }
-        // On the clock's half hours, so the bars move with the time instead of changing height.
-        var t = Self.next(start, every: Self.barStep)
+        self.current = current
+        // On the clock's half hours, so the bristles move with the time instead of changing length.
+        var t = Self.next(start, every: Self.bristleStep)
         while t <= end {
-            if let v = value(current, t) { bars.append(Bar(t: t, v: v)) }
-            t += Self.barStep
+            if let v = value(current, t) { bristles.append(Bristle(t: t, v: v)) }
+            t += Self.bristleStep
         }
-        tideEvents = (f.tideHiLo ?? []).filter { $0.t >= start && $0.t <= end }
-        currentEvents = (f.currentEvents ?? []).filter { $0.t >= start && $0.t <= end }
     }
 
     /// The fastest predicted current in the data, at least 1 kt.
@@ -91,6 +67,25 @@ struct TideCurrentWindow: Equatable {
 
     /// The tide height at `t`, for placing marks on the curve.
     func tide(at t: Date) -> Double { Parsers.interp(samples.map { Point(t: $0.t, v: $0.tide) }, at: t) }
+
+    /// Where the highest and lowest tide go in a chart `height` tall: as far apart as they can be
+    /// while every bristle stays inside. `longest` is the fastest current's bristle, and `gap` is
+    /// the space from the tide line to a bristle's start, with its round end.
+    func fit(height: Double, longest: Double, gap: Double) -> (top: Double, bottom: Double) {
+        guard let lo = samples.map(\.tide).min(), let hi = samples.map(\.tide).max(), hi > lo else { return (height / 2, height / 2) }
+        let room = samples.map { s in
+            let v = current.isEmpty ? 0 : Parsers.interp(current, at: s.t) / fastest * longest
+            // Without a bristle on a side, there's still the marker's dot.
+            return (down: (hi - s.tide) / (hi - lo), above: max(v, 0) + gap, below: max(-v, 0) + gap)
+        }
+        var range = height, top = height / 2
+        while range > 0 {
+            top = room.map { $0.above - $0.down * range }.max() ?? 0
+            if room.allSatisfy({ top + $0.down * range + $0.below <= height }) { break }
+            range -= 0.5
+        }
+        return (top, top + max(range, 0))
+    }
 }
 
 /// Everything the watch's complications show at one time.
@@ -98,15 +93,34 @@ struct WatchMoment: Equatable {
     var time: Date
     var glance: Glance
     var chart: TideCurrentWindow
-    /// The next slack after `time`, for the small complication.
-    var nextSlack: Date?
+    /// The next slack and the next max, in the order they come.
+    var upcoming: [Event] = []
 
     init(at time: Date, feeds: ParsedFeeds) {
         self.time = time
         glance = Glance(at: time, feeds: feeds)
         chart = TideCurrentWindow(at: time, feeds: feeds)
-        nextSlack = feeds.currentEvents?.first { $0.type == "slack" && $0.t > time }?.t
+        upcoming = Self.upcoming(after: time, kind: glance.kind, events: feeds.currentEvents ?? [])
     }
+
+    /// The next slack and the next max after `time`. While it's slack or max now, that one is
+    /// already shown, so it's the one after it.
+    static func upcoming(after time: Date, kind: String?, events: [Event]) -> [Event] {
+        let later = events.filter { $0.t > time }.sorted { $0.t < $1.t }
+        var slack = later.first { $0.type == "slack" }, max = later.first { $0.type != "slack" }
+        if kind == "Slack", let m = max { slack = later.first { $0.type == "slack" && $0.t > m.t } }
+        else if kind?.hasPrefix("Max") == true, let s = slack { max = later.first { $0.type != "slack" && $0.t > s.t } }
+        return [slack, max].compactMap { $0 }.sorted { $0.t < $1.t }
+    }
+
+    /// What VoiceOver says for the wide complication: "Building ebb at 2.0 kt, Max ebb 2.7 kt at 2:49 pm, Slack at 7:30 pm".
+    var spoken: String {
+        guard let speed = glance.speedText else { return "No current data" }
+        return ([glance.direction == 0 ? "Slack" : "\(glance.kind ?? "") at \(speed)"] + upcoming.map { "\(Self.name($0)) at \(Glance.clock($0.t))" }).joined(separator: ", ")
+    }
+
+    /// "Max ebb 2.7 kt" or "Slack".
+    static func name(_ e: Event) -> String { Glance.name(e) + (e.type == "slack" ? "" : String(format: " %.1f kt", abs(e.v))) }
 
     /// The complications' timeline: the widgets' times, then one last moment with no data. A
     /// complication keeps showing its last entry until it's reloaded, and an old current could
