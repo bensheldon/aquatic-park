@@ -29,7 +29,7 @@ struct ScheduleLiveActivity: Widget {
                         .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ScheduleConditionsView(state: c, start: a.start).padding(.horizontal, 4)
+                    ScheduleConditionsView(state: c, ahead: h.ahead).padding(.horizontal, 4)
                 }
             } compactLeading: {
                 ScheduleArrow(state: c, size: 20)
@@ -59,10 +59,19 @@ struct ScheduleArrow: View {
     }
 }
 
-/// The current and its kind, the next slack or peak, then the water and wind.
+/// The current and its kind, the next slack or peak, then any beach warning, the water and wind.
 struct ScheduleConditionsView: View {
     let state: ScheduleConditions
-    var start: Date? = nil
+    /// The conditions are for a start still ahead, so the water temperature is a forecast.
+    var ahead = false
+    private func waterAndWind(wind: String?) -> some View {
+        HStack(spacing: 12) {
+            if let warning = state.warning { WarningLabel(warning: warning) }
+            if let water = state.waterText(ahead: ahead) { Label(water, systemImage: "water.waves") }
+            if let wind { Label(wind, systemImage: "wind") }
+        }
+    }
+
     var body: some View {
         if let speed = state.speedText {
             VStack(alignment: .leading, spacing: 3) {
@@ -73,19 +82,36 @@ struct ScheduleConditionsView: View {
                     Spacer(minLength: 0)
                     if let next = state.next { Text(next).font(.subheadline).foregroundStyle(Palette.secondary) }
                 }
-                HStack(spacing: 12) {
-                    if let w = state.waterTempF {
-                        Label(Temperature.degrees(w, fahrenheit: state.fahrenheit), systemImage: "water.waves")
-                    }
-                    if let wind = state.windText { Label(wind, systemImage: "wind") }
+                // Where it doesn't all fit, the wind's compass point gives way; its arrow stays.
+                ViewThatFits(in: .horizontal) {
+                    waterAndWind(wind: state.windText)
+                    waterAndWind(wind: state.shortWindText)
                 }
                 .labelStyle(SmallLabelStyle())
                 .font(.subheadline.weight(.medium))
             }
             .lineLimit(1).minimumScaleFactor(0.8)
         } else {
-            Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
+            HStack(spacing: 12) {
+                if let warning = state.warning { WarningLabel(warning: warning).font(.subheadline.weight(.medium)) }
+                Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
         }
+    }
+}
+
+/// "Posted" or "Discharge" after a warning triangle, so it reads as a warning without color.
+struct WarningLabel: View {
+    let warning: BeachWarning
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
+                .foregroundStyle(warning == .posted ? Palette.amber : Palette.red)
+            Text(warning.short).foregroundStyle(Palette.primary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Beach warning: \(warning.name)")
     }
 }
 
@@ -110,7 +136,7 @@ struct ScheduleLockScreenView: View {
                 Spacer(minLength: 4)
                 HeaderTime(header: h, font: .title2.weight(.semibold)).fixedSize()
             }
-            ScheduleConditionsView(state: state, start: attributes.start)
+            ScheduleConditionsView(state: state, ahead: h.ahead)
         }
         .padding(16)
     }

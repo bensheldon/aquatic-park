@@ -53,12 +53,6 @@ extension Glance {
         return direction == 0 ? kind : "\(speed) \(kind.lowercased())"
     }
 
-    var inlineText: String {
-        guard let speed = speedText else { return "Aquatic Park" }
-        let current = direction == 0 ? "Slack" : "\(speed) \(direction > 0 ? "flood" : "ebb")"
-        return [current, nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
-    }
-
     /// "4.2 ft rising"
     var tideText: String? {
         tide.map { String(format: "%.1f ft", $0) + (tideRising.map { $0 ? " rising" : " falling" } ?? "") }
@@ -72,9 +66,11 @@ extension Glance {
         return quality.map { $0.over ? Palette.red : Palette.green }
     }
 
+    /// What VoiceOver says, with any beach warning first.
     var accessibilitySummary: String {
-        guard let speed = speedText else { return "No current data" }
-        return [direction == 0 ? "Slack" : "\(kind ?? "") at \(speed)", nextText.map { "next: \($0)" }]
+        let warning = warning.map { "Beach warning: \($0.name)" }
+        guard let speed = speedText else { return [warning, "No current data"].compactMap { $0 }.joined(separator: ", ") }
+        return [warning, direction == 0 ? "Slack" : "\(kind ?? "") at \(speed)", nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }
