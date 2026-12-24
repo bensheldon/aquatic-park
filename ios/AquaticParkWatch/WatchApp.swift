@@ -175,7 +175,7 @@ private struct CurrentPage: View {
     }
 }
 
-/// The water, the air and the wind, one per line.
+/// The water, the air, the wind and the AQI, one per line.
 private struct WaterPage: View {
     let g: Glance
     let time: Date
@@ -183,17 +183,12 @@ private struct WaterPage: View {
     let now: Date
     let dataEnd: Date?
     let footer: String?
-    /// Temperatures still ahead say "Forecast", as on the iPhone.
-    private var ahead: String { scrub.hours > 0 ? "Forecast " : "" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        // Six rows and the time have to fit on the smallest watch.
+        VStack(alignment: .leading, spacing: 2) {
             TimeLabel(scrub: $scrub, time: time, now: now)
-            row("Water", g.waterTempF.map { ahead + Temperature.degrees($0, digits: 1, fahrenheit: Temperature.systemFahrenheit) })
-            // A beach warning takes the place of the last sample, which may have passed.
-            if let warning = g.warning { row("Beach", warning.short, dot: g.qualityColor) } else { row("Quality", g.qualityText, dot: g.qualityColor) }
-            row("Air", g.airTempF.map { ahead + Temperature.degrees($0, fahrenheit: Temperature.systemFahrenheit) })
-            row("Wind", g.windKt.map { kt in ["\(kt) kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
+            ForEach(g.watchRows(ahead: scrub.hours > 0, fahrenheit: Temperature.systemFahrenheit), id: \.label) { row($0) }
             Spacer(minLength: 0)
             if let footer { Text(footer).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.9) }
         }
@@ -202,10 +197,10 @@ private struct WaterPage: View {
         .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
     }
 
-    private func row(_ label: String, _ value: String?, dot: Color? = nil) -> some View {
+    private func row(_ r: WatchRow) -> some View {
         HStack(spacing: 6) {
-            Text(label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading)
-            Dotted(value ?? "–", dot: value == nil ? nil : dot, lessThanSize: 13)
+            Text(r.label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading)
+            Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13)
                 .font(.system(size: 18, weight: .medium, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .combine)

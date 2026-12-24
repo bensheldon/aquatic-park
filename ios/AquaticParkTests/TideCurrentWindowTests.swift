@@ -73,6 +73,19 @@ final class TideCurrentWindowTests: XCTestCase {
         XCTAssertEqual(now(0.99), "Slack", "on its own, it starts the line")
     }
 
+    func testTheSecondPageListsTheAQILastAndOnlyWhereItsCovered() {
+        var g = Glance.sample
+        func rows(ahead: Bool = false) -> [WatchRow] { g.watchRows(ahead: ahead, fahrenheit: true) }
+        XCTAssertEqual(rows().map(\.label), ["Water", "Quality", "Air", "Wind", "AQI"])
+        XCTAssertEqual(rows().last, WatchRow(label: "AQI", value: "38", dot: Palette.aqi(.good)))
+        XCTAssertEqual(rows(ahead: true)[0].value, "Forecast 56.5°F")
+        XCTAssertEqual(rows(ahead: true)[3].value?.hasPrefix("12 kt"), true)
+        g.warning = .posted
+        XCTAssertEqual(rows()[1], WatchRow(label: "Beach", value: "Posted", dot: Palette.amber), "the sample is hidden")
+        g.aqi = nil
+        XCTAssertEqual(rows().map(\.label), ["Water", "Beach", "Air", "Wind"])
+    }
+
     func testNothingIsDrawnWhereThereIsNoData() {
         let w = TideCurrentWindow(at: at(100), feeds: feeds)
         XCTAssertTrue(w.samples.isEmpty && w.bristles.isEmpty)

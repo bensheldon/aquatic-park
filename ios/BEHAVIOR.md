@@ -134,8 +134,8 @@ These are the rules for how the app should act. Each rule names the test that ch
    Test: `TideCurrentWindowTests.testTheTimelineFollowsThePredictionsThenSaysNoData`.
 8. In the watch app, the Digital Crown moves through time in quarter hours, from 12 hours back to 48 ahead or where the data ends. Away from now, the time shows in amber and stays put. Tapping it goes back to now. At now, the app follows the clock.
    Tests: `TideCurrentWindowTests.testTheCrownFollowsNowAtZeroAndOtherwiseStaysPut`, `TideCurrentWindowTests.testTheCrownStopsWhereTheDataEnds`.
-9. The watch app's first page shows the current now with the wide complication's drawing, then the next slack and the next max with its speed. The second page lists the water temperature, the water quality, the air temperature and the wind at the time shown. Temperatures still ahead say "Forecast". A beach warning takes the place of the water quality, "Posted" with an amber circle or "Discharge" with a red one, because a sample taken before it may have passed.
-   Test: manual.
+9. The watch app's first page shows the current now with the wide complication's drawing, then the next slack and the next max with its speed. The second page lists the water temperature, the water quality, the air temperature, the wind and the AQI at the time shown. The AQI is left out where its forecast doesn't reach. Temperatures still ahead say "Forecast". A beach warning takes the place of the water quality, "Posted" with an amber circle or "Discharge" with a red one, because a sample taken before it may have passed.
+   Test: `TideCurrentWindowTests.testTheSecondPageListsTheAQILastAndOnlyWhereItsCovered`. Manual: the layout.
 
 ## Schedule
 
