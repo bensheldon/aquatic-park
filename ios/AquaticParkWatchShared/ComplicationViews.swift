@@ -48,14 +48,10 @@ struct WideView: View {
         .accessibilityLabel(moment.spoken)
     }
 
-    /// "2.0 kt Building ebb   59°"
+    /// "2.0 kt building ebb   59°"
     private func now(_ size: CGFloat, water: Bool = true) -> some View {
         HStack(spacing: 4) {
-            Group {
-                if let v = g.current, g.direction != 0 { Text("\(knots(v)) kt") }
-                Text(g.kind ?? "")
-            }
-            .foregroundStyle(full ? g.currentColor : .white).widgetAccentable()
+            Text(g.nowText).foregroundStyle(full ? g.currentColor : .white).widgetAccentable()
             if water, let w = g.waterTempF {
                 Spacer(minLength: 6)
                 Text("\(Int(Temperature.value(w, fahrenheit: fahrenheit).rounded()))°").foregroundStyle(plain)
@@ -69,16 +65,15 @@ struct WideView: View {
         HStack(spacing: 3) {
             ForEach(Array(moment.upcoming.enumerated()), id: \.offset) { i, e in
                 if i > 0 { Spacer(minLength: 7) }
-                if e.type == "slack" {
-                    Text("Slack")
-                } else {
-                    Text(["Max", direction ? e.type : nil, speed ? "\(knots(e.v)) kt" : nil].compactMap { $0 }.joined(separator: " "))
-                        .foregroundStyle(!full ? .white : e.type == "flood" ? Palette.flood : Palette.ebb).widgetAccentable()
+                Group {
+                    Text(e.type == "slack" ? "Slack" : ["Max", direction ? e.type : nil, speed ? "\(knots(e.v)) kt" : nil].compactMap { $0 }.joined(separator: " "))
+                    Text(half ? Parsers.clock(e.t) : shortClock(e.t))
                 }
-                Text(half ? Parsers.clock(e.t) : shortClock(e.t))
+                // The whole event is one color, and a tinted face tints it together.
+                .foregroundStyle(full ? e.color : .white).widgetAccentable(e.type != "slack")
             }
         }
-        .font(boldFont(size)).foregroundStyle(plain)
+        .font(boldFont(size))
     }
 }
 
@@ -86,14 +81,23 @@ struct WideView: View {
 struct SmallView: View {
     let moment: WatchMoment
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
     private var g: Glance { moment.glance }
 
     var body: some View {
         switch family {
         case .accessoryInline: Text(g.inlineText)
         case .accessoryCorner:
-            CurrentArrow(glance: g, size: 30).widgetLabel(g.inlineText).accessibilityLabel(g.accessibilitySummary)
+            CurrentArrow(glance: g, size: 30).widgetLabel { label }.accessibilityLabel(g.accessibilitySummary)
         default: RoundView(moment: moment)
+        }
+    }
+
+    /// "2.0 kt ebb · max ebb 2:49 pm", with each part in its color where the face allows it.
+    private var label: Text {
+        let full = renderingMode == .fullColor, parts = g.inlineParts
+        return parts.indices.reduce(Text("")) { all, i in
+            all + Text(i == 0 ? "" : " · ") + Text(parts[i].text).foregroundColor(full ? parts[i].color : .white)
         }
     }
 }
@@ -121,7 +125,7 @@ struct RoundView: View {
                         Text(next.type == "slack" ? "Slack" : "Max").offset(y: compact ? 10 : 5)
                         if !compact { Text(shortClock(next.t)).offset(y: 17) }
                     }
-                    .font(boldFont(smallestText)).foregroundStyle(full ? Palette.primary : .white)
+                    .font(boldFont(smallestText)).foregroundStyle(full ? next.color : .white).widgetAccentable(next.type != "slack")
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)

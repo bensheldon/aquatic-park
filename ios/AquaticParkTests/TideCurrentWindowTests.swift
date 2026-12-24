@@ -60,6 +60,22 @@ final class TideCurrentWindowTests: XCTestCase {
         XCTAssertEqual(WatchMoment(at: at(2), feeds: feeds).upcoming.map(WatchMoment.name), ["Max ebb 2.0 kt", "Slack"])
     }
 
+    func testAnEventIsOneColorAndSlackIsNeither() {
+        XCTAssertEqual(WatchMoment(at: at(0), feeds: feeds).upcoming.map(\.color), [Palette.primary, Palette.ebb], "slack, then max ebb")
+        XCTAssertEqual(WatchMoment(at: at(8), feeds: feeds).upcoming.map(\.color), [Palette.flood, Palette.primary], "max flood, then slack")
+        let parts = WatchMoment(at: at(2), feeds: feeds).glance.inlineParts
+        XCTAssertEqual(parts.map(\.color), [Palette.ebb, Palette.ebb])
+        XCTAssertTrue(parts[0].text.contains("kt"), "every speed has its unit")
+    }
+
+    func testTheKindIsLowercaseAfterTheSpeed() {
+        func now(_ h: Double) -> String { WatchMoment(at: at(h), feeds: feeds).glance.nowText }
+        XCTAssertEqual(now(2), "1.0 kt building ebb")
+        XCTAssertEqual(now(4), "2.0 kt max ebb")
+        XCTAssertEqual(now(12), "1.0 kt dying flood")
+        XCTAssertEqual(now(0.99), "Slack", "on its own, it starts the line")
+    }
+
     func testNothingIsDrawnWhereThereIsNoData() {
         let w = TideCurrentWindow(at: at(100), feeds: feeds)
         XCTAssertTrue(w.samples.isEmpty && w.bristles.isEmpty)

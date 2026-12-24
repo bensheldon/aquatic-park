@@ -43,7 +43,10 @@ final class WatchStore {
 struct WatchView: View {
     @State private var store = WatchStore()
     @State private var now = AppClock.now()
-    @State private var scrub = CrownScrub()
+    /// The `-scrubHours N` launch argument starts at another time, as on the iPhone, for screenshots.
+    @State private var scrub: CrownScrub = {
+        var s = CrownScrub(); s.turn(to: UserDefaults.standard.double(forKey: "scrubHours"), now: AppClock.now()); return s
+    }()
     /// The `-page N` launch argument opens another page, for screenshots.
     @State private var page = UserDefaults.standard.integer(forKey: "page")
     @Environment(\.scenePhase) private var phase
@@ -145,14 +148,14 @@ private struct CurrentPage: View {
         .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
     }
 
-    /// "2.0 kt" over "Building ebb".
+    /// "2.0 kt" with "building ebb".
     private func header(_ size: CGFloat, words: CGFloat, arrow: Bool = false) -> some View {
         HStack(spacing: 6) {
             Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
                 .font(.system(size: size, weight: .semibold, design: .rounded)).monospacedDigit()
             VStack(alignment: .leading, spacing: 0) {
                 Text(g.current == nil ? "No data" : "kt")
-                if let kind = g.kind { Text(kind) }
+                if let kind = g.kind { Text(kind.lowercased()) }
             }
             .font(.system(size: words, weight: .semibold, design: .rounded))
             if arrow { Spacer(minLength: 0); CurrentArrow(glance: g, size: 32) }
@@ -163,11 +166,11 @@ private struct CurrentPage: View {
     /// "Max ebb 2.7 kt   2:49 pm", or "2:49p" when it's short.
     private func row(_ e: Event, _ size: CGFloat, short: Bool = false) -> some View {
         HStack(spacing: 0) {
-            Text(WatchMoment.name(e)).foregroundStyle(e.type == "slack" ? Palette.primary : e.type == "flood" ? Palette.flood : Palette.ebb)
+            Text(WatchMoment.name(e))
             Spacer(minLength: 7)
-            Text(short ? Parsers.clock(e.t) : Glance.clock(e.t)).monospacedDigit().foregroundStyle(Palette.primary)
+            Text(short ? Parsers.clock(e.t) : Glance.clock(e.t)).monospacedDigit()
         }
-        .font(.system(size: size, weight: .medium)).lineLimit(1)
+        .font(.system(size: size, weight: .medium)).foregroundStyle(e.color).lineLimit(1)
         .accessibilityElement(children: .combine)
     }
 }

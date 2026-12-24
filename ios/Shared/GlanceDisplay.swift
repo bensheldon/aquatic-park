@@ -47,10 +47,19 @@ extension Glance {
         switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }
     }
 
-    var inlineText: String {
-        guard let speed = speedText else { return "Aquatic Park" }
+    /// "2.3 kt building ebb", or "Slack". The kind follows the speed, so it's lowercase.
+    var nowText: String {
+        guard let speed = speedText, let kind else { return "" }
+        return direction == 0 ? kind : "\(speed) \(kind.lowercased())"
+    }
+
+    var inlineText: String { inlineParts.map(\.text).joined(separator: " · ") }
+
+    /// The current now, then the next event, each with its own color.
+    var inlineParts: [(text: String, color: Color)] {
+        guard let speed = speedText else { return [("Aquatic Park", Palette.primary)] }
         let current = direction == 0 ? "Slack" : "\(speed) \(direction > 0 ? "flood" : "ebb")"
-        return [current, nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
+        return [(current, currentColor)] + (nextText.map { [($0.lowercased(), next?.color ?? Palette.primary)] } ?? [])
     }
 
     /// "4.2 ft rising"
@@ -70,5 +79,12 @@ extension Glance {
         guard let speed = speedText else { return "No current data" }
         return [direction == 0 ? "Slack" : "\(kind ?? "") at \(speed)", nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension Event {
+    /// The color of a current event's label, speed and time: green for ebb, blue for flood. Slack is neither.
+    var color: Color {
+        switch type { case "flood": Palette.flood; case "ebb": Palette.ebb; default: Palette.primary }
     }
 }
