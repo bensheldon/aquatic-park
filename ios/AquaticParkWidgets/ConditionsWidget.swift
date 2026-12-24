@@ -143,7 +143,7 @@ struct ConditionsWidgetView: View {
 
     // MARK: - Lock screen
 
-    /// The arrow over the speed.
+    /// The arrow over the speed. During a beach warning, the warning takes the place of "kt".
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
@@ -151,7 +151,11 @@ struct ConditionsWidgetView: View {
                 arrow(size: 26)
                 Text(g.current.map { String(format: "%.1f", abs($0)) } ?? "–")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
-                Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
+                if let warning = g.warning {
+                    Text(warning.short).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                } else {
+                    Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
             }
         }
         .accessibilityLabel(accessibilitySummary)
@@ -161,7 +165,16 @@ struct ConditionsWidgetView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 arrow(size: 18)
-                Text(g.speedText ?? "No data").font(.headline)
+                Text(g.speedText ?? "No data").font(.headline).layoutPriority(1)
+                if let warning = g.warning {
+                    Spacer(minLength: 2)
+                    // The triangle and the word, since the system's tint hides colors.
+                    HStack(spacing: 2) {
+                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
+                        Text(warning.short)
+                    }
+                    .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
             Text(g.kind ?? "Current").font(.subheadline)
             if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary) }
@@ -171,15 +184,10 @@ struct ConditionsWidgetView: View {
         .accessibilityLabel(accessibilitySummary)
     }
 
-    /// One line above the clock: "1.3 kt flood · slack 3:40 pm".
+    /// One line above the clock: "1.3 kt flood · slack 3:40 pm", with any beach warning first.
     private var inline: some View {
-        Text(inlineText)
-    }
-
-    private var inlineText: String {
-        guard let speed = g.speedText else { return "Aquatic Park" }
-        let current = g.direction == 0 ? "Slack" : "\(speed) \(g.direction > 0 ? "flood" : "ebb")"
-        return [current, g.nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
+        ViewThatFits { ForEach(g.inlineTexts, id: \.self) { Text($0) } }
+            .accessibilityLabel(accessibilitySummary)
     }
 
     // MARK: - Home screen
@@ -320,8 +328,9 @@ struct ConditionsWidgetView: View {
     }
 
     private var accessibilitySummary: String {
-        guard let speed = g.speedText else { return "No current data" }
-        return [g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
+        let warning = g.warning.map { "Beach warning: \($0.name)" }
+        guard let speed = g.speedText else { return [warning, "No current data"].compactMap { $0 }.joined(separator: ", ") }
+        return [warning, g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

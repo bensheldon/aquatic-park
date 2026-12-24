@@ -18,6 +18,9 @@ struct ScheduleConditions: Codable, Hashable {
     var windFrom: String?
     var windArrow: String?
     var fahrenheit = true
+    /// The beach warning, as the app last knew it (optional, so activities from build 37 and
+    /// earlier still decode).
+    var warning: BeachWarning?
     /// The time these conditions are for: the swim's start, or after it starts, when the app
     /// last updated them.
     var time = Date.distantPast
@@ -26,14 +29,22 @@ struct ScheduleConditions: Codable, Hashable {
         speedText = g.speedText; kind = g.kind; direction = g.direction; tilt = g.tilt; length = g.length
         next = g.nextText; waterTempF = g.waterTempF; windKt = g.windKt; windFrom = g.windFrom; windArrow = g.windArrow
         self.fahrenheit = fahrenheit
+        warning = g.warning
         time = g.time
     }
 
     /// The data reaches the swim: the current is a prediction, so it's the one that counts.
     var covered: Bool { speedText != nil }
 
+    /// "Forecast 58°F" while the swim is still ahead, otherwise "58°F".
+    func waterText(ahead: Bool) -> String? {
+        waterTempF.map { (ahead ? "Forecast " : "") + Temperature.degrees($0, fahrenheit: fahrenheit) }
+    }
+
     /// "12 kt NW ↘"
     var windText: String? { windKt.map { [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ") } }
+    /// "12 kt ↘", where there's little room.
+    var shortWindText: String? { windKt.map { [String($0) + " kt", windArrow].compactMap { $0 }.joined(separator: " ") } }
 }
 
 /// A Live Activity for one swim: its own, or its preparation (see `SchedulePlanner`).

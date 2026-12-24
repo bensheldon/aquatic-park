@@ -331,11 +331,14 @@ enum SchedulePlanner {
         var caption: String?
         var time: String
         var subtitle: String?
+        /// The numbers are for a start that's still ahead. iOS marks a "Scheduled" one stale at
+        /// its start.
+        var ahead = false
     }
 
     /// `startText`: "11:00 pm", or "Tue 6:30 am" when it appears the day before.
     static func header(start: Date, startText: String, time: Date, current: Bool, stale: Bool) -> Header {
-        if !current && time <= start { return Header(caption: "Scheduled", time: startText, subtitle: nil) }
+        if !current && time <= start { return Header(caption: "Scheduled", time: startText, subtitle: nil, ahead: !stale) }
         return Header(caption: stale ? "As of" : "Now", time: Glance.clock(time),
                       subtitle: (time < start ? "Starts " : "Started ") + startText)
     }
