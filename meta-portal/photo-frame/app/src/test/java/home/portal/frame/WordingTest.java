@@ -21,10 +21,10 @@ public class WordingTest {
     return Conditions.parse(o.toString());
   }
 
-  private static void check(String value, String detail, int dot, int color, Wording.Status s) {
+  private static void check(String value, String detail, int iconColor, int color, Wording.Status s) {
     assertEquals(value, s.value);
     assertEquals(detail, s.detail);
-    assertEquals(dot, s.dot);
+    assertEquals(iconColor, s.iconColor);
     assertEquals(color, s.color);
   }
 
@@ -81,6 +81,18 @@ public class WordingTest {
   private static void checkWarning(String value, String age, String detail, int color, Wording.Status s) {
     check(value, detail, color, color, s);
     assertEquals(age, s.age);
+  }
+
+  @Test public void waterAndAirQualityHaveTheirIconsAndOnlyUnsafeSharesTheWaters() throws Exception {
+    for (String status : new String[] {"safe", "posted", "discharge", "closed", "something new", "unknown"}) {
+      Conditions c = with(status, "52", false, 40);
+      assertEquals(status, Wording.Icon.WATER, Wording.quality(c, NOW).icon);
+      assertEquals(status, Wording.Icon.AIR, Wording.airQuality(c, NOW).icon);
+    }
+    assertEquals(Wording.Icon.WATER, Wording.warning(with("posted", "52", false, 40), NOW).icon);
+    assertEquals(Wording.Icon.WATER, Wording.warning(with("discharge", "52", false, 40), NOW).icon);
+    assertEquals(Wording.Icon.DOT, Wording.warning(with("closed", "52", false, 40), NOW).icon);
+    assertEquals(Wording.Icon.DOT, Wording.warning(with("something new", "52", false, 40), NOW).icon);
   }
 
   @Test public void aPoorSampleStaysRedDuringABeachWarning() throws Exception {
