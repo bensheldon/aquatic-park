@@ -35,7 +35,7 @@ struct WideView: View {
     /// "2.4 kt Max ebb", or "Slack". The words give the direction on a tinted face.
     @ViewBuilder private func currentNow(_ fit: Fit) -> some View {
         if let speed = g.current {
-            if g.direction != 0 { Text(String(format: "%.1f", abs(speed)) + (fit.units ? " kt" : "")) }
+            if g.direction != 0 { Text(String(format: "%.1f", abs(speed)) + (fit.units ? " kt" : "")).foregroundStyle(renderingMode == .fullColor ? g.currentColor : .white) }
             Text((fit.phase ? g.kind : g.directionWord?.capitalized) ?? "")
                 .foregroundStyle(renderingMode == .fullColor ? g.currentColor : .white).widgetAccentable()
         }
@@ -43,7 +43,7 @@ struct WideView: View {
 
     /// "Slack 3:40p" or "Max 2:49p". The current now already says which way it's building.
     @ViewBuilder private func nextCurrent(_ fit: Fit) -> some View {
-        if let n = g.next { event(n.type == "slack" ? "Slack" : g.direction == 0 ? Glance.name(n) : "Max", n.t, fit) }
+        if let n = g.next { event(n.type == "slack" ? "Slack" : g.direction == 0 ? Glance.name(n) : "Max", n.t, fit, color: n.type == "flood" ? Palette.flood : n.type == "ebb" ? Palette.ebb : Palette.primary) }
     }
 
     /// "5.7 ft ↓   2.4 kt Max ebb"
@@ -65,8 +65,8 @@ struct WideView: View {
         .font(boldFont(fit.size))
     }
 
-    @ViewBuilder private func event(_ name: String, _ t: Date, _ fit: Fit) -> some View {
-        Text(name).widgetAccentable()
+    @ViewBuilder private func event(_ name: String, _ t: Date, _ fit: Fit, color: Color = Palette.primary) -> some View {
+        Text(name).foregroundStyle(renderingMode == .fullColor ? color : .white).widgetAccentable()
         // Without "a" or "p" when there's no room: it's always the next one.
         Text(fit.phase ? Parsers.clock(t) : String(Parsers.clock(t).dropLast()))
     }
@@ -134,7 +134,7 @@ struct RoundView: View {
     private var speed: String { g.current.map { String(format: "%.1f", abs($0)) } ?? "–" }
     private var arrow: String { g.direction == 0 ? "" : g.direction > 0 ? "→" : "←" }
     private var word: String { g.directionWord ?? "" }
-    private var tideColor: Color { full ? Palette.tideLabel : .white }
+    private var tideColor: Color { full ? Palette.primary : .white }
     private var currentColor: Color { full ? g.currentColor : .white }
 
     var body: some View {

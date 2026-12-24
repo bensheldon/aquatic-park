@@ -6,9 +6,10 @@ let smallestText: CGFloat = 12
 
 /// The tide and the current over time, for the wide complication and the watch app.
 ///
-/// Many watch faces tint everything one color, so color alone can't say which way the current
-/// runs. There, flood is solid and ebb is an outline. On every face, an arrow marks each peak:
-/// right for flood and left for ebb, as on the iPhone.
+/// On a color face, the current has the app's colors: blue for flood, green for ebb. The tide is
+/// white, so its line can't be taken for the flood. Many faces tint everything one color instead.
+/// There, flood is solid and ebb is an outline. On every face, an arrow marks each peak: right for
+/// flood and left for ebb, as on the iPhone.
 struct TideCurrentChart: View {
     let window: TideCurrentWindow
     /// The watch app is showing another time than now, so the marker is amber, as on the iPhone.
@@ -64,7 +65,7 @@ struct TideCurrentChart: View {
         let curve = Path { $0.addLines(points) }
         let line = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
         bars(ctx, l)
-        ctx.stroke(curve, with: .color(tinted ? .white : Palette.tideLabel), style: line)
+        ctx.stroke(curve, with: .color(labelColor), style: line)
         // Clear space for the ring, which is in the layer above.
         var hole = ctx
         hole.blendMode = .destinationOut
@@ -112,7 +113,7 @@ struct TideCurrentChart: View {
                 $0.move(to: CGPoint(x: x + 1 * dir, y: y - 3)); $0.addLine(to: CGPoint(x: x + 4 * dir, y: y))
                 $0.addLine(to: CGPoint(x: x + 1 * dir, y: y + 3))
             }
-            ctx.stroke(arrow, with: .color(labelColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            ctx.stroke(arrow, with: .color(tinted ? .white : color(Int(dir))), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
     }
 

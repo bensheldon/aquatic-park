@@ -118,7 +118,7 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `TideCurrentWindowTests.testBarsAreOnTheClocksHalfHours`, `TideCurrentWindowTests.testNothingIsDrawnWhereThereIsNoData`. Manual: the layout.
 3. The tide and the current are drawn at the times NOAA predicts for each. Slack isn't at high or low tide, and the chart never moves one to meet the other.
    Test: `TideCurrentWindowTests.testTheCurrentTurnsAtItsOwnTimeNotAtHighOrLowTide`.
-4. Direction never depends on color, because many faces tint everything one color. The current is always named in words or marked with an arrow: right for flood, left for ebb. An up or down arrow is always the tide. On a tinted face, flood is solid and ebb is an outline in the bars.
+4. On a color face, the current's speed, words, bars and arrows are blue for flood and green for ebb, as in the app, and the tide is white, so its line can't be taken for the flood. But direction never depends on color, because many faces tint everything one color. The current is always named in words or marked with an arrow: right for flood, left for ebb. An up or down arrow is always the tide. On a tinted face, flood is solid and ebb is an outline in the bars.
    Test: manual.
 5. Complication text is at least 12 points, Apple's minimum for the watch, and is never cut off. A line that doesn't fit gets smaller, then leaves out its units, then the phase ("Building") or "a" and "p".
    Test: manual.
