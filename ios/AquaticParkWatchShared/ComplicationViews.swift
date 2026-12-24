@@ -153,8 +153,8 @@ struct WaterAirView: View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height), split: CGFloat = 1.5, waterHeight = d * 0.565 - split / 2
             VStack(spacing: split) {
-                half(halves.water) { water(halves.water, d, waterHeight) }.frame(height: waterHeight)
-                half(halves.air) { air(halves.air, d) }.frame(height: d - split - waterHeight)
+                half(halves.water, d, .top) { water(halves.water, d, waterHeight) }.frame(height: waterHeight).clipped()
+                half(halves.air, d, .bottom) { air(halves.air, d) }.frame(height: d - split - waterHeight).clipped()
             }
             .frame(width: d, height: d).clipShape(Circle())
             .frame(width: geo.size.width, height: geo.size.height)
@@ -163,7 +163,7 @@ struct WaterAirView: View {
         .accessibilityLabel(WaterAir.spoken(glance))
     }
 
-    @ViewBuilder private func half(_ h: WaterAir.Half, @ViewBuilder _ content: () -> some View) -> some View {
+    @ViewBuilder private func half(_ h: WaterAir.Half, _ d: CGFloat, _ edge: Alignment, @ViewBuilder _ content: () -> some View) -> some View {
         if h.bad {
             // The value is cut out of the fill, because a tinted face would draw both in one color.
             ZStack {
@@ -173,7 +173,8 @@ struct WaterAirView: View {
             .compositingGroup().widgetAccentable()
         } else {
             ZStack {
-                AccessoryWidgetBackground()
+                // Faces draw this as a circle, so each half shows its part of a whole one.
+                Color.clear.overlay(alignment: edge) { AccessoryWidgetBackground().frame(width: d, height: d) }
                 content().foregroundStyle(full ? h.color : .white).widgetAccentable()
             }
         }
