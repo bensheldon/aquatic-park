@@ -46,7 +46,6 @@ struct WatchView: View {
     @State private var scrub = CrownScrub()
     /// The `-page N` launch argument opens another page, for screenshots.
     @State private var page = UserDefaults.standard.integer(forKey: "page")
-    @AppStorage(WideStyle.key, store: AppGroup.defaults) private var style = WideStyle.standard
     @AppStorage(SmallStyle.key, store: AppGroup.defaults) private var small = SmallStyle.standard
     @Environment(\.scenePhase) private var phase
 
@@ -54,13 +53,13 @@ struct WatchView: View {
 
     var body: some View {
         TabView(selection: $page) {
-            CurrentPage(moment: WatchMoment(at: time, feeds: store.feeds, style: style), style: style,
+            CurrentPage(moment: WatchMoment(at: time, feeds: store.feeds),
                         scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t)
                 .tag(0)
             WaterPage(g: Glance(at: time, feeds: store.feeds), warning: BeachStatus.warning(store.feeds.cityStatus), time: time, scrub: $scrub, now: now, dataEnd: store.feeds.current?.last?.t,
                       footer: store.feeds.updatedAt.map { FooterText.text(updatedAt: $0, offline: store.offline, now: now) })
                 .tag(1)
-            StylePage(style: $style, small: $small).tag(2)
+            StylePage(small: $small).tag(2)
         }
         .tabViewStyle(.page)
         .task {
@@ -74,7 +73,6 @@ struct WatchView: View {
         .onChange(of: phase) { _, new in
             if new == .active { now = AppClock.now(); Task { await store.refreshIfNeeded(now: now) } }
         }
-        .onChange(of: style) { WidgetCenter.shared.reloadTimelines(ofKind: "TideCurrent") }
         .onChange(of: small) { WidgetCenter.shared.reloadTimelines(ofKind: "TideCurrentSmall") }
     }
 }
@@ -127,7 +125,6 @@ private struct TimeLabel: View {
 /// The current and the tide, with the chart.
 private struct CurrentPage: View {
     let moment: WatchMoment
-    let style: WideStyle
     @Binding var scrub: CrownScrub
     let now: Date
     let dataEnd: Date?
@@ -149,7 +146,7 @@ private struct CurrentPage: View {
             }
             .foregroundStyle(g.currentColor)
             if let next = g.nextText { Text(next).font(.system(size: 15)).foregroundStyle(Palette.primary) }
-            TideCurrentChart(window: moment.chart, style: style, traveling: scrub.traveling).padding(.vertical, 2)
+            TideCurrentChart(window: moment.chart, traveling: scrub.traveling).padding(.vertical, 2)
             HStack {
                 Text(g.tideText ?? "No tide").foregroundStyle(Palette.primary)
                 Spacer(minLength: 4)
@@ -205,17 +202,12 @@ private struct WaterPage: View {
     }
 }
 
-/// Chooses the complications' versions, while there are three of each to compare.
+/// Chooses the small complication's version, while there are three to compare.
 private struct StylePage: View {
-    @Binding var style: WideStyle
     @Binding var small: SmallStyle
 
     var body: some View {
         List {
-            Picker("Wide complication", selection: $style) {
-                ForEach(WideStyle.allCases) { Text($0.name).tag($0) }
-            }
-            .pickerStyle(.inline)
             Picker("Small complication", selection: $small) {
                 ForEach(SmallStyle.allCases) { Text($0.name).tag($0) }
             }

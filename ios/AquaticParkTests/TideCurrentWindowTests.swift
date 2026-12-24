@@ -21,52 +21,34 @@ final class TideCurrentWindowTests: XCTestCase {
     }
 
     func testTheCurrentTurnsAtItsOwnTimeNotAtHighOrLowTide() {
-        let w = TideCurrentWindow(at: at(0), feeds: feeds, style: .ribbon)
-        let ebb = w.runs.first { $0.direction == -1 && $0.samples[0].t > at(0) }!
-        XCTAssertEqual(ebb.samples.first!.t.timeIntervalSince(at(1)), 0, accuracy: 60, "slack, an hour after high tide")
-        XCTAssertEqual(ebb.samples.last!.t.timeIntervalSince(at(7)), 0, accuracy: 60, "slack, an hour after low tide")
-        XCTAssertEqual(w.tideEvents.map(\.t), [at(0), at(6)], "the tide isn't moved to meet the current")
-    }
-
-    func testTheRibbonPinchesAtEachTurnWithNoGap() {
-        let runs = TideCurrentWindow(at: at(0), feeds: feeds, style: .ribbon).runs
-        XCTAssertGreaterThan(runs.count, 2)
-        for (a, b) in zip(runs, runs.dropFirst()) {
-            XCTAssertEqual(a.direction, -b.direction)
-            XCTAssertEqual(a.samples.last, b.samples.first)
-            XCTAssertEqual(a.samples.last?.current ?? 1, 0, accuracy: 0.001)
-        }
+        let w = TideCurrentWindow(at: at(0), feeds: feeds)
+        let ebb = w.bars.filter { $0.v < -0.1 }
+        XCTAssertEqual(ebb.first?.t, at(1.5), "slack is at 1 h, an hour after high tide")
+        XCTAssertEqual(ebb.last?.t, at(6.5), "slack is at 7 h, an hour after low tide")
+        XCTAssertEqual(w.currentEvents.filter { $0.type == "slack" }.map(\.t), [at(1), at(7)])
+        XCTAssertEqual(w.tideEvents.map(\.t), [at(0), at(6), at(12)], "the tide isn't moved to meet the current")
     }
 
     func testBarsAreOnTheClocksHalfHours() {
-        let w = TideCurrentWindow(at: at(0) + 7 * 60, feeds: feeds, style: .bars)
+        let w = TideCurrentWindow(at: at(0) + 7 * 60, feeds: feeds)
         XCTAssertEqual(w.bars.first?.t, at(-2.5))
         XCTAssertEqual(w.bars.count, 30)
         XCTAssertTrue(w.bars.contains { $0.v > 1 } && w.bars.contains { $0.v < -1 })
     }
 
-    func testTheHourLinesAreSanFranciscos() {
-        XCTAssertEqual(TideCurrentWindow(at: at(0), feeds: feeds, style: .text).hourLines.map(\.label), ["6a", "12p", "6p", "12a", "6a"])
-    }
-
-    func testTimesNeverOverlapOrRunOffAndTheNextOneIsKept() {
-        XCTAssertEqual(TideCurrentWindow.place([2, 60, 80, 178], width: 38, total: 180, first: 2), [19, nil, 80, 161])
-        XCTAssertEqual(TideCurrentWindow.place([60, 80], width: 38, total: 180), [60, nil])
-    }
-
     func testNothingIsDrawnWhereThereIsNoData() {
-        let w = TideCurrentWindow(at: at(100), feeds: feeds, style: .ribbon)
-        XCTAssertTrue(w.samples.isEmpty && w.runs.isEmpty && w.bars.isEmpty)
+        let w = TideCurrentWindow(at: at(100), feeds: feeds)
+        XCTAssertTrue(w.samples.isEmpty && w.bars.isEmpty)
         // Where only the tide is known, there's a curve but no current.
         var f = feeds; f.current = nil
-        let tideOnly = TideCurrentWindow(at: at(0), feeds: f, style: .ribbon)
+        let tideOnly = TideCurrentWindow(at: at(0), feeds: f)
         XCTAssertFalse(tideOnly.samples.isEmpty)
-        XCTAssertTrue(tideOnly.runs.isEmpty)
+        XCTAssertTrue(tideOnly.bars.isEmpty)
     }
 
     func testTheTimelineFollowsThePredictionsThenSaysNoData() {
         let now = at(0) + 7 * 60
-        let line = WatchMoment.timeline(from: now, feeds: feeds, style: .ribbon)
+        let line = WatchMoment.timeline(from: now, feeds: feeds)
         XCTAssertEqual(line.count, 50, "as on the iPhone, every 15 minutes for 12 hours, then the end")
         XCTAssertEqual(line.first?.time, now)
         XCTAssertEqual(line.first { $0.time == at(4) }?.glance.kind, "Max ebb")
@@ -74,7 +56,7 @@ final class TideCurrentWindowTests: XCTestCase {
         XCTAssertEqual(line.last?.time, at(12.25))
         XCTAssertNil(line.last?.glance.current, "an old current could point the wrong way")
         XCTAssertNil(line.last?.glance.tide)
-        XCTAssertEqual(WatchMoment.timeline(from: now, feeds: ParsedFeeds(), style: .ribbon).count, 1)
+        XCTAssertEqual(WatchMoment.timeline(from: now, feeds: ParsedFeeds()).count, 1)
     }
 
     func testTheCrownFollowsNowAtZeroAndOtherwiseStaysPut() {

@@ -38,7 +38,7 @@ Building it, `bin/ci` included, needs Xcode's watchOS platform:
 xcodebuild -downloadPlatform watchOS
 ```
 
-To see the complications in a simulator, build the `AquaticParkWatch` scheme for a watch simulator, then add "Tide and current" to a face such as Modular. While we choose a design, the watch app's last page switches between the versions.
+To see the complications in a simulator, build the `AquaticParkWatch` scheme for a watch simulator, then add "Tide and current" to a face such as Modular. While we choose a design for the small complication, the watch app's last page switches between its versions.
 
 Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C choice (the watch follows its own region).
 

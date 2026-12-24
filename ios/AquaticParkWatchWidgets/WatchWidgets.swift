@@ -11,7 +11,6 @@ struct AquaticParkWatchWidgets: WidgetBundle {
 
 struct MomentEntry: TimelineEntry {
     var moment: WatchMoment
-    var style: WideStyle
     var small = SmallStyle.chosen
     var date: Date { moment.time }
 }
@@ -39,15 +38,15 @@ struct MomentProvider: TimelineProvider {
     func placeholder(in context: Context) -> MomentEntry { sample }
 
     func getSnapshot(in context: Context, completion: @escaping (MomentEntry) -> Void) {
-        let feeds = LatestFeed.saved(), style = WideStyle.chosen
-        completion(feeds.current == nil ? sample : MomentEntry(moment: WatchMoment(at: .now, feeds: feeds, style: style), style: style))
+        let feeds = LatestFeed.saved()
+        completion(feeds.current == nil ? sample : MomentEntry(moment: WatchMoment(at: .now, feeds: feeds)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MomentEntry>) -> Void) {
         Task {
-            let feeds = await FeedLoader.shared.load(), now = Date.now, style = WideStyle.chosen
+            let feeds = await FeedLoader.shared.load(), now = Date.now
             // As on the iPhone: an hour, or a minute when there's no data at all.
-            completion(Timeline(entries: WatchMoment.timeline(from: now, feeds: feeds, style: style).map { MomentEntry(moment: $0, style: style) },
+            completion(Timeline(entries: WatchMoment.timeline(from: now, feeds: feeds).map { MomentEntry(moment: $0) },
                                 policy: .after(now + (feeds.current == nil ? 60 : 3600))))
         }
     }
@@ -64,15 +63,14 @@ struct MomentProvider: TimelineProvider {
         f.currentEvents = [-8.0, -5, -2, 1, 4, 7, 10, 13, 16, 19].enumerated().map { i, h in
             i % 2 == 0 ? Event(t: at(h), type: "slack", v: 0) : Event(t: at(h), type: i % 4 == 1 ? "flood" : "ebb", v: i % 4 == 1 ? 2.1 : -2.1)
         }
-        let style = WideStyle.chosen
-        return MomentEntry(moment: WatchMoment(at: now, feeds: f, style: style), style: style)
+        return MomentEntry(moment: WatchMoment(at: now, feeds: f))
     }
 }
 
 struct TideCurrentComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TideCurrent", provider: MomentProvider()) { entry in
-            WideView(moment: entry.moment, style: entry.style).containerBackground(.black, for: .widget)
+            WideView(moment: entry.moment).containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Tide and current")
         .description("The tide and the current, now and next.")

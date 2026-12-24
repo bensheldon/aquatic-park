@@ -4,7 +4,6 @@ import WidgetKit
 /// The wide complication: the tide and the current now, and over the hours around now.
 struct WideView: View {
     let moment: WatchMoment
-    let style: WideStyle
     /// °F or °C follows the watch's own region.
     var fahrenheit = Temperature.systemFahrenheit
     @Environment(\.widgetRenderingMode) private var renderingMode
@@ -15,14 +14,10 @@ struct WideView: View {
             if g.current == nil && g.tide == nil {
                 Text("Aquatic Park").font(.headline).widgetAccentable()
                 Text("No data. Open the app to update.").font(.footnote).foregroundStyle(.secondary)
-            } else if style == .text {
-                Fitted { tideLine($0) }
-                Fitted { currentLine($0) }
-                TideCurrentChart(window: moment.chart, style: style)
             } else {
                 Fitted { header($0) }
-                TideCurrentChart(window: moment.chart, style: style)
-                if style == .bars { Fitted(max: 13) { next($0) } }
+                TideCurrentChart(window: moment.chart)
+                Fitted(max: 13) { next($0) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -73,25 +68,7 @@ struct WideView: View {
     @ViewBuilder private func event(_ name: String, _ t: Date, _ fit: Fit) -> some View {
         Text(name).widgetAccentable()
         // Without "a" or "p" when there's no room: it's always the next one.
-        Text(fit.phase || style == .text ? Parsers.clock(t) : String(Parsers.clock(t).dropLast()))
-    }
-
-    /// "5.7 ft ↓   Low −1.7 5:04p"
-    private func tideLine(_ fit: Fit) -> some View {
-        HStack(spacing: 3) {
-            tideNow(fit)
-            Spacer(minLength: 5)
-            if let t = g.nextTide {
-                Text(t.type == "H" ? "High" : "Low").widgetAccentable()
-                Text((fit.phase ? feet(t.v) + " " : "") + Parsers.clock(t.t))
-            }
-        }
-        .font(boldFont(fit.size))
-    }
-
-    /// "2.4 kt Max ebb   Slack 3:40p"
-    private func currentLine(_ fit: Fit) -> some View {
-        HStack(spacing: fit.units ? 3 : 2) { currentNow(fit); Spacer(minLength: fit.units ? 5 : 3); nextCurrent(fit) }.font(boldFont(fit.size))
+        Text(fit.phase ? Parsers.clock(t) : String(Parsers.clock(t).dropLast()))
     }
 }
 
@@ -108,7 +85,7 @@ struct Fit {
     var size: CGFloat
     /// With "ft" and "kt", and the water temperature.
     var units = true
-    /// With "Building", "Max" or "Dying", and the height of the next tide.
+    /// With "Building", "Max" or "Dying", and "a" or "p" after times.
     var phase = true
 }
 
