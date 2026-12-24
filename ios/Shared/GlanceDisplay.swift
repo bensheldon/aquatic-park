@@ -46,6 +46,7 @@ extension Glance {
         g.current = 1.3; g.kind = "Building flood"; g.tilt = 30; g.length = 0.8
         g.next = Event(t: now + 5400, type: "flood", v: 2.1)
         g.tide = 4.2; g.tideRising = true; g.nextTide = Event(t: now + 9000, type: "H", v: 5.6)
+        g.beach = BeachStatus(days: 0, safe: true)
         g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
         return g
     }
@@ -67,18 +68,26 @@ extension Glance {
 
     var aqiColor: Color? { aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) } }
 
-    /// The beach warning's color while there is one, or the water quality sample's.
+    /// The beach warning's color while there is one, or the water quality sample's. A sample that
+    /// passed is green only while the city says the beach is safe.
     var qualityColor: Color? {
-        if let warning { return warning == .posted ? Palette.amber : Palette.red }
-        return quality.map { $0.over ? Palette.red : Palette.green }
+        if let warning { return warning.color }
+        return quality.map { $0.over ? Palette.red : beach.safe ? Palette.green : Palette.primary }
     }
 
     /// What VoiceOver says, with any beach warning first.
     var accessibilitySummary: String {
-        let warning = warning.map { "Beach warning: \($0.name)" }
+        let warning = beach.sentence
         guard let speed = speedText else { return [warning, "No current data"].compactMap { $0 }.joined(separator: ", ") }
         return [warning, direction == 0 ? "Slack" : "\(kind ?? "") at \(speed)", nextText.map { "next: \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension BeachWarning {
+    /// Red where the city found sewage or closed the beach, otherwise amber.
+    var color: Color {
+        switch self { case .posted, .other: Palette.amber; case .discharge, .closed: Palette.red }
     }
 }
 

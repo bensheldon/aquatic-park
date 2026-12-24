@@ -306,7 +306,7 @@ struct DashboardView: View {
     }
 
     var quality: WaterQuality {
-        WaterQuality(cityStatus: store.cityStatus, city: store.citySample, surfrider: store.surfrider)
+        WaterQuality(beach: BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: now, now: now), city: store.citySample, surfrider: store.surfrider)
     }
 
     /// "54° · 6d": the icon's color already says the quality, so the label spends its room on

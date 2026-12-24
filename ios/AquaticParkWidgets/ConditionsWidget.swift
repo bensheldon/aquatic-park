@@ -97,7 +97,7 @@ struct ConditionsWidgetView: View {
 
     /// The arrow over the speed. During a beach warning, "kt" moves beside the number
     /// and the warning goes under them. The arrow is smaller then, which moves the warning up to
-    /// where the circle is wide enough for "Discharge".
+    /// where the circle is wide enough, with its age under it.
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
@@ -110,6 +110,7 @@ struct ConditionsWidgetView: View {
                 }
                 if let warning = g.warning {
                     Text(warning.short).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    if let age = BeachStatus.shortAge(g.beach.days) { Text(age).font(.system(size: 8, weight: .medium)).lineLimit(1) }
                 } else {
                     Text("kt").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
@@ -133,7 +134,14 @@ struct ConditionsWidgetView: View {
                     .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
-            Text(g.kind ?? "Current").font(.subheadline)
+            HStack(spacing: 4) {
+                Text(g.kind ?? "Current").font(.subheadline).layoutPriority(1)
+                // The warning's age, right under it.
+                if g.warning != nil, let age = BeachStatus.shortAge(g.beach.days) {
+                    Spacer(minLength: 2)
+                    Text(age).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
             if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,8 +211,8 @@ struct ConditionsWidgetView: View {
                 currentSummary
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
-                    if let warning = g.warning {
-                        row("Beach", warning.short, dot: g.qualityColor)
+                    if g.warning != nil {
+                        row("Beach", g.beach.shortText(), dot: g.qualityColor, spoken: g.beach.sentence)
                     } else {
                         row("Quality", g.qualityText, dot: g.qualityColor, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
                     }
@@ -239,22 +247,35 @@ struct ConditionsWidgetView: View {
         .accessibilityLabel(spoken ?? text)
     }
 
+    /// The water temperature, then its quality or the beach warning. Without the waves where it doesn't
+    /// all fit, and then smaller, so the age is never cut off.
+    private func waterLine(_ size: CGFloat? = nil, icon: Bool) -> some View {
+        HStack(spacing: icon ? 6 : 5) {
+            if let w = g.waterTempF {
+                let temperature = Text(Temperature.degrees(w, fahrenheit: entry.fahrenheit))
+                if icon {
+                    Label { temperature } icon: { Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp) }
+                } else {
+                    temperature
+                }
+            }
+            // The city's latest water quality sample, its icon green when it passed and red when it was over the limit.
+            // A beach warning takes its place.
+            // Without a recent status from the city, the sample's age says how much to trust it.
+            if let warning = g.beach.shortText() {
+                quality(warning, color: g.qualityColor, symbol: nil, spoken: g.beach.sentence)
+            } else if let q = g.quality {
+                quality(q.over || g.beach.safe ? "\(q.value) MPN" : g.qualityText ?? "", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
+            }
+        }
+        .font(size.map { .system(size: $0, weight: .medium) } ?? .caption.weight(.medium))
+    }
+
     /// Two short lines: the water temperature and its quality, then the wind and the air quality.
     private var waterAndWind: some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                if let w = g.waterTempF {
-                    Label { Text(Temperature.degrees(w, fahrenheit: entry.fahrenheit)) } icon: {
-                        Image(systemName: "water.waves").foregroundStyle(Palette.waterTemp)
-                    }
-                }
-                // The city's latest water quality sample, its icon green when it passed and red when it was over the limit.
-                // A beach warning takes its place.
-                if let warning = g.warning {
-                    Dotted(warning.short, dot: g.qualityColor)
-                } else if let q = g.quality {
-                    quality("\(q.value) MPN", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
-                }
+            ViewThatFits(in: .horizontal) {
+                waterLine(icon: true); waterLine(icon: false); waterLine(11, icon: false); waterLine(10, icon: false); waterLine(9, icon: false)
             }
             HStack(spacing: 6) {
                 if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }

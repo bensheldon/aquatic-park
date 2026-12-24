@@ -44,11 +44,14 @@ final class ChartLogicTests: XCTestCase {
 
     func testWaterQualityTakesTheWorstSource() {
         let fresh = SurfriderSample(value: 20, date: nil, over: false, caution: false, stale: false)
-        XCTAssertEqual(WaterQuality(cityStatus: "safe", city: nil, surfrider: fresh), .good)
-        XCTAssertEqual(WaterQuality(cityStatus: "posted", city: nil, surfrider: fresh), .caution)
-        XCTAssertEqual(WaterQuality(cityStatus: "safe", city: CitySample(value: "200", date: "", over: true), surfrider: fresh), .unsafe)
+        let safe = BeachStatus(days: 0, safe: true)
+        XCTAssertEqual(WaterQuality(beach: safe, city: nil, surfrider: fresh), .good)
+        XCTAssertEqual(WaterQuality(beach: BeachStatus(), city: nil, surfrider: fresh), .unknown, "a sample alone isn't good")
+        func warned(_ w: BeachWarning) -> WaterQuality { WaterQuality(beach: BeachStatus(warning: w, days: 0), city: nil, surfrider: fresh) }
+        XCTAssertEqual(BeachWarning.allCases.map(warned), [.caution, .unsafe, .unsafe, .caution])
+        XCTAssertEqual(WaterQuality(beach: safe, city: CitySample(value: "200", date: "", over: true), surfrider: fresh), .unsafe)
         var stale = fresh; stale.over = true; stale.stale = true
-        XCTAssertEqual(WaterQuality(cityStatus: nil, city: nil, surfrider: stale), .unknown)
+        XCTAssertEqual(WaterQuality(beach: BeachStatus(), city: nil, surfrider: stale), .unknown)
     }
 
     func testSunTimesForAquaticPark() {

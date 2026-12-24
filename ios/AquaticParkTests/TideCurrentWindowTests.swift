@@ -81,7 +81,7 @@ final class TideCurrentWindowTests: XCTestCase {
         XCTAssertEqual(rows(ahead: true)[0].value, "Forecast 56.5°F")
         XCTAssertEqual(rows(ahead: true)[3].value?.hasPrefix("12 kt"), true)
         g.warning = .posted
-        XCTAssertEqual(rows()[1], WatchRow(label: "Beach", value: "Posted", dot: Palette.amber), "the sample is hidden")
+        XCTAssertEqual(rows()[1], WatchRow(label: "Beach", value: "Unsafe · today", dot: Palette.amber), "the sample is hidden")
         g.aqi = nil
         XCTAssertEqual(rows().map(\.label), ["Water", "Beach", "Air", "Wind"])
     }

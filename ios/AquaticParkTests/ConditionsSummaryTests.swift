@@ -20,6 +20,7 @@ final class ConditionsSummaryTests: XCTestCase {
         d.waterTempHistory = [Point(t: at(19, 0), v: 58.5), Point(t: at(19, 10), v: 58.5)]
         d.citySamples = [CitySample(value: "10", date: "2026-12-14", over: false)]
         d.airQuality = [Point(t: at(19, 0), v: 56), Point(t: at(20, 0), v: 56)]
+        d.cityStatus = "safe"; d.cityStatusDate = "2026-12-19"
         d.fahrenheit = true
         return d
     }
@@ -102,15 +103,15 @@ final class ConditionsSummaryTests: XCTestCase {
     }
 
     func testABeachWarningComesFirstAndTheSummaryNeverSaysGood() {
-        for (status, name) in [("posted", "Posted"), ("discharge", "Sewage discharge")] {
+        for (status, name) in [("posted", ": Unsafe, ‘No Swimming’ signs posted"), ("discharge", ": Unsafe, sewage discharge"), ("closed", ": Closed"), ("something new", "")] {
             var d = inputs()
             d.cityStatus = status; d.cityStatusDate = "2026-12-19"
             d.airQuality = [Point(t: at(19, 0), v: 40), Point(t: at(20, 23), v: 40)]
             let s = ConditionsSummary(d, at: at(19, 11)).paragraphs.map(plain)
-            XCTAssertEqual(s.first, "Beach warning: \(name), as of today.")
+            XCTAssertEqual(s.first, "Beach warning\(name), as of today.")
             XCTAssertEqual(s.last, "Water quality is 10 MPN, tested 5 days ago by SFPUC. Air quality is AQI 40.")
             XCTAssertFalse(s.joined().lowercased().contains("good"))
-            XCTAssertEqual(plain(ConditionsSummary.warningText(d, at(20, 11))), "Beach warning: \(name), as of 1 day ago.")
+            XCTAssertEqual(plain(ConditionsSummary.warningText(d, at(20, 11))), "Beach warning\(name), as of 1 day ago.")
         }
     }
 

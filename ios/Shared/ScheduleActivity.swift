@@ -21,16 +21,27 @@ struct ScheduleConditions: Codable, Hashable {
     /// The beach warning, as the app last knew it (optional, so activities from build 37 and
     /// earlier still decode).
     var warning: BeachWarning?
+    /// The day of the city's status, and its age when the app last updated this. The view counts
+    /// the age itself each time it's drawn; saving it too makes a new day an update. Optional,
+    /// so activities from build 38 and earlier still decode.
+    var warningDate: String?
+    var warningDays: Int?
     /// The time these conditions are for: the swim's start, or after it starts, when the app
     /// last updated them.
     var time = Date.distantPast
 
-    init(_ g: Glance, fahrenheit: Bool) {
+    init(_ g: Glance, fahrenheit: Bool, statusDate: String? = nil) {
         speedText = g.speedText; kind = g.kind; direction = g.direction; tilt = g.tilt; length = g.length
         next = g.nextText; waterTempF = g.waterTempF; windKt = g.windKt; windFrom = g.windFrom; windArrow = g.windArrow
         self.fahrenheit = fahrenheit
         warning = g.warning
+        if warning != nil { warningDate = statusDate; warningDays = g.beach.days }
         time = g.time
+    }
+
+    /// The beach warning with its age at `now`. Without an age in activities from build 38 and earlier.
+    func beach(now: Date) -> BeachStatus {
+        BeachStatus(warning: warning, days: Parsers.daysAgo(warningDate, now: now) ?? warningDays)
     }
 
     /// The data reaches the swim: the current is a prediction, so it's the one that counts.

@@ -1,107 +1,15 @@
 import SwiftUI
 
-/// Water temperature plus two quality entries: the city's posting status + weekly lab sample,
-/// and the latest Surfrider volunteer sample.
-struct WaterCard: View {
-    /// Redraws when the °F/°C toggle changes.
-    @AppStorage(Temperature.key) private var temperatureUnit = ""
-    /// Reading it here, in the view, is what makes the view redraw when it changes.
-    private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
-    let tempF: Double?
-    let tempWhere: String?
-    let cityStatus: String?
-    let city: CitySample?
-    let surfrider: SurfriderSample?
-    /// false: just the two quality entries, for the panel under the current.
-    var compact = false
-
-    var body: some View {
-        if compact { entries.frame(maxWidth: .infinity, alignment: .topLeading) } else { card }
-    }
-
-    private var entries: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            entry(color: cityColor, title: cityLine, hasUnit: city != nil, detail: Parsers.sampledAgo(city?.date))
-            entry(color: surfriderColor, title: surfriderLine, hasUnit: surfrider?.value != nil,
-                  detail: Parsers.sampledAgo(surfrider?.date))
-        }
-    }
-
-    private var card: some View {
-        Card {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                SectionLabel("Water")
-                if let tempF {
-                    Text(Temperature.degrees(tempF, fahrenheit: fahrenheit)).font(.system(size: 24, weight: .bold)).foregroundStyle(Palette.primary)
-                    if let tempWhere { Text(tempWhere).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
-                } else {
-                    Text("—").foregroundStyle(Palette.secondary)
-                }
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 12) {
-                entry(color: cityColor, title: cityLine, hasUnit: city != nil, detail: Parsers.sampledAgo(city?.date))
-                entry(color: surfriderColor, title: surfriderLine, hasUnit: surfrider?.value != nil,
-                      detail: Parsers.sampledAgo(surfrider?.date))
-            }
-        }
-    }
-
-    private var cityColor: Color {
-        switch cityStatus {
-        case "posted": return Palette.amber
-        case "discharge": return Palette.red
-        case "safe": return city?.over == true ? Palette.red : Palette.green
-        default: return .gray
-        }
-    }
-
-    private var cityLine: String {
-        var s = "SFPUC"
-        if cityStatus == "posted" { s += " · Posted" }
-        if cityStatus == "discharge" { s += " · Discharge" }
-        if let city { s += " · \(city.value)" }
-        return s
-    }
-
-    private var surfriderColor: Color {
-        guard let s = surfrider, s.value != nil, !s.stale else { return .gray }
-        return s.over ? Palette.red : s.caution ? Palette.amber : Palette.green
-    }
-
-    private var surfriderLine: String {
-        "Surfrider" + (surfrider?.value.map { " · \(Int($0.rounded()))" } ?? "")
-    }
-
-    private func entry(color: Color, title: String, hasUnit: Bool, detail: String?) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Circle().fill(color).frame(width: 16, height: 16).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(title).font(.system(size: 17)).foregroundStyle(Palette.primary)
-                    if hasUnit { Text("/100mL").font(.system(size: 12)).foregroundStyle(Palette.secondary) }
-                }
-                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(Palette.secondary) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-extension BeachWarning {
-    /// The same colors as the weather and water tab's icon.
-    var color: Color { self == .posted ? Palette.amber : Palette.red }
-}
-
 /// One overall water-quality verdict from the city's posting status, its latest sample, and Surfrider.
 enum WaterQuality {
     case good, caution, unsafe, unknown
 
-    init(cityStatus: String?, city: CitySample?, surfrider: SurfriderSample?) {
+    /// Only good while the city says the beach is safe: a sample alone isn't enough.
+    init(beach: BeachStatus, city: CitySample?, surfrider: SurfriderSample?) {
         let sr = surfrider.flatMap { $0.value != nil && !$0.stale ? $0 : nil }
-        if cityStatus == "discharge" || city?.over == true || sr?.over == true { self = .unsafe }
-        else if cityStatus == "posted" || sr?.caution == true { self = .caution }
-        else if cityStatus == "safe" || sr != nil { self = .good }
+        if beach.warning == .discharge || beach.warning == .closed || city?.over == true || sr?.over == true { self = .unsafe }
+        else if beach.warning != nil || sr?.caution == true { self = .caution }
+        else if beach.safe { self = .good }
         else { self = .unknown }
     }
 

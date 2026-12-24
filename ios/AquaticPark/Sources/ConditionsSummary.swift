@@ -15,13 +15,15 @@ struct ConditionsSummary: Equatable {
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
         var citySamples: [CitySample] = []
-        /// The city's beach status ("safe", "posted" or "discharge") and its day.
+        /// The city's beach status ("safe", "posted" and so on) and its day.
         var cityStatus: String?
         var cityStatusDate: String?
         /// Temperatures in °F, as the phone's measurement setting asks; otherwise °C.
         var fahrenheit = Temperature.fahrenheit
         /// The time is still ahead, so the temperatures say "Forecast".
         var ahead = false
+        /// The real time, when the summary is for another one. The status's age never counts past it.
+        var now: Date?
     }
 
     /// One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out.
@@ -165,15 +167,13 @@ struct ConditionsSummary: Equatable {
 
     // MARK: - Quality
 
-    static func warning(_ d: Inputs, _ time: Date) -> BeachWarning? {
-        BeachWarning(status: d.cityStatus, date: d.cityStatusDate, at: time)
+    static func beach(_ d: Inputs, _ time: Date) -> BeachStatus {
+        BeachStatus(status: d.cityStatus, date: d.cityStatusDate, at: time, now: d.now ?? time)
     }
 
-    /// "Beach warning: Posted, as of today."
+    /// "Beach warning: Unsafe, sewage discharge, as of today."
     static func warningText(_ d: Inputs, _ time: Date) -> String? {
-        guard let w = warning(d, time) else { return nil }
-        let asOf = ago(d.cityStatusDate, time).map { ", as of \($0)" } ?? ""
-        return "Beach warning: \(w.name)\(asOf)."
+        beach(d, time).sentence.map { $0 + "." }
     }
 
     /// "today", "1 day ago" or "5 days ago", for a yyyy-MM-dd date.
@@ -185,8 +185,8 @@ struct ConditionsSummary: Equatable {
     static func qualityText(_ d: Inputs, _ time: Date) -> String? {
         guard let s = QualityBand.sample(d.citySamples, at: time) else { return nil }
         let tested = ago(s.date, time).map { "tested \($0)" } ?? "tested"
-        // During a beach warning, a sample that passed isn't called good.
-        let quality = s.over ? "poor at " : warning(d, time) == nil ? "good at " : ""
+        // A sample that passed is only called good while the city says the beach is safe.
+        let quality = s.over ? "poor at " : beach(d, time).safe ? "good at " : ""
         // "<10" is below what the test can measure: "under 10".
         let value = s.value.hasPrefix("<") ? "under " + s.value.dropFirst().trimmingCharacters(in: .whitespaces) : s.value
         return "Water quality is \(quality)\(value)\(nbsp)MPN, \(tested) by SFPUC."
@@ -196,7 +196,7 @@ struct ConditionsSummary: Equatable {
         guard let aqi = chance(d.airQuality, at: time) else { return nil }
         let name = AirQualityCategory(aqi: aqi).name.lowercased()
         // The summary never says "good" during a beach warning, so it can't be misread as the water.
-        let category = name == "good" && warning(d, time) != nil ? "" : "\(name) at "
+        let category = name == "good" && beach(d, time).warning != nil ? "" : "\(name) at "
         return "Air quality is \(category)AQI\(nbsp)\(Int(aqi.rounded()))."
     }
 
@@ -308,6 +308,7 @@ struct ConditionsSummaryView: View {
         let traveling = Scrub.isTraveling(time, now: now)
         var inputs = inputs
         inputs.ahead = Scrub.isAhead(time, now: now)
+        inputs.now = now
         let summary = ConditionsSummary(inputs, at: time)
         return VStack(alignment: .leading, spacing: 10) {
             // The time on top, away from a thumb on the dial at the bottom of the screen.
@@ -444,9 +445,8 @@ enum SummaryStyle {
         // Rain: "rain expected tomorrow", or just "rain" in "with rain until 4:00 pm".
         paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain(?= until))", { _ in Palette.rainLabel })
         // A beach warning, in its status color.
-        paint("(Beach warning: Posted)", { _ in BeachWarning.posted.color })
-        paint("(Beach warning: Sewage discharge)", { _ in BeachWarning.discharge.color })
-        // Water quality: green when good, red when poor, and plain during a beach warning.
+        for w in BeachWarning.allCases { paint("^(\(w.sentence))(?:, as of [^.]+)?\\.$", { _ in w.color }) }
+        // Water quality: green when good, red when poor, and otherwise plain.
         paint("Water quality is ((?:under )?[0-9.]+\(nb)MPN)", { _ in Palette.primary })
         paint("(good at [^,]+MPN)", { _ in Palette.green })
         paint("(poor at [^,]+MPN)", { _ in Palette.red })

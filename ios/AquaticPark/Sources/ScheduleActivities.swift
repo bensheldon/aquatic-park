@@ -23,7 +23,8 @@ import Foundation
         func content(_ start: Date, appears: Date, current: Bool) -> ActivityContent<ScheduleConditions> {
             let t = SchedulePlanner.conditionsTime(start: start, appears: appears, now: now, current: current)
             let live = current || t > start
-            return ActivityContent(state: ScheduleConditions(Glance(at: t, feeds: DayFeed.feeds(at: t, latest: feeds, days: days)), fahrenheit: fahrenheit), staleDate: live ? t + 3600 : start)
+            let f = DayFeed.feeds(at: t, latest: feeds, days: days)
+            return ActivityContent(state: ScheduleConditions(Glance(at: t, feeds: f, now: now), fahrenheit: fahrenheit, statusDate: f.cityStatusDate), staleDate: live ? t + 3600 : start)
         }
 
         for activity in activities where plan.end.contains(activity.attributes.occurrenceID) {
