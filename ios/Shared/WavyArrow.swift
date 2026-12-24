@@ -17,22 +17,35 @@ enum IconWave {
     }
 }
 
-/// The Current tab's wavy arrow, drawn for the tab bar, the header and the widgets.
+/// The Current tab's wavy arrow, drawn for the tab bar, the header, the widgets and the watch.
 enum WavyArrow {
-    /// `length`: the shaft's share of its full length (see `CurrentTilt.length`).
-    static func image(direction: Int, color: UIColor, size: CGFloat = 25, tilt: Double = 0, length: Double = 1) -> UIImage {
+    /// Draws into a clear square image. watchOS has no `UIGraphicsImageRenderer`.
+    private static func draw(size: CGFloat, _ body: (CGContext) -> Void) -> UIImage {
+        #if os(watchOS)
+        UIGraphicsBeginImageContextWithOptions(CGSize(width: size, height: size), false, 0)
+        defer { UIGraphicsEndImageContext() }
+        guard let cg = UIGraphicsGetCurrentContext() else { return UIImage() }
+        body(cg)
+        return UIGraphicsGetImageFromCurrentImageContext() ?? UIImage()
+        #else
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
-        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { ctx in
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { body($0.cgContext) }
+        #endif
+    }
+
+    /// `length`: the shaft's share of its full length (see `CurrentTilt.length`).
+    static func image(direction: Int, color: UIColor, size: CGFloat = 25, tilt: Double = 0, length: Double = 1) -> UIImage {
+        let img = draw(size: size) { cg in
             // y points down, so a head-up tilt turns a right-pointing arrow counterclockwise.
-            ctx.cgContext.translateBy(x: size / 2, y: size / 2)
-            ctx.cgContext.rotate(by: -CGFloat(direction) * CGFloat(tilt) * .pi / 180)
-            ctx.cgContext.translateBy(x: -size / 2, y: -size / 2)
+            cg.translateBy(x: size / 2, y: size / 2)
+            cg.rotate(by: -CGFloat(direction) * CGFloat(tilt) * .pi / 180)
+            cg.translateBy(x: -size / 2, y: -size / 2)
             let midY = size / 2, inset = size * 0.08
             let headLength = direction == 0 ? 0 : size * 0.26, headHalf = size * 0.18
             // A shorter shaft is cut from the tail end, and the arrow shifts to stay centered.
             let cut = direction == 0 ? 0 : (size - 2 * inset - headLength) * (1 - CGFloat(length))
-            ctx.cgContext.translateBy(x: -CGFloat(direction) * cut / 2, y: 0)
+            cg.translateBy(x: -CGFloat(direction) * cut / 2, y: 0)
             // The shaft runs from the tail to just inside the head's base.
             let tail = (direction < 0 ? size - inset : inset) + CGFloat(direction) * cut
             let base = direction < 0 ? inset + headLength : size - inset - headLength

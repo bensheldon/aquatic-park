@@ -16,6 +16,10 @@ ActiveSupport::ContinuousIntegration.run do
        "cd api && rm -rf tmp/ci-data build && DATA_PATH=tmp/ci-data bin/rails data:fake && " \
        "DATA_PATH=tmp/ci-data bin/parklife build && test -s build/v1/latest.json"
   step "iOS: generate the project", "cd ios && xcodegen generate"
+  # Needs Xcode's watchOS platform: xcodebuild -downloadPlatform watchOS
+  step "Watch: build the app and its complications",
+       "cd ios && xcodebuild build -quiet -project AquaticPark.xcodeproj -scheme AquaticParkWatch " \
+       "-destination 'generic/platform=watchOS Simulator'"
   step "iOS: unit and UI tests",
        "cd ios && xcodebuild test -quiet -project AquaticPark.xcodeproj -scheme AquaticPark " \
        "-destination 'platform=iOS Simulator,name=iPhone 18 Pro'"

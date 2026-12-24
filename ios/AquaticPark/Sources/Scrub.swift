@@ -1,21 +1,6 @@
 import Foundation
 import Observation
 
-/// The app's clock. Views use it instead of `Date()` for anything about "now".
-/// It's normally the real time. With the `-clockRate N` launch argument it runs N times as fast,
-/// so a UI test can let several minutes pass in a few seconds.
-enum AppClock {
-    private static let launch = Date()
-    private static let rate = max(UserDefaults.standard.double(forKey: "clockRate"), 1)
-
-    static func now() -> Date {
-        rate == 1 ? Date() : launch.addingTimeInterval(Date().timeIntervalSince(launch) * rate)
-    }
-
-    /// How often a view that follows the clock checks it again: once per minute of app time.
-    static var tick: TimeInterval { 60 / rate }
-}
-
 /// The time the user has scrolled the charts to. All tabs share it, so switching tabs keeps it.
 /// The rules are in ios/BEHAVIOR.md under "Time and Back to now".
 @MainActor @Observable

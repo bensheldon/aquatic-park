@@ -169,19 +169,6 @@ final class DashboardStore {
 
 }
 
-/// When the app checks the API again. A check that couldn't reach the API ("api" in `failed`) is
-/// retried soon, so the "No data" note doesn't stay up for an hour.
-enum Refresh {
-    /// Whether to check when the app becomes active.
-    static func onActive(now: Date, updatedAt: Date?, offline: Bool) -> Bool {
-        guard let updatedAt else { return true }
-        return offline || now.timeIntervalSince(updatedAt) > 3600
-    }
-
-    /// Seconds until the next check while the app is open.
-    static func next(offline: Bool) -> TimeInterval { offline ? 60 : 3600 }
-}
-
 extension DashboardStore {
     /// The app reads all its data from the published API (see api/): the Info.plist's
     /// `APIBaseURL`, or `-apiBaseURL <url>` at launch, for example a local Rails app.

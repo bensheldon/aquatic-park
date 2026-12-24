@@ -118,6 +118,27 @@ These are the rules for how the app should act. Each rule names the test that ch
 4. Tapping a widget opens the app on the Current tab (`aquaticpark://current`).
    Test: manual.
 
+## Watch
+
+1. The watch app and its complications ask the API themselves, so they work without the iPhone nearby. They keep the last good response on the watch and show it offline. The iPhone's App Group doesn't reach the watch: there, it only shares data between the watch app and its complications. Temperatures follow the watch's own region, not the iPhone app's °F/°C toggle.
+   Tests: `ResponseCacheTests` (the same code). Manual: on a watch with the iPhone off.
+2. The wide complication shows the current now, its speed and kind ("2.0 kt building ebb", lowercase after the speed, on the first page too), with the water temperature. Along the bottom are the next slack and the next max with its speed, in the order they come. While it's slack or max now, they skip that one. Between them, the tide's curve has a bristle for each half hour's current, from 3 hours ago to 12 hours ahead: longer where the current is faster, with a marker at now. The tide has no words or numbers on the watch, because its height doesn't matter for swimming.
+   Tests: `TideCurrentWindowTests.testTheKindIsLowercaseAfterTheSpeed`, `TideCurrentWindowTests.testTheNextSlackAndMaxComeInOrderAndNeverRepeatNow`, `TideCurrentWindowTests.testBristlesAreOnTheClocksHalfHours`, `TideCurrentWindowTests.testEveryBristleStaysInsideTheChart`, `TideCurrentWindowTests.testNothingIsDrawnWhereThereIsNoData`. Manual: the layout.
+3. The tide and the current are drawn at the times NOAA predicts for each. Slack isn't at high or low tide, and the chart never moves one to meet the other.
+   Test: `TideCurrentWindowTests.testTheCurrentTurnsAtItsOwnTimeNotAtHighOrLowTide`.
+4. On a color face, the current is blue for flood and green for ebb, as in the app, and the tide's curve is white. An event's label, speed and time are all its color; slack is neither, so it's white. On a tinted face, the time is tinted with its label. But direction never depends on color, because many faces tint everything one color. A bristle goes up from the curve for flood and down for ebb. The small complication's ring fills to the right for flood and to the left for ebb. In the watch app, the current is named in words, with an arrow that points the same ways where it fits.
+   Test: `TideCurrentWindowTests.testAnEventIsOneColorAndSlackIsNeither`. Manual: tinted faces.
+5. Complication text is at least 12 points, Apple's minimum for the watch, and is never cut off. Every speed has "kt", at every size. A line that doesn't fit gets smaller, then leaves things out. The wide complication's first line leaves nothing out, so the water temperature shows on every watch. Its last line leaves out "ebb" or "flood" after "Max", then the max's speed (when "ebb" or "flood" comes back if it fits), then "a" or "p" after the times. In a short chart, the bristles get shorter so the tide's rise and fall still shows.
+   Test: manual.
+6. There are only two complications: the wide one and the small round one. The small one shows the current's speed in a ring, which fills to the left for ebb and to the right for flood. The fill has a shortest length, so a weak current still shows its side. Under the speed is whichever comes first, the next max or the next slack, with its time: "Max" means the current is building, and "Slack" means it's dying. At max it says "Slack". At slack it says "Max" and the ring is empty. Watches under 45 mm leave out the time.
+   Test: `TideCurrentWindowTests.testTheNextSlackAndMaxComeInOrderAndNeverRepeatNow`. Manual: the layout.
+7. The complications have an entry every 15 minutes for the next 12 hours, stopping where the data ends, like the iPhone's widgets, and ask the API again after an hour. After the last entry they say they have no data, because an old current could point the wrong way.
+   Test: `TideCurrentWindowTests.testTheTimelineFollowsThePredictionsThenSaysNoData`.
+8. In the watch app, the Digital Crown moves through time in quarter hours, from 12 hours back to 48 ahead or where the data ends. Away from now, the time shows in amber and stays put. Tapping it goes back to now. At now, the app follows the clock.
+   Tests: `TideCurrentWindowTests.testTheCrownFollowsNowAtZeroAndOtherwiseStaysPut`, `TideCurrentWindowTests.testTheCrownStopsWhereTheDataEnds`.
+9. The watch app's first page shows the current now with the wide complication's drawing, then the next slack and the next max with its speed. The second page lists the water temperature, the water quality, the air temperature, the wind and the AQI at the time shown. The AQI is left out where its forecast doesn't reach. Temperatures still ahead say "Forecast". A beach warning takes the place of the water quality, "Posted" with an amber circle or "Discharge" with a red one, because a sample taken before it may have passed.
+   Test: `TideCurrentWindowTests.testTheSecondPageListsTheAQILastAndOnlyWhereItsCovered`. Manual: the layout.
+
 ## Schedule
 
 1. A schedule happens once, on a date, or every week on the weekdays the user picks, at a time in San Francisco. The time stays the same across daylight saving. A swim is only a start time, with no duration: it counts as upcoming until it starts. Sessions are saved as JSON in the App Group.

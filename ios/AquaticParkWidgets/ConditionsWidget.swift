@@ -66,29 +66,6 @@ struct ConditionsWidget: Widget {
     }
 }
 
-/// A value after a small circle in its status color: the water quality's green or red, or the
-/// AQI's EPA color. The value stays in the value color.
-struct Dotted: View {
-    let text: String
-    let dot: Color?
-    /// The "<"'s size, to suit the text around it.
-    var lessThanSize: CGFloat = 9
-    init(_ text: String, dot: Color?, lessThanSize: CGFloat = 9) { self.text = text; self.dot = dot; self.lessThanSize = lessThanSize }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-            label.foregroundStyle(Palette.primary)
-        }
-    }
-
-    /// "<10" with a smaller "<", so the number stands out.
-    private var label: Text {
-        guard text.hasPrefix("<") else { return Text(text) }
-        return Text("<").font(.system(size: lessThanSize, weight: .semibold)).baselineOffset(lessThanSize / 6) + Text(text.dropFirst())
-    }
-}
-
 /// A symbol in the label color and a value in the value color, close together.
 struct SmallLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -96,31 +73,6 @@ struct SmallLabelStyle: LabelStyle {
             configuration.icon.foregroundStyle(Palette.secondary).imageScale(.small).fontWeight(.bold)
             configuration.title.foregroundStyle(Palette.primary)
         }
-    }
-}
-
-extension [Point] {
-    static var sampleTide: [Point] {
-        let now = Date.now
-        return Parsers.curveFromHiLo([Event(t: now - 4 * 3600, type: "L", v: 0.5), Event(t: now + 2.5 * 3600, type: "H", v: 5.6),
-                                      Event(t: now + 9 * 3600, type: "L", v: 1.2)])
-    }
-}
-
-extension Glance {
-    /// Shown in the widget gallery, and before the app has saved any data.
-    static var sample: Glance {
-        let now = Date.now
-        var g = Glance(at: now, feeds: ParsedFeeds())
-        g.current = 1.3; g.kind = "Building flood"; g.tilt = 30; g.length = 0.8
-        g.next = Event(t: now + 5400, type: "flood", v: 2.1)
-        g.tide = 4.2; g.tideRising = true; g.nextTide = Event(t: now + 9000, type: "H", v: 5.6)
-        g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
-        return g
-    }
-
-    var currentColor: Color {
-        switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }
     }
 }
 
@@ -163,7 +115,7 @@ struct ConditionsWidgetView: View {
                 }
             }
         }
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityLabel(g.accessibilitySummary)
     }
 
     private var rectangular: some View {
@@ -186,13 +138,13 @@ struct ConditionsWidgetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityLabel(g.accessibilitySummary)
     }
 
     /// One line above the clock: "1.3 kt flood · slack 3:40 pm", with any beach warning first.
     private var inline: some View {
         ViewThatFits { ForEach(g.inlineTexts, id: \.self) { Text($0) } }
-            .accessibilityLabel(accessibilitySummary)
+            .accessibilityLabel(g.accessibilitySummary)
     }
 
     // MARK: - Home screen
@@ -231,7 +183,7 @@ struct ConditionsWidgetView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityLabel(g.accessibilitySummary)
     }
 
     /// The tide from 6 hours ago to 18 hours ahead, with a line at the entry's time.
@@ -242,7 +194,7 @@ struct ConditionsWidgetView: View {
                          before: ConditionsEntry.tideBefore * scale, after: ConditionsEntry.tideAfter * scale)
             // The small size's chart fills the room that's left, within limits.
             .frame(minHeight: family == .systemSmall ? 30 : 40, maxHeight: family == .systemSmall ? 38 : 40)
-            .accessibilityLabel(tideText.map { "Tide \($0)" } ?? "Tide")
+            .accessibilityLabel(g.tideText.map { "Tide \($0)" } ?? "Tide")
     }
 
     private var medium: some View {
@@ -252,13 +204,13 @@ struct ConditionsWidgetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
                     if let warning = g.warning {
-                        row("Beach", warning.short, dot: qualityColor)
+                        row("Beach", warning.short, dot: g.qualityColor)
                     } else {
-                        row("Quality", g.qualityText, dot: qualityColor)
+                        row("Quality", g.qualityText, dot: g.qualityColor)
                     }
                     row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
                     // The tide is the chart along the bottom.
-                    row("Air", g.aqi.map { "AQI \($0)" }, dot: aqiColor)
+                    row("Air", g.aqi.map { "AQI \($0)" }, dot: g.aqiColor)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -289,15 +241,15 @@ struct ConditionsWidgetView: View {
                 // The city's latest water quality sample, its dot green when it passed and red when it was over the limit.
                 // A beach warning takes its place.
                 if let warning = g.warning {
-                    Dotted(warning.short, dot: qualityColor)
+                    Dotted(warning.short, dot: g.qualityColor)
                 } else if let q = g.quality {
-                    Dotted("\(q.value) MPN", dot: qualityColor, lessThanSize: 7)
+                    Dotted("\(q.value) MPN", dot: g.qualityColor, lessThanSize: 7)
                 }
             }
             HStack(spacing: 6) {
                 if let kt = g.windKt { Label([String(kt) + " kt", g.windArrow].compactMap { $0 }.joined(separator: " "), systemImage: "wind") }
                 if let aqi = g.aqi {
-                    Dotted("AQI \(aqi)", dot: aqiColor)
+                    Dotted("AQI \(aqi)", dot: g.aqiColor)
                 }
             }
         }
@@ -306,19 +258,7 @@ struct ConditionsWidgetView: View {
         .lineLimit(1).minimumScaleFactor(0.7)
     }
 
-    /// "4.2 ft rising"
-    private var tideText: String? {
-        g.tide.map { String(format: "%.1f ft", $0) + (g.tideRising.map { $0 ? " rising" : " falling" } ?? "") }
-    }
-
     // MARK: - Parts
-
-    private var aqiColor: Color? { g.aqi.map { Palette.aqi(AirQualityCategory(aqi: Double($0))) } }
-
-    private var qualityColor: Color? {
-        if let warning = g.warning { return warning == .posted ? Palette.amber : Palette.red }
-        return g.quality.map { $0.over ? Palette.red : Palette.green }
-    }
 
     private var kindColor: Color { g.direction == 0 ? Palette.primary : g.currentColor }
 
@@ -330,13 +270,6 @@ struct ConditionsWidgetView: View {
         return Image(uiImage: renderingMode == .fullColor ? img : img.withRenderingMode(.alwaysTemplate))
             .widgetAccentable()
             .accessibilityHidden(true)
-    }
-
-    private var accessibilitySummary: String {
-        let warning = g.warning.map { "Beach warning: \($0.name)" }
-        guard let speed = g.speedText else { return [warning, "No current data"].compactMap { $0 }.joined(separator: ", ") }
-        return [warning, g.direction == 0 ? "Slack" : "\(g.kind ?? "") at \(speed)", g.nextText.map { "next: \($0)" }]
-            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 
