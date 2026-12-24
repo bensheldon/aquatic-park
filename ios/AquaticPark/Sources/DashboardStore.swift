@@ -27,6 +27,8 @@ final class DashboardStore {
     /// Water temperature history (°F) at `waterTempWhere`.
     var waterTempHistory: [Point] = []
     var cityStatus: String?
+    /// The day `cityStatus` is for, yyyy-MM-dd.
+    var cityStatusDate: String?
     var citySample: CitySample?
     /// Recent city samples, newest first, for the water chart.
     var citySamples: [CitySample] = []
@@ -99,7 +101,7 @@ final class DashboardStore {
         set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
         set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover); set(\.airQuality, parsed.airQuality)
-        set(\.cityStatus, parsed.cityStatus); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
+        set(\.cityStatus, parsed.cityStatus); set(\.cityStatusDate, parsed.cityStatusDate); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
         set(\.streamID, parsed.streamID)
         if let temp = parsed.waterTempF {
             if waterTempF != temp { waterTempF = temp }
@@ -156,6 +158,7 @@ final class DashboardStore {
         var f = ParsedFeeds()
         f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
         f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.airQuality = airQuality
+        f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
         f.citySample = citySample; f.citySamples = citySamples; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
         return f
     }

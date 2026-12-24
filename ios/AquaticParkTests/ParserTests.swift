@@ -28,7 +28,7 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(Parsers.interp(pts, at: sfTime("2026-12-12 00:15")), -0.5, accuracy: 0.001)
     }
 
-    func testObservationsMerge() {
+    func testStationTemperaturesOnlyFillInBeforeTheForecastStarts() {
         let obs = [Point(t: sfTime("2026-12-12 01:00"), v: 50), Point(t: sfTime("2026-12-12 02:00"), v: 51)]
         let forecast = [Point(t: sfTime("2026-12-12 02:00"), v: 55)]
         XCTAssertEqual(Parsers.mergeTemps(observed: obs, forecast: forecast).map(\.v), [50, 55])
@@ -60,6 +60,12 @@ final class APIParserTests: XCTestCase {
         XCTAssertNotNil(f.citySample)
         XCTAssertNotNil(f.streamID)
         XCTAssertEqual(f.failed, [])
+    }
+
+    func testReadsTheBeachStatusAndItsDay() throws {
+        let f = try ParsedFeeds(api: Data(#"{"version":1,"quality":{"cityStatus":{"status":"posted","date":"2026-12-24"}}}"#.utf8))
+        XCTAssertEqual(f.cityStatus, "posted")
+        XCTAssertEqual(f.cityStatusDate, "2026-12-24")
     }
 
     func testReadsTheSources() throws {

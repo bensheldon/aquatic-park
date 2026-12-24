@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// A NOAA current station in SF Bay: either a prediction station (most of them) or one of the
-/// PORTS real-time current meters, which report measured speed and direction.
+/// PORTS real-time current meters.
 struct BayStation: Identifiable, Equatable {
     var id: String
     var name: String

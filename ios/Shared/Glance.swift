@@ -1,5 +1,23 @@
 import Foundation
 
+/// The city's warning for the beach, from the API's `cityStatus`. It's in effect from the status's
+/// day in San Francisco until a newer status replaces it.
+enum BeachWarning: String {
+    case posted, discharge
+
+    init?(status: String?, date: String?, at time: Date) {
+        guard let status, let warning = BeachWarning(rawValue: status) else { return nil }
+        // Dates are yyyy-MM-dd, so they compare as text.
+        if let date, date.prefix(10) > DayFeed.date(of: time) { return nil }
+        self = warning
+    }
+
+    /// "Posted" or "Discharge", where there's little room.
+    var short: String { self == .posted ? "Posted" : "Discharge" }
+    /// "Posted" or "Sewage discharge".
+    var name: String { self == .posted ? "Posted" : "Sewage discharge" }
+}
+
 /// The conditions at one time, in a few values: what the widgets (and later swim sessions) show.
 /// Pure, so tests can give it any data and time. Each value is nil where the data doesn't cover
 /// the time.
@@ -19,7 +37,7 @@ struct Glance: Equatable {
     var tideRising: Bool?
     /// The next high or low tide after `time`.
     var nextTide: Event?
-    /// Measured, so only up to 3 hours after the last reading.
+    /// Only up to 3 hours after the data ends.
     var waterTempF: Double?
     var airTempF: Double?
     var windKt: Int?
@@ -30,6 +48,8 @@ struct Glance: Equatable {
     var aqi: Int?
     /// The city's water quality sample in effect at `time`.
     var quality: CitySample?
+    /// The beach warning in effect at `time`. It shows in place of the quality.
+    var warning: BeachWarning?
     var sky: String?
 
     /// Below this speed (shown as 0.0 kt) the current counts as slack.
@@ -63,6 +83,7 @@ struct Glance: Equatable {
             waterTempF = Parsers.interp(history, at: time)
         }
         quality = QualityBand.sample(f.citySamples ?? (f.citySample.map { [$0] } ?? []), at: time)
+        warning = BeachWarning(status: f.cityStatus, date: f.cityStatusDate, at: time)
         airTempF = covered(f.tempF)
         aqi = covered(f.airQuality).map { Int($0.rounded()) }
         windKt = covered(f.windMph).map(Parsers.knots)
