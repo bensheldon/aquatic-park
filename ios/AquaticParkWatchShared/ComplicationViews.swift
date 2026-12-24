@@ -133,3 +133,65 @@ struct RoundView: View {
         ctx.stroke(arc(max(0.24, min(1, abs(v) / moment.chart.fastest)), flood: v > 0), with: .color(color), style: line)
     }
 }
+
+/// The water quality over the air quality, for the small slot. A bad result fills its half.
+struct WaterAirView: View {
+    let glance: Glance
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.isLuminanceReduced) private var dimmed
+    private var full: Bool { renderingMode == .fullColor }
+
+    var body: some View {
+        let halves = WaterAir(glance)
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            VStack(spacing: 1.5) {
+                half(halves.water, QualitySymbol.water, d, top: true)
+                half(halves.air, QualitySymbol.air, d, top: false)
+            }
+            .frame(width: d, height: d).clipShape(Circle())
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WaterAir.spoken(glance))
+    }
+
+    @ViewBuilder private func half(_ h: WaterAir.Half, _ symbol: String, _ d: CGFloat, top: Bool) -> some View {
+        let color = full ? h.color : .white.opacity(h.text == nil ? 0.6 : 1)
+        // The value sits toward the circle's middle, where it's widest.
+        let y = (d < 49 ? 2.4 : 3) * (top ? 1 : -1)
+        if h.bad {
+            // The value is cut out of the fill, because a tinted face would draw both in one color.
+            ZStack {
+                Rectangle().fill(color.opacity(dimmed ? 0.8 : 1))
+                value(h, symbol, d).offset(y: h.warning ? (d < 49 ? 4.8 : 4.6) : y).blendMode(.destinationOut)
+            }
+            .compositingGroup().widgetAccentable()
+        } else {
+            ZStack {
+                AccessoryWidgetBackground()
+                value(h, symbol, d).offset(y: y).foregroundStyle(color).widgetAccentable()
+            }
+        }
+    }
+
+    @ViewBuilder private func value(_ h: WaterAir.Half, _ symbol: String, _ d: CGFloat) -> some View {
+        let size: CGFloat = d < 49 ? smallestText : 15
+        if h.warning {
+            Text(h.text ?? "").font(boldFont(smallestText)).tracking(-0.6).fixedSize()
+        } else {
+            // Four digits have no room for the symbol.
+            ViewThatFits(in: .horizontal) {
+                ForEach([size, 14, 13].filter { $0 <= size }, id: \.self) { size in
+                    HStack(spacing: 1.5) {
+                        Image(systemName: symbol).font(.system(size: 8.5, weight: .bold))
+                        Text(h.text ?? "–").font(boldFont(size))
+                    }
+                }
+                Text(h.text ?? "–").font(boldFont(size))
+                Text(h.text ?? "–").font(boldFont(smallestText))
+            }
+            .lineLimit(1).frame(width: d * (d < 49 ? 0.85 : 0.81))
+        }
+    }
+}

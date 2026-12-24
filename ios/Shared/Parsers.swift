@@ -184,14 +184,18 @@ enum Parsers {
 
     /// "Sampled today" / "Sampled 3d ago" for a yyyy-MM-dd date.
     static func sampledAgo(_ ymd: String?, now: Date = Date()) -> String? {
+        daysAgo(ymd, now: now).map { $0 <= 0 ? "Sampled today" : "Sampled \($0)d ago" }
+    }
+
+    /// Whole days in San Francisco since a yyyy-MM-dd date.
+    static func daysAgo(_ ymd: String?, now: Date) -> Int? {
         guard let ymd else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = sfTimeZone
         f.dateFormat = "yyyy-MM-dd"
         guard let d = f.date(from: String(ymd.prefix(10))), let today = f.date(from: f.string(from: now)) else { return nil }
-        let days = Int((today.timeIntervalSince(d) / 86400).rounded())
-        return days <= 0 ? "Sampled today" : "Sampled \(days)d ago"
+        return Int((today.timeIntervalSince(d) / 86400).rounded())
     }
 
     /// Wind shows in knots everywhere, the unit used on the water. The API sends mph.
