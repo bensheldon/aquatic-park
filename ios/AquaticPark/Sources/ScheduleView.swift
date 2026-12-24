@@ -122,6 +122,8 @@ private struct ScheduleRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(Self.day(occurrence.start, now: now) + " " + Glance.clock(occurrence.start)).font(.headline).foregroundStyle(Palette.primary)
+                    // Wraps rather than being cut off beside a long label.
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 // The schedule: "Lunch swim, Weekdays". A one-time swim's date is already above.
                 Text(occurrence.session.repeats ? occurrence.session.summary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
@@ -140,8 +142,12 @@ private struct ScheduleRow: View {
             }
             // Further ahead, the weather may reach a swim before the current does.
             if glance.speedText != nil || glance.windKt != nil {
-                let extras = glance.scheduleText(now: now, fahrenheit: fahrenheit)
-                if !extras.isEmpty { Text(extras).font(.subheadline).foregroundStyle(Palette.primary) }
+                let parts = glance.scheduleParts(now: now, fahrenheit: fahrenheit)
+                if let first = parts.first {
+                    parts.dropFirst().reduce(first.styled) { Text("\($0)\u{00A0}· \($1.styled)") }
+                        .font(.subheadline).foregroundStyle(Palette.primary)
+                        .accessibilityLabel(parts.map { $0.spoken ?? $0.text }.joined(separator: ", "))
+                }
             } else {
                 Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
             }
@@ -162,14 +168,38 @@ private struct ScheduleRow: View {
     }()
 }
 
+/// One value in a schedule's line. The air and water quality have their icon in front, in the
+/// status's color.
+struct SchedulePart {
+    var text: String
+    var symbol: String?
+    var color: Color?
+    /// What VoiceOver says, if not the text.
+    var spoken: String?
+
+    /// The last word stays with the one before it, and the icon with its value, so a line never
+    /// starts with only the wind's arrow.
+    var styled: Text {
+        var glued = text
+        if let space = glued.lastIndex(of: " ") { glued.replaceSubrange(space...space, with: "\u{00A0}") }
+        guard let symbol else { return Text(glued) }
+        return Text("\(Text(QualitySymbol.image(symbol)).foregroundStyle(color ?? Palette.primary))\u{00A0}\(glued)")
+    }
+}
+
 extension Glance {
     /// "Forecast water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers. A
     /// beach warning takes the place of "Good" or "Poor".
     func scheduleText(now: Date, fahrenheit: Bool) -> String {
-        [waterTempF.map { (Scrub.isAhead(time, now: now) ? "Forecast water " : "Water ") + Temperature.degrees($0, fahrenheit: fahrenheit) },
-         warning.map { "Beach warning: \($0.name)" } ?? quality.map { $0.over ? "Poor" : "Good" },
-         windKt.map { "Wind " + [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ") },
-         aqi.map { "AQI \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        scheduleParts(now: now, fahrenheit: fahrenheit).map(\.text).joined(separator: " · ")
+    }
+
+    func scheduleParts(now: Date, fahrenheit: Bool) -> [SchedulePart] {
+        [waterTempF.map { SchedulePart(text: (Scrub.isAhead(time, now: now) ? "Forecast water " : "Water ") + Temperature.degrees($0, fahrenheit: fahrenheit)) },
+         warning.map { SchedulePart(text: "Beach warning: \($0.name)") }
+            ?? quality.map { SchedulePart(text: $0.over ? "Poor" : "Good", symbol: QualitySymbol.water, color: qualityColor, spoken: qualitySpoken) },
+         windKt.map { SchedulePart(text: "Wind " + [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ")) },
+         aqi.map { SchedulePart(text: "AQI \($0)", symbol: QualitySymbol.air, color: aqiColor, spoken: aqiSpoken) }].compactMap { $0 }
     }
 
     /// Flood blue, ebb green, slack in the value color.
