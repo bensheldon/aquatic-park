@@ -77,30 +77,7 @@ struct WideView: View {
     }
 }
 
-/// The small complications: the current now.
-struct SmallView: View {
-    let moment: WatchMoment
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    private var g: Glance { moment.glance }
-
-    var body: some View {
-        switch family {
-        case .accessoryInline: Text(g.inlineText)
-        case .accessoryCorner:
-            CurrentArrow(glance: g, size: 30).widgetLabel { label }.accessibilityLabel(g.accessibilitySummary)
-        default: RoundView(moment: moment)
-        }
-    }
-
-    /// "2.0 kt ebb", in its color where the face allows it. The next event doesn't fit in the corner.
-    private var label: Text {
-        let now = g.inlineParts[0]
-        return Text(now.text).foregroundColor(renderingMode == .fullColor ? now.color : .white)
-    }
-}
-
-/// The round one: the speed in a ring that ebb fills to the left and flood to the right, over
+/// The small complication: the speed in a ring that ebb fills to the left and flood to the right, over
 /// what's next. "Max" means the current is building, and "Slack" means it's dying.
 struct RoundView: View {
     let moment: WatchMoment

@@ -80,10 +80,10 @@ struct TideCurrentComplication: Widget {
 struct SmallComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TideCurrentSmall", provider: MomentProvider()) { entry in
-            SmallView(moment: entry.moment).containerBackground(.black, for: .widget)
+            RoundView(moment: entry.moment).containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Current")
         .description("The current now, and the next slack or max.")
-        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryInline])
+        .supportedFamilies([.accessoryCircular])
     }
 }

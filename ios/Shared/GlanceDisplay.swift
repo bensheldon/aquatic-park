@@ -53,13 +53,10 @@ extension Glance {
         return direction == 0 ? kind : "\(speed) \(kind.lowercased())"
     }
 
-    var inlineText: String { inlineParts.map(\.text).joined(separator: " · ") }
-
-    /// The current now, then the next event, each with its own color.
-    var inlineParts: [(text: String, color: Color)] {
-        guard let speed = speedText else { return [("Aquatic Park", Palette.primary)] }
+    var inlineText: String {
+        guard let speed = speedText else { return "Aquatic Park" }
         let current = direction == 0 ? "Slack" : "\(speed) \(direction > 0 ? "flood" : "ebb")"
-        return [(current, currentColor)] + (nextText.map { [($0.lowercased(), next?.color ?? Palette.primary)] } ?? [])
+        return [current, nextText?.lowercased()].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "4.2 ft rising"

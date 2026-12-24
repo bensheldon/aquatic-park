@@ -63,9 +63,6 @@ final class TideCurrentWindowTests: XCTestCase {
     func testAnEventIsOneColorAndSlackIsNeither() {
         XCTAssertEqual(WatchMoment(at: at(0), feeds: feeds).upcoming.map(\.color), [Palette.primary, Palette.ebb], "slack, then max ebb")
         XCTAssertEqual(WatchMoment(at: at(8), feeds: feeds).upcoming.map(\.color), [Palette.flood, Palette.primary], "max flood, then slack")
-        let parts = WatchMoment(at: at(2), feeds: feeds).glance.inlineParts
-        XCTAssertEqual(parts.map(\.color), [Palette.ebb, Palette.ebb])
-        XCTAssertTrue(parts[0].text.contains("kt"), "every speed has its unit")
     }
 
     func testTheKindIsLowercaseAfterTheSpeed() {
