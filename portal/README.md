@@ -1,4 +1,4 @@
-# portal-home
+# Portal
 
 Hacking my own Meta Portal (Android 10 smart display) into a photo frame.
 

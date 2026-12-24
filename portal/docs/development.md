@@ -1,5 +1,7 @@
 # Development
 
+Paths and commands here are relative to `portal/`.
+
 ## Layout
 | Path | What |
 |---|---|
@@ -21,7 +23,7 @@ export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 cd photo-frame && ./gradlew -q assembleDebug \
   && adb install -r app/build/outputs/apk/debug/app-debug.apk \
   && adb shell am start -n home.portal.frame/.FrameActivity
-adb exec-out screencap -p > ../.context/screen.png   # look at the screen
+adb exec-out screencap -p > ../../.context/screen.png   # look at the screen
 adb shell input tap 1100 400                         # simulate taps (screen is 1280x800)
 adb logcat -d -t 300 | grep -E 'FATAL|home.portal'   # crashes
 ```
