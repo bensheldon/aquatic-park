@@ -15,18 +15,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * South End Rowing Club rooftop webcam at Aquatic Park (https://serc.com/webcam), as a
- * still image refreshed every minute. The live video is a YouTube stream, which the
- * Portal's WebView can't play (it gets redirected to m.youtube.com, which refuses to be
- * framed). YouTube's live thumbnail updates every few minutes and is a plain JPEG.
+ * South End Rowing Club rooftop webcam at Aquatic Park (https://serc.com/webcam): live video
+ * from its YouTube stream, over a still image refreshed every minute. The stream's ID comes
+ * from the Aquatic Park API; the video and the still come straight from YouTube.
  */
 final class WebcamView extends android.widget.FrameLayout {
   /** Last known stream ID; SERC starts a new YouTube stream now and then. */
   private static final String DEFAULT_ID = "pIcWHvl_1SE";
-  /** SERC's webcam page embeds this; it names the current stream's YouTube ID. */
-  private static final String LOOKUP_URL = "https://serc-live-webcam.ps-07f.workers.dev/embed";
-  private static final java.util.regex.Pattern ID_RE =
-      java.util.regex.Pattern.compile("youtube\\.com/embed/([A-Za-z0-9_-]{11})");
   private volatile String youtubeId = DEFAULT_ID;
   private String imageUrl() { return "https://i.ytimg.com/vi/" + youtubeId + "/hqdefault_live.jpg"; }
   private static final long REFRESH_MS = 60_000;
@@ -36,8 +31,12 @@ final class WebcamView extends android.widget.FrameLayout {
   private final Runnable refresh = this::refresh;
   private Bitmap shown;
   private Runnable onTap;
+  private Runnable onStall;
 
   void setOnTap(Runnable r) { onTap = r; }
+
+  /** Called when the video stalls, to look for a new stream ID. */
+  void setOnStall(Runnable r) { onStall = r; }
 
   private final ImageView still;
   private final android.webkit.WebView video;
@@ -90,44 +89,23 @@ final class WebcamView extends android.widget.FrameLayout {
   private long loadedAt;
   private final Runnable watchdog = this::checkVideo;
 
-  /** Looks up the current stream ID (off the main thread), then loads it. */
+  /** Switches to a stream, if it isn't the one that's loaded. */
+  void setStreamId(String id) {
+    if (id.equals(youtubeId)) return;
+    android.util.Log.i("Webcam", "stream id " + youtubeId + " -> " + id);
+    youtubeId = id;
+    liveFrames = false;
+    handler.post(refresh);
+    loadVideo();
+  }
+
+  /** Reloads a stalled video, and asks for a new stream ID in case SERC started a new stream. */
+  private void reloadStalled() {
+    loadVideo();
+    if (onStall != null) onStall.run();
+  }
+
   private void loadVideo() {
-    if (io.isShutdown()) return;
-    io.execute(() -> {
-      String id = lookupId();
-      handler.post(() -> {
-        if (id != null && !id.equals(youtubeId)) {
-          android.util.Log.i("Webcam", "stream id " + youtubeId + " -> " + id);
-          youtubeId = id;
-          liveFrames = false;
-          handler.post(refresh);
-        }
-        loadVideoNow();
-      });
-    });
-  }
-
-  private String lookupId() {
-    try {
-      HttpURLConnection c = (HttpURLConnection) new URL(LOOKUP_URL).openConnection();
-      c.setConnectTimeout(15_000);
-      c.setReadTimeout(20_000);
-      try (InputStream in = c.getInputStream()) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-        java.util.regex.Matcher m = ID_RE.matcher(out.toString("UTF-8"));
-        return m.find() ? m.group(1) : null;
-      } finally {
-        c.disconnect();
-      }
-    } catch (Exception e) {
-      android.util.Log.w("Webcam", "stream id lookup failed: " + e);
-      return null;
-    }
-  }
-
-  private void loadVideoNow() {
     java.util.Map<String, String> h = new java.util.HashMap<>();
     h.put("Referer", "https://serc.com/");
     video.loadUrl("https://www.youtube.com/embed/" + youtubeId + EMBED_PARAMS, h);
@@ -213,7 +191,7 @@ final class WebcamView extends android.widget.FrameLayout {
     if (checking) {
       stalls++;
       android.util.Log.w("Webcam", "watchdog: no JS reply, stalls=" + stalls);
-      if (stalls >= 2) loadVideo();
+      if (stalls >= 2) reloadStalled();
       return;
     }
     checking = true;
@@ -228,7 +206,7 @@ final class WebcamView extends android.widget.FrameLayout {
           stalls = (t < 0 || t == lastTime) ? stalls + 1 : 0;
           lastTime = t;
           android.util.Log.i("Webcam", "watchdog t=" + t + " stalls=" + stalls);
-          if (stalls >= 2) loadVideo();
+          if (stalls >= 2) reloadStalled();
         });
   }
 

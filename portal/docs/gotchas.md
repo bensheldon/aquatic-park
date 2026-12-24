@@ -19,7 +19,7 @@
 AirDrop or Quick Share to the Portal isn't possible: it needs Google Play Services, which the Portal doesn't have. That's why the QR upload page exists.
 
 ## HTTPS on Android 10
-- data.sf.gov chains to **GlobalSign Root R46**, which Android 10 doesn't trust, so requests fail with "Trust anchor for certification path not found". The app bundles that root (`res/raw/globalsign_root_r46.pem`, copied from the macOS system keychain) and trusts it only for data.sf.gov via `res/xml/network_security_config.xml`. Any new data source with a recent root CA may need the same treatment. Check the chain with `openssl s_client -connect host:443 -showcerts`.
+- Android 10 doesn't trust root certificates newer than itself. A server that uses one fails with "Trust anchor for certification path not found". The API (GitHub Pages) and YouTube work. Check a new source with `openssl s_client -connect host:443 -showcerts`; if its root is too new, bundle that root for its domain only in `res/xml/network_security_config.xml`.
 
 ## macOS Local Network permission
 - On recent macOS, apps need **Local Network** permission to reach devices on your LAN. Without it, `adb connect <ip>:5555` (and any Homebrew tool) fails with **"No route to host"**, even though Apple's own `/usr/bin/nc -z <ip> 5555` succeeds and the Portal's port is open.
@@ -29,7 +29,7 @@ AirDrop or Quick Share to the Portal isn't possible: it needs Google Play Servic
 ## Webcam video
 - The SERC webcam is a YouTube live stream. Embedding it in the Portal's WebView with the default user agent fails: YouTube redirects to m.youtube.com, which refuses to be framed. Loading `youtube.com/embed/<id>` top-level with a **desktop Chrome user agent** and `Referer: https://serc.com/` plays fine.
 - The Portal's WebView decodes the video (its `currentTime` advances) but **never puts new frames on screen**: you see the first frame, or black. Workaround: every second, JS draws the `<video>` into a canvas and returns a JPEG data URL, which the app shows in an ImageView above the WebView. The video is an MSE `blob:` URL from the page's own origin, so the canvas isn't tainted. Rates: 1 fps small, 15 fps big, at 640 px (about 83% + 53% of one CPU core while big). At 960 px the WebView's JS thread stalled.
-- SERC sometimes starts a new YouTube stream, and the old ID then says "This live stream recording is not available" (`watchdog t=0.0` in `adb logcat -s Webcam`, reloading every 3 min). The app reads the current ID from SERC's embed page (`serc-live-webcam.ps-07f.workers.dev/embed`) before each load.
+- SERC sometimes starts a new YouTube stream, and the old ID then says "This live stream recording is not available" (`watchdog t=0.0` in `adb logcat -s Webcam`, reloading every 3 min). The app gets the current ID from the Aquatic Park API, and asks it again when the video stalls. The API looks the ID up hourly, so the video can take up to about an hour to come back.
 - The watchdog schedules its next check before calling into JS, so a hung WebView JS thread still gets reloaded. Grabs that are still in flight are skipped (frames dropped, not queued).
 - Don't tear down the WebView in `onDetachedFromWindow`: tapping to resize the webcam moves it between parents, which detaches it briefly.
 - YouTube's live thumbnail (`i.ytimg.com/vi/<id>/hqdefault_live.jpg`) only refreshes every few hours, so it's only a fallback under the video.

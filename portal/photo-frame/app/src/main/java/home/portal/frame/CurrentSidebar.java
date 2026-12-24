@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Vertical current chart for Pier 35 (data from {@link InfoBar}). Time runs top to
+ * Vertical current chart for southwest of Alcatraz (data from {@link InfoBar}). Time runs top to
  * bottom over the same window as the tide chart (past 12h .. next 36h). The center
  * line is slack; ebb extends left (green), flood right (blue). Vertical grid lines
  * mark every knot.
@@ -28,7 +28,7 @@ final class CurrentSidebar extends View {
   private static final int EBB = Color.rgb(0x5C, 0xD6, 0x9A);   // slightly green
   private static final int FLOOD = Color.rgb(0x5A, 0xB8, 0xFF); // sky blue (the tide chart is indigo)
 
-  private final InfoBar data;
+  private final InfoBar bar;
   private final Paint bg = new Paint();
   private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -54,9 +54,9 @@ final class CurrentSidebar extends View {
   /** Width of the time-label column on the left. */
   private static final int GUTTER = M + 32;
 
-  CurrentSidebar(Context c, InfoBar data) {
+  CurrentSidebar(Context c, InfoBar bar) {
     super(c);
-    this.data = data;
+    this.bar = bar;
     bg.setColor(Color.BLACK);
     label.setColor(Color.rgb(0x9A, 0x9A, 0x9A));
     label.setTextSize(15);
@@ -94,7 +94,7 @@ final class CurrentSidebar extends View {
     halo.setColor(Color.argb(170, 0, 0, 0));
     now.setColor(Color.WHITE);
     now.setStrokeWidth(2);
-    data.addDependent(this);
+    bar.addDependent(this);
   }
 
   @Override
@@ -102,20 +102,23 @@ final class CurrentSidebar extends View {
     int w = getWidth(), h = getHeight();
     c.drawRect(0, 0, w, h, bg);
     long nowT = System.currentTimeMillis();
-    List<InfoBar.Point> pts = data.current;
+    Conditions data = bar.data;
+    List<Conditions.Point> pts = data.current;
 
     // Header: state, speed, next slack/max.
-    c.drawText("CURRENT · PIER 35", M, 26, label);
-    if (pts.isEmpty()) { small.setColor(Color.GRAY); c.drawText("—", M, 60, small); return; }
-    float v = InfoBar.interp(pts, nowT);
-    boolean slack = Math.abs(v) < 0.2f;
+    c.drawText(data.currentPlace == null ? "CURRENT" : InfoBar.ellipsize("CURRENT · " + data.currentPlace, w - 2 * M, label), M, 26, label);
+    Float at = Conditions.valueAt(pts, nowT);
+    // No predictions for now: none at all, or a saved copy that has run out.
+    if (at == null) { small.setColor(Color.GRAY); c.drawText("—", M, 60, small); return; }
+    float v = at;
+    boolean slack = Math.abs(v) < 0.05f; // what shows as 0.0 kt, as in the iPhone app
     big.setColor(slack ? Color.WHITE : v >= 0 ? FLOOD : EBB);
     String speed = InfoBar.fmt1(Math.abs(v)) + " kt";
     c.drawText(speed, M, 60, big);
     small.setColor(big.getColor());
     c.drawText(slack ? "Slack" : v >= 0 ? "Flood" : "Ebb", M + big.measureText(speed) + 10, 60, small);
-    InfoBar.Event nextSlack = null, nextMax = null;
-    for (InfoBar.Event e : data.currentEvents) {
+    Conditions.Event nextSlack = null, nextMax = null;
+    for (Conditions.Event e : data.currentEvents) {
       if (e.t <= nowT) continue;
       if (e.type.equals("slack")) { if (nextSlack == null) nextSlack = e; }
       else if (nextMax == null) nextMax = e;
@@ -136,7 +139,7 @@ final class CurrentSidebar extends View {
 
     // Knot scale: whole knots, at least 1, covering the window's peak.
     float peak = 0;
-    for (InfoBar.Point p : pts) if (p.t >= t0 && p.t <= t1) peak = Math.max(peak, Math.abs(p.v));
+    for (Conditions.Point p : pts) if (p.t >= t0 && p.t <= t1) peak = Math.max(peak, Math.abs(p.v));
     int maxKt = Math.max(1, (int) Math.ceil(peak));
     float half = (right - left) / 2;
     for (int k = 1; k <= maxKt; k++) {
@@ -171,7 +174,7 @@ final class CurrentSidebar extends View {
     Path ebb = new Path(), flood = new Path(), lineE = new Path(), lineF = new Path();
     ebb.moveTo(mid, top); flood.moveTo(mid, top);
     boolean startedE = false, startedF = false;
-    for (InfoBar.Point p : pts) {
+    for (Conditions.Point p : pts) {
       if (p.t < t0 || p.t > t1) continue;
       float y = top + (bottom - top) * (p.t - t0) / (float) (t1 - t0);
       float x = mid + half * Math.max(-maxKt, Math.min(maxKt, p.v)) / maxKt;
@@ -207,7 +210,7 @@ final class CurrentSidebar extends View {
     c.drawCircle(nx, ny, 5, dot);
 
     // Peak speed labels.
-    for (InfoBar.Event e : data.currentEvents) {
+    for (Conditions.Event e : data.currentEvents) {
       if (e.t < t0 || e.t > t1 || e.type.equals("slack")) continue;
       float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
       float x = mid + half * Math.max(-maxKt, Math.min(maxKt, e.v)) / maxKt;
@@ -220,7 +223,7 @@ final class CurrentSidebar extends View {
       haloText(c, t, tx, y + 13, timeText);
     }
     // Slack times, centered on the slack line.
-    for (InfoBar.Event e : data.currentEvents) {
+    for (Conditions.Event e : data.currentEvents) {
       if (e.t < t0 || e.t > t1 || !e.type.equals("slack")) continue;
       float y = top + (bottom - top) * (e.t - t0) / (float) (t1 - t0);
       String t = InfoBar.clock(e.t);
