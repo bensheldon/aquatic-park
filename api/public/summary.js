@@ -199,37 +199,56 @@ export function usesFahrenheit(language = globalThis.navigator?.language ?? "en-
 }
 
 // The city's statuses that warn swimmers, in the app's words.
-const WARNINGS = { posted: "Posted", discharge: "Sewage discharge" };
+const WARNINGS = { posted: "Unsafe, \u2018No Swimming\u2019 signs posted", discharge: "Unsafe, sewage discharge", closed: "Closed" };
+// Statuses that say nothing either way.
+const NO_STATUS = ["", "unknown", "not sampled"];
 
-/** The beach warning in effect, "posted" or "discharge": from its status's day until a newer status replaces it. */
+const statusWord = (d) => String(d.cityStatus?.status ?? "").trim().toLowerCase();
+
+/** The beach warning in effect: "posted", "discharge", "closed", or "other" for a status we don't know. It lasts
+    from its status's day until a newer status replaces it. */
 export function warning(d, time) {
-  const { status, date } = d.cityStatus || {};
-  if (!Object.hasOwn(WARNINGS, status ?? "")) return null;
-  return date && date.slice(0, 10) > ymdFmt.format(time) ? null : status;
+  const status = statusWord(d), date = d.cityStatus?.date;
+  if (status === "safe" || NO_STATUS.includes(status)) return null;
+  if (date && date.slice(0, 10) > ymdFmt.format(time)) return null;
+  return Object.hasOwn(WARNINGS, status) ? status : "other";
 }
 
-/** "Beach warning: Posted, as of today." */
-export function warningText(d, time) {
+/** "Beach warning: Unsafe, sewage discharge, as of today." An unknown status gives no reason: "Beach warning, as of today." */
+export function warningText(d, time, now = time) {
   const w = warning(d, time);
   if (!w) return null;
-  return `Beach warning: ${WARNINGS[w]}${d.cityStatus.date ? `, as of ${ago(d.cityStatus.date, time)}` : ""}.`;
+  const date = d.cityStatus.date;
+  return `Beach warning${w === "other" ? "" : `: ${WARNINGS[w]}`}${date ? `, as of ${ago(date, earlier(time, now))}` : ""}.`;
 }
+
+/** The status's age counts from now for a time ahead, because it can't be newer than that. */
+const earlier = (time, now) => (time < now ? time : now);
+
+/** The city says there's no warning, and said so today or yesterday. Only then can a sample that passed be "good". */
+export function isSafe(d, time, now = time) {
+  const date = d.cityStatus?.date;
+  if (statusWord(d) !== "safe" || !date) return false;
+  return dayDiff(noon(date), earlier(time, now)) <= 1;
+}
+
+const noon = (date) => new Date(date.slice(0, 10) + "T12:00:00Z");
 
 /** "today", "1 day ago" or "5 days ago", for a yyyy-MM-dd date. */
 function ago(date, time) {
-  const days = dayDiff(new Date(date.slice(0, 10) + "T12:00:00Z"), time);
+  const days = dayDiff(noon(date), time);
   return days <= 0 ? "today" : `${days}${NBSP}day${days === 1 ? "" : "s"} ago`;
 }
 
-export function qualityText(d, time) {
+export function qualityText(d, time, now = time) {
   // The newest sample whose day has started in San Francisco.
   const today = ymdFmt.format(time);
   const s = d.citySamples.filter((s) => s.date.slice(0, 10) <= today).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   if (!s) return null;
   // "<10" is below what the test can measure: "under 10".
   const value = s.value.startsWith("<") ? `under ${s.value.slice(1).trim()}` : s.value;
-  // During a beach warning, a sample that passed isn't called good.
-  const quality = s.over ? "poor at " : warning(d, time) ? "" : "good at ";
+  // A sample that passed is only called good when the city says there's no warning.
+  const quality = s.over ? "poor at " : isSafe(d, time, now) ? "good at " : "";
   return `Water quality is ${quality}${value}${NBSP}MPN, tested ${ago(s.date, time)} by SFPUC.`;
 }
 
@@ -245,15 +264,15 @@ export function aqiText(d, time) {
 }
 
 /** One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out. */
-export function summary(d, time) {
+export function summary(d, time, now = time) {
   const join = (...parts) => parts.filter(Boolean).join(" ");
   return [
-    warningText(d, time),
+    warningText(d, time, now),
     currentText(d, time),
     join(waterTempText(d, time), airTempText(d, time)),
     windText(d, time),
     join(skyText(d, time), cloudText(d, time)),
-    join(qualityText(d, time), aqiText(d, time)),
+    join(qualityText(d, time, now), aqiText(d, time)),
   ].filter(Boolean);
 }
 
@@ -277,7 +296,7 @@ export async function mount(el, url = "v1/latest.json") {
     const traveling = Math.abs(offset) > 2 * 60e3;
     d.fahrenheit = saved() ?? system;
     unitButton.querySelectorAll("[data-unit]").forEach((u) => u.classList.toggle("cs-on", (u.dataset.unit === "F") === d.fahrenheit));
-    const paragraphs = summary(d, time);
+    const paragraphs = summary(d, time, now);
     text.replaceChildren(...(paragraphs.length ? paragraphs : ["Waiting for data"]).map((p) => Object.assign(document.createElement("p"), { textContent: p })));
     const w = warning(d, time); // always the first paragraph, in bold and the warning's color
     if (w) text.firstChild.className = `cs-warning cs-${w}`;

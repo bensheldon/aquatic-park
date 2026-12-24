@@ -65,7 +65,7 @@ module Sources
     "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover"],
     "nws-observations" => ["NWS air temperature", "National Weather Service", "Observations, SFOC1", "Air temperature up to now"],
     "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples"],
-    "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The beach's posted status"],
+    "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The city's beach warnings. National Park Service closures may not appear."],
     "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample"],
     "open-meteo-air-quality" => ["Open-Meteo air quality", "Open-Meteo", "Air Quality API (CAMS)", "Hourly AQI"],
     "serc-embed" => ["SERC webcam", "South End Rowing Club", "Webcam page", "The YouTube stream for the webcam"],

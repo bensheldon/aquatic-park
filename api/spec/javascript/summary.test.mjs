@@ -20,6 +20,7 @@ function inputs() {
     tempF: [p(at(19, 0), 56), p(at(20, 0), 56)],
     waterTemp: [p(at(19, 0), 58.5), p(at(19, 10), 58.5)],
     citySamples: [{ value: "10", date: "2026-12-14", over: false }],
+    cityStatus: { status: "safe", date: "2026-12-19" },
     airQuality: [p(at(19, 0), 56), p(at(20, 0), 56)],
     fahrenheit: true,
   };
@@ -95,15 +96,28 @@ test("leaves out what the data does not cover", () => {
   assert.deepEqual(summary(empty, at(19, 11)), []);
 });
 
+const WORDS = {
+  posted: "Beach warning: Unsafe, \u2018No Swimming\u2019 signs posted", discharge: "Beach warning: Unsafe, sewage discharge",
+  closed: "Beach warning: Closed", "something new": "Beach warning", // no made-up reason
+};
+
 test("a beach warning comes first and the summary never says good", () => {
-  for (const [status, name] of [["posted", "Posted"], ["discharge", "Sewage discharge"]]) {
+  for (const [status, words] of Object.entries(WORDS)) {
     const d = { ...inputs(), cityStatus: { status, date: "2026-12-19" }, airQuality: [p(at(19, 0), 40), p(at(20, 23), 40)] };
     const s = summary(d, at(19, 11)).map(plain);
-    assert.equal(s[0], `Beach warning: ${name}, as of today.`);
+    assert.equal(s[0], `${words}, as of today.`);
     assert.equal(s.at(-1), "Water quality is 10 MPN, tested 5 days ago by SFPUC. Air quality is AQI 40.");
     assert.doesNotMatch(s.join(" "), /good/i);
-    assert.equal(plain(warningText(d, at(20, 11))), `Beach warning: ${name}, as of 1 day ago.`);
+    assert.equal(plain(warningText(d, at(20, 11))), `${words}, as of 1 day ago.`);
+    assert.equal(plain(warningText(d, at(20, 11), at(19, 11))), `${words}, as of today.`, "for a time ahead, the age is the information's now");
     assert.equal(warningText(d, at(18, 23)), null, "before the warning's day");
+  }
+});
+
+test("a beach warning shows without a sample", () => {
+  for (const [status, words] of Object.entries(WORDS)) {
+    const d = { ...fromAPI({ quality: { cityStatus: { status, date: "2026-12-17" }, citySample: null, citySamples: [], surfrider: null } }) };
+    assert.deepEqual(summary(d, at(19, 11)).map(plain), [`${words}, as of 2 days ago.`]);
   }
 });
 
@@ -112,16 +126,24 @@ test("a poor sample stays poor during a beach warning", () => {
   assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is poor at 200 MPN, tested 1 day ago by SFPUC.");
 });
 
-test("no beach warning when the status is safe or missing", () => {
-  for (const cityStatus of [{ status: "safe", date: "2026-12-19" }, null, undefined]) {
+test("a sample is good only when the city says safe, today or yesterday", () => {
+  const verdict = (cityStatus, time = at(19, 11), now = time) => {
     const d = { ...inputs(), cityStatus };
-    assert.equal(warningText(d, at(19, 11)), null);
-    assert.equal(plain(qualityText(d, at(19, 11))), "Water quality is good at 10 MPN, tested 5 days ago by SFPUC.");
+    assert.equal(warningText(d, time), null);
+    return plain(qualityText(d, time, now));
+  };
+  const good = "Water quality is good at 10 MPN, tested 5 days ago by SFPUC.", none = "Water quality is 10 MPN, tested 5 days ago by SFPUC.";
+  assert.equal(verdict({ status: "safe", date: "2026-12-19" }), good);
+  assert.equal(verdict({ status: "Safe", date: "2026-12-18" }), good);
+  for (const old of [{ status: "safe", date: "2026-12-17" }, { status: "safe" }, { status: "unknown", date: "2026-12-19" }, { status: "", date: "2026-12-19" }, null, undefined]) {
+    assert.equal(verdict(old), none);
   }
+  // A time ahead goes by how old the status is now.
+  assert.match(verdict({ status: "safe", date: "2026-12-19" }, at(21, 11), at(19, 11)), /good at/);
 });
 
 test("reads the beach status from the API", () => {
   const cityStatus = { status: "posted", date: "2026-12-19" };
   assert.deepEqual(fromAPI({ quality: { cityStatus } }).cityStatus, cityStatus);
-  assert.equal(warningText({ ...inputs(), cityStatus: { status: "posted" } }, at(19, 11)), "Beach warning: Posted.", "a warning without a date still shows");
+  assert.equal(warningText({ ...inputs(), cityStatus: { status: "posted" } }, at(19, 11)), "Beach warning: Unsafe, \u2018No Swimming\u2019 signs posted.", "a warning without a date still shows");
 });
