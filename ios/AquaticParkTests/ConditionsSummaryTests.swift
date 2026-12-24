@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AquaticPark
 
@@ -111,6 +112,20 @@ final class ConditionsSummaryTests: XCTestCase {
             XCTAssertFalse(s.joined().lowercased().contains("good"))
             XCTAssertEqual(plain(ConditionsSummary.warningText(d, at(20, 11))), "Beach warning: \(name), as of 1 day ago.")
         }
+    }
+
+    func testTemperaturesSayForecastOnlyForTimesAhead() {
+        var d = inputs()
+        d.ahead = true
+        XCTAssertEqual(ConditionsSummary(d, at: at(19, 11)).paragraphs[1], "Forecast water temperature is 58.5°F. Forecast air temperature is 56°F.")
+        XCTAssertFalse(ConditionsSummary(inputs(), at: at(19, 11)).paragraphs.joined().contains("orecast"))
+    }
+
+    func testForecastTemperaturesKeepTheirColors() {
+        let a = SummaryStyle.styled("Forecast water temperature is 58.5°F. Forecast air temperature is 56°F.")
+        func text(_ c: Color) -> [String] { a.runs.filter { $0.foregroundColor == c }.map { String(a[$0.range].characters) } }
+        XCTAssertEqual(text(Palette.waterTemp), ["58.5°F"])
+        XCTAssertEqual(text(Palette.tempLabel), ["56°F"])
     }
 
     func testAPoorSampleStaysPoorDuringABeachWarning() {

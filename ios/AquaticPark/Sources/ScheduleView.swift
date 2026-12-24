@@ -140,7 +140,7 @@ private struct ScheduleRow: View {
             }
             // Further ahead, the weather may reach a swim before the current does.
             if glance.speedText != nil || glance.windKt != nil {
-                let extras = extrasText
+                let extras = glance.scheduleText(now: now, fahrenheit: fahrenheit)
                 if !extras.isEmpty { Text(extras).font(.subheadline).foregroundStyle(Palette.primary) }
             } else {
                 Text("Conditions come closer to the time").font(.subheadline).foregroundStyle(Palette.secondary)
@@ -148,15 +148,6 @@ private struct ScheduleRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-    }
-
-    /// "Water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers.
-    private var extrasText: String {
-        let g = glance
-        return [g.waterTempF.map { "Water " + Temperature.degrees($0, fahrenheit: fahrenheit) },
-                g.warning.map { "Beach warning: \($0.name)" } ?? g.quality.map { $0.over ? "Poor" : "Good" },
-                g.windKt.map { "Wind " + [String($0) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") },
-                g.aqi.map { "AQI \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "Today", "Tomorrow", or "Thu, Dec 24".
@@ -172,6 +163,15 @@ private struct ScheduleRow: View {
 }
 
 extension Glance {
+    /// "Forecast water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers. A
+    /// beach warning takes the place of "Good" or "Poor".
+    func scheduleText(now: Date, fahrenheit: Bool) -> String {
+        [waterTempF.map { (Scrub.isAhead(time, now: now) ? "Forecast water " : "Water ") + Temperature.degrees($0, fahrenheit: fahrenheit) },
+         warning.map { "Beach warning: \($0.name)" } ?? quality.map { $0.over ? "Poor" : "Good" },
+         windKt.map { "Wind " + [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ") },
+         aqi.map { "AQI \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// Flood blue, ebb green, slack in the value color.
     var color: Color {
         switch direction { case 1: Palette.flood; case -1: Palette.ebb; default: Palette.primary }

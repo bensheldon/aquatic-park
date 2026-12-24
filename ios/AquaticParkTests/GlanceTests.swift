@@ -110,6 +110,16 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual([BeachWarning.posted, .discharge].map(\.short), ["Posted", "Discharge"])
     }
 
+    @MainActor func testTheScheduleListSaysForecastAndTheBeachWarning() {
+        var f = feeds
+        f.hours = [HourForecast(t: at(0), temp: 60, wind: "NW 10", sky: "Sunny")]
+        f.citySamples = [CitySample(value: "10", date: "2027-01-10", over: false)]
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Good · Wind 10 kt NW ↘")
+        f.cityStatus = "discharge"
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(-5), fahrenheit: true), "Forecast water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
+        XCTAssertEqual(Glance(at: at(0.5), feeds: f).scheduleText(now: at(0.5), fahrenheit: true), "Water 58°F · Beach warning: Sewage discharge · Wind 10 kt NW ↘")
+    }
+
     func testABeachWarningReachesSwimsInDayFiles() {
         var latest = feeds
         latest.cityStatus = "posted"; latest.cityStatusDate = DayFeed.date(of: at(0))

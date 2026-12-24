@@ -20,6 +20,8 @@ struct ConditionsSummary: Equatable {
         var cityStatusDate: String?
         /// Temperatures in °F, as the phone's measurement setting asks; otherwise °C.
         var fahrenheit = Temperature.fahrenheit
+        /// The time is still ahead, so the temperatures say "Forecast".
+        var ahead = false
     }
 
     /// One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out.
@@ -140,12 +142,12 @@ struct ConditionsSummary: Equatable {
         // Only up to 3 hours after the data ends.
         guard let first = d.waterTempHistory.first, let last = d.waterTempHistory.last,
               time >= first.t, time <= last.t + 3 * 3600 else { return nil }
-        return "Water temperature is \(temperature(Parsers.interp(d.waterTempHistory, at: time), d, digits: 1))."
+        return "\(d.ahead ? "Forecast water" : "Water") temperature is \(temperature(Parsers.interp(d.waterTempHistory, at: time), d, digits: 1))."
     }
 
     static func airTempText(_ d: Inputs, _ time: Date) -> String? {
         guard let t = chance(d.tempF, at: time) else { return nil }
-        return "Air temperature is \(temperature(t, d, digits: 0))."
+        return "\(d.ahead ? "Forecast air" : "Air") temperature is \(temperature(t, d, digits: 0))."
     }
 
     /// The saved unit after tapping the °F/°C toggle: the other unit, or nil (follow the system)
@@ -304,6 +306,8 @@ struct ConditionsSummaryView: View {
     private var card: some View {
         let time = picked ?? now
         let traveling = Scrub.isTraveling(time, now: now)
+        var inputs = inputs
+        inputs.ahead = Scrub.isAhead(time, now: now)
         let summary = ConditionsSummary(inputs, at: time)
         return VStack(alignment: .leading, spacing: 10) {
             // The time on top, away from a thumb on the dial at the bottom of the screen.
@@ -433,8 +437,8 @@ enum SummaryStyle {
         // Wind now; the change later in the sentence stays plain.
         paint("Wind is ([0-9]+\(nb)kt(?: out of the [A-Z]+\(nb).)?)", { _ in Palette.wind })
         // Temperatures.
-        paint("Water temperature is ([0-9.]+°[FC])", { _ in Palette.waterTemp })
-        paint("Air temperature is ([0-9.]+°[FC])", { _ in Palette.tempLabel })
+        paint("[Ww]ater temperature is ([0-9.]+°[FC])", { _ in Palette.waterTemp })
+        paint("[Aa]ir temperature is ([0-9.]+°[FC])", { _ in Palette.tempLabel })
         // The sky, in the primary color: "Weather is partly cloudy, …".
         paint("Weather is ([^,.]+)", { _ in Palette.primary })
         // Rain: "rain expected tomorrow", or just "rain" in "with rain until 4:00 pm".

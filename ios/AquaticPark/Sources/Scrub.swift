@@ -28,6 +28,11 @@ final class Scrub {
         abs(time.timeIntervalSince(now)) > travelThreshold
     }
 
+    /// Still ahead, so temperatures say "Forecast". The app counts as at now within 2 minutes.
+    nonisolated static func isAhead(_ time: Date, now: Date) -> Bool {
+        time > now && isTraveling(time, now: now)
+    }
+
     private let clock: () -> Date
 
     /// The last time the user selected.
@@ -63,5 +68,19 @@ final class Scrub {
         let atNow = !Self.isTraveling(newTime, now: clock())
         // Only write when it changes, so that views reading it don't redraw on every frame.
         if atNow != followsNow { followsNow = atNow }
+    }
+}
+
+extension Temperature {
+    /// "Forecast 54°F" for a time still ahead, or just "54°F" for now and earlier.
+    static func text(_ f: Double, digits: Int = 0, fahrenheit: Bool, ahead: Bool) -> String {
+        (ahead ? "Forecast " : "") + degrees(f, digits: digits, fahrenheit: fahrenheit)
+    }
+
+    /// The temperature at a time, or nil where the data doesn't cover it. `grace`: how long the
+    /// last value still counts after the data ends.
+    static func at(_ time: Date, in points: [Point], grace: TimeInterval = 0) -> Double? {
+        guard let first = points.first, let last = points.last, time >= first.t, time <= last.t + grace else { return nil }
+        return Parsers.interp(points, at: time)
     }
 }

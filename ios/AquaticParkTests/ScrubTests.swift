@@ -46,6 +46,26 @@ final class ScrubTests: XCTestCase {
         XCTAssertTrue(Scrub.isTraveling(now - 121, now: now))
     }
 
+    func testOnlyATimeStillAheadIsAhead() {
+        XCTAssertTrue(Scrub.isAhead(now + 121, now: now))
+        XCTAssertFalse(Scrub.isAhead(now + 120, now: now), "still counts as now")
+        XCTAssertFalse(Scrub.isAhead(now, now: now))
+        XCTAssertFalse(Scrub.isAhead(now - 3600, now: now))
+    }
+
+    func testATemperatureSaysForecastOnlyAhead() {
+        XCTAssertEqual(Temperature.text(54, fahrenheit: true, ahead: true), "Forecast 54°F")
+        XCTAssertEqual(Temperature.text(54, fahrenheit: true, ahead: false), "54°F")
+    }
+
+    func testNoTemperatureWhereTheDataDoesNotReach() {
+        let points = [Point(t: now, v: 50), Point(t: now + 3600, v: 54)]
+        XCTAssertEqual(Temperature.at(now + 1800, in: points), 52)
+        XCTAssertNil(Temperature.at(now + 3601, in: points))
+        XCTAssertEqual(Temperature.at(now + 7200, in: points, grace: 3 * 3600), 54)
+        XCTAssertNil(Temperature.at(now - 1, in: points))
+    }
+
     func testScrubHoursLaunchArgumentStartsTraveling() {
         let s = scrub(startHours: 3)
         XCTAssertFalse(s.followsNow)
