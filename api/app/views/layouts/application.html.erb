@@ -15,6 +15,15 @@
         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
         background: #fff; color: #111;
       }
+      /* The negative margin cancels the body's padding, so the bar reaches the edges. */
+      .navbar {
+        align-self: stretch; margin: -24px -24px 12px; padding: 0 12px;
+        display: flex; flex-wrap: wrap; justify-content: center;
+        background: #fff; border-bottom: 1px solid #e2e6ec;
+      }
+      .navbar a { padding: 12px; color: #555; font-size: 17px; line-height: 24px; }
+      .navbar a[aria-current] { color: #111; font-weight: 600; }
+      .navbar a:focus-visible { outline: 2px solid #0066cc; outline-offset: -4px; border-radius: 8px; }
       .icon { width: 128px; height: 128px; border-radius: 28px; }
       .screenshots { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin-top: 24px; }
       .screenshots img { width: 200px; border-radius: 28px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2); }
@@ -41,6 +50,12 @@
     </style>
   </head>
   <body>
+    <%# Relative links, so they work under /aquatic-park/ on GitHub Pages. %>
+    <nav class="navbar">
+      <% { "index" => ["Aquatic Park", "./"], "support" => ["Support", "support"], "privacy" => ["Privacy", "privacy"] }.each do |action, (label, href)| %>
+        <%= link_to label, href, aria: { current: ("page" if action_name == action) } %>
+      <% end %>
+    </nav>
     <%= yield %>
   </body>
 </html>
