@@ -329,7 +329,7 @@ struct CurrentCard: View {
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(String(format: "%.1f kt", abs(v))).font(.system(size: 28, weight: .bold)).foregroundStyle(stateColor)
-                        Text(isSlack ? "Slack" : v >= 0 ? "Flood" : "Ebb").font(.system(size: 17)).foregroundStyle(stateColor)
+                        Text(isSlack ? "slack" : v >= 0 ? "flood" : "ebb").font(.system(size: 17)).foregroundStyle(stateColor)
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
                             if let s = events.first(where: { $0.t > now && $0.type == "slack" }) {

@@ -51,6 +51,15 @@ enum CurrentTilt {
         return "\(s.building ? "Building" : "Dying") \(dir)"
     }
 
+    /// "building flood" or "slack", to follow the speed, as in "2.3 kt building flood".
+    static func kindAfterSpeed(_ v: Double, at t: Date, events: [Event]) -> String {
+        if abs(v) < Glance.slack { return "slack" }
+        return (kind(speed: v, at: t, events: events) ?? (v >= 0 ? "Flood" : "Ebb")).lowercased()
+    }
+
+    /// "flood", "ebb" or "slack", to follow the speed on a Bay map station's card.
+    static func stationKind(knots: Double, flood: Bool) -> String { knots < 0.15 ? "slack" : flood ? "flood" : "ebb" }
+
     /// The shaft's share of its full length: the speed as a share of this cycle's peak, from 0.3
     /// near slack to 1 at the peak, so "just turned" (short) and "at the peak" (long) look different
     /// even though both are level.
