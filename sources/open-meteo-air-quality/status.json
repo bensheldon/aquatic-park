@@ -1,6 +1,6 @@
 {
   "source": "open-meteo-air-quality",
-  "lastSuccess": "2026-12-25T15:56:12Z",
+  "lastSuccess": "2026-12-25T16:56:04Z",
   "lastError": {
     "at": "2026-12-23T10:55:53Z",
     "message": "Net::OpenTimeout"
