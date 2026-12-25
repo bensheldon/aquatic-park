@@ -39,6 +39,17 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.tilt, 0)
     }
 
+    func testTheKindIsLowercaseBesideTheSpeed() {
+        var g = Glance.sample
+        XCTAssertEqual(g.kindAfterSpeed, "building flood")
+        g.current = 0; g.kind = "Slack"
+        XCTAssertEqual(g.speedText, "0.0 kt"); XCTAssertEqual(g.kindAfterSpeed, "slack")
+        XCTAssertEqual(g.speedOrNoData, "0.0 kt")
+        g.current = nil
+        XCTAssertNil(g.kindAfterSpeed)
+        XCTAssertEqual(g.speedOrNoData, "No data")
+    }
+
     func testAtSlackTheNextEventIsThePeakNotTheSameSlack() {
         // Just before the 6 h slack: already 0.0 kt, so "Slack" with "Slack 6:00" under it would repeat itself.
         let g = Glance(at: at(5.99), feeds: feeds)

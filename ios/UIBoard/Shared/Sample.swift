@@ -3,20 +3,21 @@ import Foundation
 /// The conditions a picture shows. `json` makes them into the API's `v1/latest.json`, so the real
 /// parser reads them. All of it is made up.
 struct Sample: Equatable {
-    enum Current: String { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", slack = "Slack" }
-    enum Water: String { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
-    enum Beach: String { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
-    enum Air: String { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
-    enum Data: String { case online = "Online", offline = "Offline", none = "No data" }
+    enum Current: String, CaseIterable { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", buildingFlood = "Building flood", slack = "Slack" }
+    enum Water: String, CaseIterable { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
+    enum Beach: String, CaseIterable { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
+    enum Air: String, CaseIterable { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
+    enum Data: String, CaseIterable { case online = "Online", offline = "Offline", none = "No data" }
 
     var current = Current.buildingEbb
     var water = Water.good
     var beach = Beach.safe
     var air = Air.good
     var data = Data.online
+    var waterTemp = 58.6
 
     /// When the saved copy is from, while offline.
-    static let savedAt = FixedClock.now - 5 * 3600
+    static var savedAt: Date { FixedClock.now - 5 * 3600 }
 
     private static func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     private static func day(_ ago: Int) -> String { DayFeed.date(of: FixedClock.now - Double(ago) * 86400) }
@@ -24,7 +25,7 @@ struct Sample: Equatable {
     /// Slacks and peaks, 3.1 hours apart, placed so that the current is in the right phase now.
     private var events: [(t: Date, type: String, v: Double)] {
         // Hours from now to a slack that an ebb follows.
-        let slack: Double = switch current { case .buildingEbb: -1.9; case .maxFlood: 3.1; case .dyingFlood: 1.1; case .slack: 0 }
+        let slack: Double = switch current { case .buildingEbb: -1.9; case .maxFlood: 3.1; case .dyingFlood: 1.1; case .buildingFlood: -8.1; case .slack: 0 }
         let floods = [1.9, 2.4], ebbs = [-2.7, -1.6]
         return (-28...76).map { k in
             let kind = ((k % 4) + 4) % 4, turn = ((k / 4) % 2 + 2) % 2
@@ -54,10 +55,12 @@ struct Sample: Equatable {
             let high = i + 1 < events.count && events[i + 1].type == "ebb", big = (i / 4) % 2 == 0
             return (t: e.t - 3600, type: high ? "H" : "L", v: high ? (big ? 5.8 : 4.7) : (big ? 0.3 : 2.4))
         }
+        let clock = Calendar(identifier: .gregorian).dateComponents(in: sfTimeZone, from: now)
+        let pastHour = Double(clock.minute! * 60 + clock.second!) / 3600, sinceTwoTen = Double(clock.hour!) + pastHour - 14 - 1.0 / 6
         // The warmest at 3 pm.
-        func daily(_ h: Double) -> Double { cos((h - 0.8) / 24 * 2 * .pi) }
+        func daily(_ h: Double) -> Double { cos((h + sinceTwoTen - 0.8) / 24 * 2 * .pi) }
         let aqi: Double = switch air { case .good: 38; case .moderate: 72; case .unhealthy: 162 }
-        let hourly: [[String: Any]] = stride(from: from.rounded(.down) - 1.0 / 6, through: to, by: 1).map { h in
+        let hourly: [[String: Any]] = stride(from: from.rounded(.down) - pastHour, through: to, by: 1).map { h in
             ["t": Self.iso(now + h * 3600), "temp": Int((60 + 5 * daily(h)).rounded()), "windDir": "WNW",
              "windMph": Int((11 + 5 * daily(h - 2)).rounded()), "sky": h > 30 ? "Partly Cloudy" : "Mostly Sunny"]
         }
@@ -65,7 +68,7 @@ struct Sample: Equatable {
             "version": 1, "generatedAt": Self.iso(now - 900), "fetchedAt": Self.iso(now - 900), "failed": [Any](),
             "tide": ["hilo": json(tides)],
             "current": ["curve": series(every: 10, knots), "events": json(events)],
-            "waterTemp": ["name": "Pier 41", "latest": ["t": Self.iso(now), "v": 58.6], "history": series(every: 60) { 58 + 0.6 * daily($0) }],
+            "waterTemp": ["name": "Pier 41", "latest": ["t": Self.iso(now), "v": waterTemp], "history": series(every: 60) { 58 + 0.6 * daily($0) }],
             "weather": ["hourly": hourly, "observedF": [Any](), "temperatureF": series(every: 60) { 60 + 5 * daily($0) },
                         "rainChance": series(every: 60) { $0 > 26 && $0 < 38 ? 45 : 5 }, "windMph": series(every: 60) { 11 + 5 * daily($0 - 2) },
                         "skyCover": series(every: 60) { $0 > 26 ? 60 : 25 }, "airQuality": series(every: 60) { aqi + 4 * daily($0) }],

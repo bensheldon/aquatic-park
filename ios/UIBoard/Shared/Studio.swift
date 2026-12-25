@@ -4,6 +4,8 @@ import WidgetKit
 /// Draws this device's pictures one after another. `bin/ui-board` starts it with:
 /// - `-boardOut`: the folder on the Mac for the pictures
 /// - `-boardDevice`: which `Device` this simulator is
+/// - `-boardTry`: what to change in the picture, such as "current=slack|scrub=6"
+/// - `-boardStore`: YES to draw the App Store's screenshots instead of the board's pictures
 /// - `-boardOnly`: IDs or surfaces' letters, such as "W3,L". Everything if it's missing.
 @MainActor @Observable final class Studio {
     /// The real app, while it's being photographed.
@@ -14,11 +16,21 @@ import WidgetKit
     private let device = UserDefaults.standard.string(forKey: "boardDevice") ?? ""
     private let only = (UserDefaults.standard.string(forKey: "boardOnly") ?? "").split(separator: ",").map { $0.uppercased() }
 
+    /// Drawing the App Store's screenshots. The webcam and the map get fuller stand-ins there.
+    static let store = UserDefaults.standard.bool(forKey: "boardStore")
+
     func run(_ draw: (Picture, Studio) async -> Void) async {
         UserDefaults.standard.set(SampleServer.base, forKey: "apiBaseURL")
         let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
         try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
-        for p in Picture.all where p.device.rawValue == device && (only.isEmpty || only.contains(p.id) || only.contains(String(p.id.prefix(1)))) {
+        let changes = (UserDefaults.standard.string(forKey: "boardTry") ?? "").split(separator: "|").map(String.init)
+        for listed in Self.store ? Picture.store : Picture.all where listed.device.rawValue == device && (only.isEmpty || only.contains(listed.id) || only.contains(String(listed.id.prefix(1)))) {
+            let p: Picture
+            do { p = try listed.with(changes) } catch {
+                try! Data(((error as? Picture.BadChange)?.message ?? "\(error)").utf8).write(to: out.appendingPathComponent("error"), options: .atomic)
+                return
+            }
+            FixedClock.now = p.now
             SampleServer.show(p.sample)
             await draw(p, self)
         }
@@ -33,16 +45,21 @@ import WidgetKit
         count += 1
         stage = AnyView(view)
         try? await Task.sleep(for: .seconds(settle))
-        let ready = out.appendingPathComponent("\(id).ready")
-        try! Data(device.utf8).write(to: ready)
+        let ready = out.appendingPathComponent("\(Self.file(id)).ready")
+        // Which simulator, and the time for its status bar.
+        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "HH:mm"
+        try! Data("\(device) \(clock.string(from: FixedClock.now))".utf8).write(to: ready, options: .atomic)
         while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
     }
 
     func save(_ id: String, _ view: some View, scale: CGFloat) {
         let r = ImageRenderer(content: view.environment(\.colorScheme, .dark))
         r.scale = scale
-        try! r.uiImage!.pngData()!.write(to: out.appendingPathComponent("\(id).png"))
+        try! r.uiImage!.pngData()!.write(to: out.appendingPathComponent("\(Self.file(id)).png"))
     }
+
+    /// The App Store's IDs have a folder in them, which `bin/ui-board` makes.
+    private static func file(_ id: String) -> String { id.replacingOccurrences(of: "/", with: "--") }
 }
 
 /// Imitates how the system colors a widget: it keeps only how opaque each part is, and draws the

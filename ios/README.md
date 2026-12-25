@@ -1,8 +1,8 @@
 # Aquatic Park
 
-A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 18+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
+A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
-- **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
+- **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, with the app's own ID as the `Referer`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
 - **Current** southwest of Alcatraz Island (NOAA SFB1204, 2 ft deep, 1.1 km from the cove): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
@@ -69,12 +69,14 @@ Redraw them in every change to how the app looks, and commit them with it:
 brew install webp                   # once
 bin/ui-board                        # redraw all, and replace only the pictures that look different
 bin/ui-board --only W3,L            # redraw only W3 and the lock screen widgets
+bin/ui-board --only S8 --try current=slack   # look at S8 in another state, and save nothing
 bin/ui-board --sheet changed        # labeled PNGs of what this branch changed, before and after
 bin/ui-board --sheet W3,W4          # labeled PNGs of these
 ```
 
-It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. `bin/ci` fails when the pictures don't match the views.
+It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. It also says how much of each picture changed, because a very small change is hard to see on a sheet. `bin/ci` fails when the pictures don't match the views.
 
+- **To look at a state that isn't on the board:** use `--only` with one ID, and `--try` for each change. It puts the saved picture and the new one side by side in `.context/ui-board/try.png`, and changes nothing in `UIBoard/pictures`. You can change `current`, `water`, `beach`, `air`, `data`, `scrub` (hours), and the sample schedule's `name` and `days` (1 is Sunday).
 - **To add a view or variation:** add a line to `Picture.all` in `UIBoard/Shared/Pictures.swift` with the next unused number for its letter, then run `bin/ui-board --only` with its ID. A new kind of view also needs a case in `UIBoard/iPhone/BoardApp.swift` or `UIBoard/Watch/BoardApp.swift`. Sample data is in `UIBoard/Shared/Sample.swift`; keep it made up, since the pictures are public.
 - **To remove one:** delete its line and run `bin/ui-board`. Never reuse its ID.
 - **If two branches change the same picture,** Git reports a conflict in it. Merge main, take either version, and run `bin/ui-board` again: the redrawn pictures are right for the merged code.
@@ -82,6 +84,16 @@ It makes its own simulators, named "UI board …", the first time. It lists what
 - **The website** shows the pictures on main at `/ui/`, with those from the latest change under "Changed". It updates when a change to them is merged; there's nothing to publish by hand.
 
 The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships with the app.
+
+## App Store
+
+[`AppStore/listing.md`](AppStore/listing.md) has the listing and the answers for App Store Connect's questions. The screenshots are in `AppStore/screenshots`, at the sizes Apple asks for. Redraw them all after the app's look changes, look at them, and commit them:
+
+```sh
+bin/ui-board --app-store
+```
+
+They're the board's drawing code with made-up data. The webcam shows a saved picture from it, and Apple's map has a drawing in its place (`UIBoard/iPhone/StoreArt.swift`). To change which screens are there, edit `Picture.store` in `UIBoard/Shared/Pictures.swift`. `bin/ci` doesn't check them.
 
 ## TestFlight
 

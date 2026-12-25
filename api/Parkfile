@@ -11,6 +11,8 @@ Parklife.application.config.base = ENV.fetch("PARKLIFE_BASE", "https://bensheldo
 
 Parklife.application.routes do
   root
+  get "/privacy"
+  get "/support"
   get "/v1/latest.json"
   get "/v1/bay.json"
   # One file per day, for the days ahead that the app's swims need.

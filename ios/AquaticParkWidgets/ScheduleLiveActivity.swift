@@ -78,7 +78,7 @@ struct ScheduleConditionsView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     // Colored by the current, as on the Current tab.
                     Text(speed).font(.title3.weight(.semibold)).foregroundStyle(state.color)
-                    Text(state.kind ?? "").font(.subheadline.weight(.medium)).foregroundStyle(state.direction == 0 ? Palette.primary : state.color)
+                    Text(state.kindAfterSpeed ?? "").font(.subheadline.weight(.medium)).foregroundStyle(state.direction == 0 ? Palette.primary : state.color)
                     Spacer(minLength: 0)
                     if let next = state.next { Text(next).font(.subheadline).foregroundStyle(Palette.secondary) }
                 }

@@ -57,4 +57,15 @@ final class CurrentTiltTests: XCTestCase {
     func testLevelWithoutEvents() {
         XCTAssertEqual(CurrentTilt.degrees(at: at(1), events: []), 0)
     }
+
+    func testTheKindIsLowercaseAfterTheSpeed() {
+        XCTAssertEqual(CurrentTilt.kindAfterSpeed(1, at: at(1), events: events), "building flood")
+        XCTAssertEqual(CurrentTilt.kindAfterSpeed(1.95, at: at(1.8), events: events), "max flood")
+        XCTAssertEqual(CurrentTilt.kindAfterSpeed(-0.5, at: at(-1), events: events), "dying ebb")
+        XCTAssertEqual(CurrentTilt.kindAfterSpeed(0.04, at: at(1), events: events), "slack")
+        XCTAssertEqual(CurrentTilt.kindAfterSpeed(-1, at: at(1), events: []), "ebb", "without events")
+        XCTAssertEqual(CurrentTilt.stationKind(knots: 1, flood: true), "flood")
+        XCTAssertEqual(CurrentTilt.stationKind(knots: 1, flood: false), "ebb")
+        XCTAssertEqual(CurrentTilt.stationKind(knots: 0.1, flood: true), "slack")
+    }
 }

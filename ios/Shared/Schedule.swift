@@ -119,6 +119,11 @@ struct Schedule: Codable, Identifiable, Equatable, Hashable {
 
     /// The label and the repeat text: "Morning swim, Weekdays".
     var summary: String { label.isEmpty ? repeatText : "\(label), \(repeatText)" }
+    /// The same, with the days kept together when it wraps.
+    var wrappingSummary: String {
+        let days = repeatText.replacingOccurrences(of: " ", with: "\u{00A0}")
+        return label.isEmpty ? days : "\(label), \(days)"
+    }
 
     /// Monday first, as a swimmer's week reads.
     static let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]

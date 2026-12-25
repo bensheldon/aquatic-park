@@ -6,7 +6,7 @@ enum Surface: String, CaseIterable {
     case activities = "Live Activities", watchApp = "Watch app", complications = "Watch complications"
 }
 
-enum Device: String { case smallPhone, largePhone, watch40, watch45 }
+enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45 }
 
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
@@ -24,7 +24,9 @@ enum Drawing {
     case screen(Screen)
     case home(HomeSize, Look = .color)
     case lock(LockSize)
-    case activity(ActivityShape, ActivityTime, label: String = "Morning swim")
+    case activity(ActivityShape, ActivityTime, label: String? = nil)
+    /// The widgets and a Live Activity together, for the App Store.
+    case widgets
     /// The real watch app's page, photographed in the simulator.
     case watchPage(Int, alwaysOn: Bool = false)
     case complication(Complication, Look = .color)
@@ -40,9 +42,45 @@ struct Picture {
     var sample = Sample()
     /// Hours from now that the charts are scrubbed to.
     var scrub = 0.0
+    /// When it is in the picture.
+    var now = FixedClock.board
+    /// The sample schedule's name and weekdays (1 is Sunday).
+    var swimName = "Morning swim", swimDays: Set<Int> = [2, 4, 6]
 
-    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0) {
-        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub
+    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0, now: Date = FixedClock.board) {
+        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub; self.now = now
+    }
+
+    struct BadChange: Error { var message: String }
+
+    /// A copy with some things changed, for `bin/ui-board --try`: `changes` are like "current=slack".
+    func with(_ changes: [String]) throws -> Picture {
+        var p = self
+        func pick<T: CaseIterable>(_ key: String, _ value: String, _ all: T.Type) throws -> T {
+            guard let found = all.allCases.first(where: { "\($0)".lowercased() == value.lowercased() }) else {
+                throw BadChange(message: "\(key) can be: \(all.allCases.map { "\($0)" }.joined(separator: ", ")).")
+            }
+            return found
+        }
+        for change in changes {
+            let parts = change.split(separator: "=", maxSplits: 1).map(String.init), value = parts.count == 2 ? parts[1] : ""
+            switch parts.first {
+            case "current": p.sample.current = try pick("current", value, Sample.Current.self)
+            case "water": p.sample.water = try pick("water", value, Sample.Water.self)
+            case "beach": p.sample.beach = try pick("beach", value, Sample.Beach.self)
+            case "air": p.sample.air = try pick("air", value, Sample.Air.self)
+            case "data": p.sample.data = try pick("data", value, Sample.Data.self)
+            case "scrub":
+                guard let hours = Double(value) else { throw BadChange(message: "scrub is a number of hours, such as 6.") }
+                p.scrub = hours
+            case "name": p.swimName = value
+            case "days":
+                p.swimDays = Set(value.split(separator: ",").compactMap { Int($0) }.filter { (1...7).contains($0) })
+                if p.swimDays.isEmpty { throw BadChange(message: "days are numbers from 1 (Sunday) to 7, such as 2,4,6.") }
+            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, data, scrub, name or days.")
+            }
+        }
+        return p
     }
 
     /// Every picture, in the board's order. To add one, give it the next unused number for its letter:
@@ -85,6 +123,8 @@ struct Picture {
         .init("S33", "Edit schedule", .largePhone, .screen(.editSchedule)),
         .init("S34", "Edit schedule, small iPhone", .smallPhone, .screen(.editSchedule)),
         .init("S35", "Data sources", .largePhone, .screen(.sources)),
+        .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
+        .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -128,6 +168,10 @@ struct Picture {
         .init("L10", "Rectangular, sewage discharge", .largePhone, .lock(.rectangular), Sample(beach: .discharge)),
         .init("L11", "Rectangular, sewage discharge, small iPhone", .smallPhone, .lock(.rectangular), Sample(beach: .discharge)),
         .init("L12", "Rectangular, no data", .largePhone, .lock(.rectangular), Sample(data: .none)),
+        .init("L16", "Rectangular, building flood, small iPhone", .smallPhone, .lock(.rectangular), Sample(current: .buildingFlood)),
+        .init("L17", "Rectangular, poor water, unhealthy air", .largePhone, .lock(.rectangular), Sample(water: .poor, air: .unhealthy)),
+        .init("L18", "Rectangular, old sample, small iPhone", .smallPhone, .lock(.rectangular), Sample(water: .old)),
+        .init("L19", "Rectangular, posted 9 days ago, unhealthy air, small iPhone", .smallPhone, .lock(.rectangular), Sample(water: .old, beach: .posted, air: .unhealthy)),
         .init("L13", "Inline, building ebb", .largePhone, .lock(.inline)),
         .init("L14", "Inline, slack", .largePhone, .lock(.inline), Sample(current: .slack)),
         .init("L15", "Inline, sewage discharge", .largePhone, .lock(.inline), Sample(beach: .discharge)),
@@ -197,11 +241,27 @@ struct Picture {
         .init("C28", "Water and air, tinted, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .tinted), Sample(beach: .discharge)),
         .init("C29", "Water and air, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .alwaysOn), Sample(beach: .discharge)),
         .init("C30", "Water and air, tinted, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .tintedAlwaysOn), Sample(beach: .discharge)),
+        .init("C31", "Wide, no data, 40 mm", .watch40, .complication(.wide), Sample(data: .none)),
+    ]
+
+    /// The App Store's screenshots, for `bin/ui-board --app-store`. They aren't on the board. The ID is
+    /// the file's name in `ios/AppStore/screenshots`, and the numbers are their order in the store.
+    static let store: [Picture] = [("iphone-medium", Device.mediumPhone), ("iphone-large", .largePhone)].flatMap { folder, device in [
+        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
+        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
+        Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
+        Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),
+    ] } + [
+        Picture("watch/1-current", "Current page", .watch45, .watchPage(0)),
+        Picture("watch/2-water", "Water page", .watch45, .watchPage(1)),
+        Picture("watch/3-ahead", "Current page, scrubbed ahead", .watch45, .watchPage(0), scrub: 6),
     ]
 
     var surface: Surface {
         switch drawing {
-        case .screen: .screens
+        case .screen, .widgets: .screens
         case .home: .home
         case .lock: .lock
         case .activity: .activities
@@ -216,7 +276,7 @@ struct Picture {
         switch drawing {
         case .screen(let s): s == .liveSummary || s == .bay
         case .home(_, let look), .complication(_, let look): look != .color
-        case .lock, .activity: true
+        case .lock, .activity, .widgets: true
         case .watchPage(_, let alwaysOn): alwaysOn
         }
     }
@@ -233,6 +293,7 @@ struct Picture {
         }
         switch device {
         case .smallPhone: s.append("Small iPhone")
+        case .mediumPhone: s.append("Medium iPhone")
         case .largePhone: s.append("Large iPhone")
         case .watch40: s.append("40 mm")
         case .watch45: s.append("45 mm")

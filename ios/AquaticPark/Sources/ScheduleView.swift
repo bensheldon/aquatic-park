@@ -126,18 +126,18 @@ private struct ScheduleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 // The schedule: "Lunch swim, Weekdays". A one-time swim's date is already above.
-                Text(occurrence.session.repeats ? occurrence.session.summary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
-                    .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
+                Text(occurrence.session.repeats ? occurrence.session.wrappingSummary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
+                    // A long one wraps too, so nothing is cut off.
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             }
             if let speed = glance.speedText {
-                HStack(spacing: 8) {
-                    Image(uiImage: WavyArrow.image(direction: glance.direction, color: UIColor(glance.color), size: 22, tilt: glance.tilt, length: glance.length))
-                        .accessibilityHidden(true)
-                    // Colored by the current, as on the Current tab.
-                    Text(speed).font(.body.weight(.semibold)).foregroundStyle(glance.color)
-                    Text(glance.kind ?? "").foregroundStyle(glance.direction == 0 ? Palette.primary : glance.color)
-                    Spacer(minLength: 0)
-                    if let next = glance.nextText { Text(next).font(.subheadline).foregroundStyle(Palette.secondary) }
+                // One line, a little tighter or smaller where it doesn't fit, such as on a small iPhone.
+                ViewThatFits(in: .horizontal) {
+                    current(speed, spacing: 8, next: .subheadline).lineLimit(1)
+                    current(speed, spacing: 5, next: .subheadline).lineLimit(1)
+                    current(speed, spacing: 5, next: .footnote).lineLimit(1)
+                    current(speed, spacing: 8, next: .subheadline)
                 }
             }
             // Further ahead, the weather may reach a swim before the current does.
@@ -154,6 +154,19 @@ private struct ScheduleRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The current at the start, then the next slack or peak.
+    private func current(_ speed: String, spacing: CGFloat, next font: Font) -> some View {
+        HStack(spacing: spacing) {
+            Image(uiImage: WavyArrow.image(direction: glance.direction, color: UIColor(glance.color), size: 22, tilt: glance.tilt, length: glance.length))
+                .accessibilityHidden(true)
+            // Colored by the current, as on the Current tab.
+            Text(speed).font(.body.weight(.semibold)).foregroundStyle(glance.color)
+            Text(glance.kindAfterSpeed ?? "").foregroundStyle(glance.direction == 0 ? Palette.primary : glance.color)
+            Spacer(minLength: 0)
+            if let next = glance.nextText { Text(next).font(font).foregroundStyle(Palette.secondary) }
+        }
     }
 
     /// "Today", "Tomorrow", or "Thu, Dec 24".

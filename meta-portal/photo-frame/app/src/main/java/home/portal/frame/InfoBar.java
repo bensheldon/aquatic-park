@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -88,6 +89,7 @@ final class InfoBar extends View {
   private final Paint windPaint = stroke(Palette.WIND);
   private final Paint windArrow = stroke(Palette.WIND);
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Drawable waterIcon, airIcon;
   private final Paint divider = new Paint();
   private final Paint gridFaint = new Paint();
   private final Paint nowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -117,6 +119,8 @@ final class InfoBar extends View {
     super(c);
     feed = new ApiFeed(ApiFeed.URL, new File(c.getFilesDir(), "api"));
     bg.setColor(Color.BLACK);
+    waterIcon = c.getDrawable(R.drawable.water_quality).mutate();
+    airIcon = c.getDrawable(R.drawable.air_quality).mutate();
     divider.setColor(Palette.DIVIDER);
     gridFaint.setColor(Palette.GRID);
     nowPaint.setColor(Color.WHITE);
@@ -416,7 +420,7 @@ final class InfoBar extends View {
     if (waterTemp != null) drawValue(c, Wording.water(waterTemp), left + label.measureText("Water") + 10, 24, Palette.WATER_TEMP);
     fill.setShader(null);
     Wording.Status warning = Wording.warning(data, now), quality = Wording.quality(data, now), air = Wording.airQuality(data, now);
-    if (quality == null) quality = new Wording.Status("—", "Water quality", Palette.SECONDARY, Palette.SECONDARY);
+    if (quality == null) quality = new Wording.Status(Wording.Icon.WATER, "—", "Water quality", Palette.SECONDARY, Palette.SECONDARY);
     if (warning == null) {
       drawStatus(c, left, right, 75, quality);
       if (air != null) drawStatus(c, left, right, 119, air);
@@ -428,10 +432,9 @@ final class InfoBar extends View {
     }
   }
 
-  /** A dot and a value, with any age after it and its detail on the line below. `y` is the value's baseline. */
+  /** An icon and a value, with any age after it and its detail on the line below. `y` is the value's baseline. */
   private void drawStatus(Canvas c, int left, int right, float y, Wording.Status s) {
-    fill.setColor(s.dot);
-    c.drawCircle(left + 9, y - 7, 8, fill);
+    drawIcon(c, s, left, y - 7, 24, 8);
     float x = left + 28;
     float end = drawValue(c, s.value, x, y, 20, s.color) + 8;
     if (!s.age.isEmpty()) c.drawText(ellipsize(s.age, right - end, detail), end, y, detail);
@@ -440,10 +443,23 @@ final class InfoBar extends View {
 
   /** The same on one line. */
   private void drawStatusLine(Canvas c, int left, int right, float y, Wording.Status s) {
-    fill.setColor(s.dot);
-    c.drawCircle(left + 9, y - 6, 6, fill);
+    drawIcon(c, s, left, y - 6, 20, 6);
     float x = drawValue(c, s.value, left + 28, y, 17, s.color) + 8;
     if (!s.detail.isEmpty()) c.drawText(ellipsize(s.detail, right - x, detail), x, y, detail);
+  }
+
+  /** A status's icon, `size` wide, or its dot, centered on `cy`, the middle of the value's capitals. */
+  private void drawIcon(Canvas c, Wording.Status s, int left, float cy, int size, float dotRadius) {
+    if (s.icon == Wording.Icon.DOT) {
+      fill.setColor(s.iconColor);
+      c.drawCircle(left + 9, cy, dotRadius, fill);
+      return;
+    }
+    Drawable d = s.icon == Wording.Icon.WATER ? waterIcon : airIcon;
+    int x = left + 11 - size / 2, y = Math.round(cy) - size / 2;
+    d.setTint(s.iconColor);
+    d.setBounds(x, y, x + size, y + size);
+    d.draw(c);
   }
 
   /** Draws a bold value on the header's baseline and returns where it ends. */

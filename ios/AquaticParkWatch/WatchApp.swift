@@ -103,12 +103,13 @@ private struct TimeLabel: View {
     @Binding var scrub: CrownScrub
     let time: Date
     let now: Date
+    var short = false
 
     var body: some View {
         Group {
             if scrub.traveling {
                 Button { scrub.turn(to: 0, now: now) } label: {
-                    HStack(spacing: 4) { Image(systemName: "arrow.uturn.backward"); Text(Self.day.string(from: time) + " " + Glance.clock(time)) }
+                    HStack(spacing: 4) { Image(systemName: "arrow.uturn.backward"); Text(Self.day.string(from: time) + " " + WatchTimes.text(time, short: short)) }
                 }
                 .buttonStyle(.plain).foregroundStyle(Palette.travel)
                 .accessibilityHint("Back to now")
@@ -133,8 +134,17 @@ private struct CurrentPage: View {
     private var g: Glance { moment.glance }
 
     var body: some View {
+        // The width decides how every time on the page is written.
+        GeometryReader { geo in
+            page(short: WatchTimes.short(moment.upcoming, width: geo.size.width)).frame(width: geo.size.width, height: geo.size.height)
+        }
+        .padding(.horizontal, 4)
+        .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
+    }
+
+    private func page(short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            TimeLabel(scrub: $scrub, time: moment.time, now: now)
+            TimeLabel(scrub: $scrub, time: moment.time, now: now, short: short)
             // The arrow goes first on a small watch: the words say the direction too.
             ViewThatFits(in: .horizontal) {
                 header(38, words: 15, arrow: true)
@@ -143,11 +153,9 @@ private struct CurrentPage: View {
             .foregroundStyle(g.currentColor)
             TideCurrentChart(window: moment.chart, traveling: scrub.traveling).padding(.vertical, 2)
             ForEach(Array(moment.upcoming.enumerated()), id: \.offset) { _, e in
-                ViewThatFits(in: .horizontal) { row(e, 15); row(e, 14); row(e, 13); row(e, 13, short: true); row(e, smallestText, short: true) }
+                ViewThatFits(in: .horizontal) { row(e, 15, short); row(e, 14, short); row(e, 13, short); row(e, smallestText, short) }
             }
         }
-        .padding(.horizontal, 4)
-        .modifier(CrownTime(scrub: $scrub, now: now, dataEnd: dataEnd))
     }
 
     /// "2.0 kt" with "building ebb".
@@ -166,11 +174,11 @@ private struct CurrentPage: View {
     }
 
     /// "Max ebb 2.7 kt   2:49 pm", or "2:49p" when it's short.
-    private func row(_ e: Event, _ size: CGFloat, short: Bool = false) -> some View {
+    private func row(_ e: Event, _ size: CGFloat, _ short: Bool) -> some View {
         HStack(spacing: 0) {
             Text(WatchMoment.name(e))
             Spacer(minLength: 7)
-            Text(short ? Parsers.clock(e.t) : Glance.clock(e.t)).monospacedDigit()
+            Text(WatchTimes.text(e.t, short: short)).monospacedDigit()
         }
         .font(.system(size: size, weight: .medium)).foregroundStyle(e.color).lineLimit(1)
         .accessibilityElement(children: .combine)
@@ -202,19 +210,19 @@ private struct WaterPage: View {
     @ViewBuilder private func row(_ r: WatchRow) -> some View {
         if r.label == "Beach" {
             // The label gives way on the smallest watches, so the warning's age is never cut off.
-            ViewThatFits(in: .horizontal) { line(r); line(r, label: false) }
+            ViewThatFits(in: .horizontal) { line(r, 16); line(r, 14.5); line(r, 14.5, gap: 2); line(r, 14.5, label: false) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(g.beach.sentence ?? "")
         } else {
-            line(r).accessibilityElement(children: .combine)
+            line(r, 18).accessibilityElement(children: .combine)
         }
     }
 
-    private func line(_ r: WatchRow, label: Bool = true) -> some View {
-        HStack(spacing: 6) {
+    private func line(_ r: WatchRow, _ size: CGFloat, gap: CGFloat = 6, label: Bool = true) -> some View {
+        HStack(spacing: gap) {
             if label { Text(r.label).font(.system(size: 15)).foregroundStyle(Palette.secondary).frame(width: 54, alignment: .leading) }
             Dotted(r.value ?? "–", dot: r.value == nil ? nil : r.dot, lessThanSize: 13, symbol: r.symbol)
-                .font(.system(size: r.label == "Beach" && label ? 16 : 18, weight: .medium, design: .rounded)).lineLimit(1)
+                .font(.system(size: size, weight: .medium, design: .rounded)).lineLimit(1)
                 .minimumScaleFactor(r.label == "Beach" ? 1 : 0.7)
         }
     }

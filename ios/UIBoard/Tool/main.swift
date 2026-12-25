@@ -12,30 +12,31 @@ struct Pixels {
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     }
 
-    /// Whether two pictures look different: they're not the same size, or enough pixels differ by
-    /// more than drawing noise.
-    func differs(from other: Pixels) -> Bool {
-        guard width == other.width, height == other.height else { return true }
+    /// How much two pictures differ, or nil if they look the same: they have the same size, and few pixels
+    /// differ by more than drawing noise.
+    func difference(from other: Pixels) -> String? {
+        guard width == other.width, height == other.height else { return "new size" }
         var different = 0
         for i in stride(from: 0, to: bytes.count, by: 4) where (0..<4).contains(where: { abs(Int(bytes[i + $0]) - Int(other.bytes[i + $0])) > 3 }) {
             different += 1
-            if different > 8 { return true }
         }
-        return false
+        guard different > 8 else { return nil }
+        let share = Double(different) / Double(width * height) * 100
+        return share < 0.1 ? "under 0.1%" : String(format: "%.1f%%", share)
     }
 }
 
-/// Prints the IDs that look different in two folders, or are missing from the second.
+/// Prints the IDs that look different in two folders, or are missing from the second, and how much of each differs.
 func compare(_ new: String, _ old: String, _ names: [String]) {
-    var changed = [Bool](repeating: false, count: names.count)
+    var changed = [String?](repeating: nil, count: names.count)
     changed.withUnsafeMutableBufferPointer { result in
         nonisolated(unsafe) let result = result
         DispatchQueue.concurrentPerform(iterations: names.count) { i in
             guard let a = Pixels("\(new)/\(names[i]).png") else { fatalError("Can't read \(names[i])") }
-            result[i] = Pixels("\(old)/\(names[i]).webp").map { a.differs(from: $0) } ?? true
+            result[i] = Pixels("\(old)/\(names[i]).webp").map { a.difference(from: $0) } ?? "new"
         }
     }
-    for (name, changed) in zip(names, changed) where changed { print(name) }
+    for (name, changed) in zip(names, changed) { if let changed { print("\(name)\t\(changed)") } }
 }
 
 struct Item: Decodable {
@@ -46,7 +47,7 @@ struct Item: Decodable {
 
 /// Draws items left to right in rows, on as many sheets as they need, and prints the sheets' paths.
 func sheets(_ out: String, _ items: [Item]) {
-    let margin: CGFloat = 28, gap: CGFloat = 14, wide: CGFloat = 1500, tall: CGFloat = 1400
+    let margin: CGFloat = 28, gap: CGFloat = 14, wide: CGFloat = 2060, tall: CGFloat = 1400
     let titleFont = NSFont.systemFont(ofSize: 22, weight: .semibold), captionFont = NSFont.systemFont(ofSize: 19)
     func text(_ s: String, _ font: NSFont, _ color: NSColor) -> NSAttributedString { NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]) }
     struct Placed { var item: Item; var frame: CGRect; var titleHeight: CGFloat; var captions: Bool }
@@ -90,9 +91,21 @@ func sheets(_ out: String, _ items: [Item]) {
     }
 }
 
+/// Saves a picture as a PNG with no transparency, which App Store Connect asks for, and prints its size.
+func flatten(_ from: String, _ to: String) {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fatalError("Can't read \(from)") }
+    let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    context.setFillColor(.black); context.fill(frame); context.draw(image, in: frame)
+    try! NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to))
+    print("\(image.width)x\(image.height)")
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
 case "compare": compare(args[1], args[2], Array(args.dropFirst(3)))
 case "sheet": sheets(args[1], try! JSONDecoder().decode([Item].self, from: FileHandle.standardInput.readDataToEndOfFile()))
+case "flatten": flatten(args[1], args[2])
 default: fatalError("Use bin/ui-board.")
 }
