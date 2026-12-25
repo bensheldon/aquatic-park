@@ -49,14 +49,12 @@ struct TideChart: View {
         let axis = TimeAxis(range: range, left: 0, right: size.width)
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         guard curve.count >= 2 else { return }
-        let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
-        let span = max(hi - lo, 0.5)
-        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
+        let scale = TideScale(curve: curve, height: size.height)
 
         var line = Path(), area = Path()
         var lastX: CGFloat = 0
         for p in curve where axis.contains(p.t) {
-            let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+            let pt = CGPoint(x: axis.x(p.t), y: scale.y(p.v))
             if line.isEmpty { line.move(to: pt); area.move(to: CGPoint(x: pt.x, y: bottom)) } else { line.addLine(to: pt) }
             area.addLine(to: pt); lastX = pt.x
         }
@@ -71,7 +69,7 @@ struct TideChart: View {
         for e in hilo where axis.contains(e.t) {
             let x = min(max(axis.x(e.t), 26), size.width - 26)
             let isHigh = e.type == "H"
-            let ly = isHigh ? max(y(e.v) - 10, top + 2) : min(y(e.v) + 10, bottom - 6)
+            let ly = scale.labelY(e.v, high: isHigh)
             ctx.haloText((isHigh ? "H " : "L ") + Parsers.clock(e.t), at: CGPoint(x: x, y: ly), color: Palette.tideLabel)
         }
     }
@@ -137,66 +135,77 @@ struct WeatherChart: View {
                      with: .color(Color.white.opacity(0.10)))
         }
 
-        ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
+        // Fixed scales over all loaded data so the lines don't rescale while scrubbing.
+        // Air and water temperature share one scale, so they can be compared.
+        let temps = (tempF + waterTempF).map(\.v)
+        let lowest = temps.min() ?? 0, highest = temps.max() ?? 0, pad = max(2, (highest - lowest) * 0.15)
+        let lo = lowest - pad, hi = highest + pad
+        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
+        let maxMph = max(15, (windMph.map(\.v).max() ?? 0) * 1.15)
+        func wy(_ v: Double) -> CGFloat { bottom - (bottom - top) * 0.85 * CGFloat(v / maxMph) }
+
+        // The axis labels come first, because every line leaves a gap where it would cross one.
+        var lines = ctx
+        func axisLabel(_ s: String, at p: CGPoint, anchor: UnitPoint) {
+            // Same size and style as the time labels under the chart.
+            let text = ctx.resolve(Text(s).font(.system(size: 11)).foregroundStyle(Palette.secondary))
+            let size = text.measure(in: CGSize(width: 100, height: 40))
+            ctx.draw(text, at: p, anchor: anchor)
+            // The gap reaches the chart's edge, so no scrap of a line is left between the label and the edge.
+            let gap = CGRect(x: p.x - size.width * anchor.x, y: p.y - size.height * anchor.y, width: size.width, height: size.height)
+                .insetBy(dx: -4, dy: 0)
+            lines.clip(to: Path(gap), options: .inverse)
+        }
+        var ticks: [CGFloat] = []
+        if axisLabels, tempF.count >= 2 {
+            // Ticks at round values in the unit shown: every 5°F, or every 2°C.
+            let step = fahrenheit ? 5.0 : 2.0
+            let highShown = Temperature.value(hi, fahrenheit: fahrenheit)
+            var v = (Temperature.value(lo, fahrenheit: fahrenheit) / step).rounded(.up) * step
+            while v <= highShown {
+                let ty = y(fahrenheit ? v : v * 9 / 5 + 32)
+                if ty > top + 8, ty < bottom - 6 {
+                    ticks.append(ty)
+                    axisLabel(String(format: "%.0f", v) + (fahrenheit ? "°F" : "°C"), at: CGPoint(x: 4, y: ty - 2), anchor: .bottomLeading)
+                }
+                v += step
+            }
+        }
+        if axisLabels, windMph.count >= 2 {
+            // Wind ticks in knots on the right.
+            let maxKt = maxMph * 0.868976
+            let step = maxKt > 25 ? 10.0 : 5.0
+            var kt = step
+            while kt < maxKt {
+                let wyKt = wy(kt / 0.868976)
+                if wyKt > top + 8 { axisLabel("\(Int(kt)) kt", at: CGPoint(x: size.width - 4, y: wyKt - 2), anchor: .bottomTrailing) }
+                kt += step
+            }
+        }
+
+        lines.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         for p in rainPct where axis.contains(p.t) && p.v > 0 {
             let h = (bottom - top) * CGFloat(p.v / 100)
             ctx.fill(Path(CGRect(x: axis.x(p.t), y: bottom - h, width: max(1, pph - 1), height: h)), with: .color(Palette.rain))
         }
-        // Fixed scales over all loaded data so the lines don't rescale while scrubbing.
-        // Air and water temperature share one scale, so they can be compared.
-        let temps = (tempF + waterTempF).map(\.v)
-        if tempF.count >= 2, var lo = temps.min(), var hi = temps.max() {
-            let pad = max(2, (hi - lo) * 0.15); lo -= pad; hi += pad
-            func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
+        for ty in ticks { lines.hLine(y: ty, left: 0, right: size.width, color: Palette.grid) }
+        if tempF.count >= 2 {
             for (series, color) in [(waterTempF, Palette.waterTemp), (tempF, Palette.temp)] {
                 var path = Path()
                 for p in series where axis.contains(p.t) {
                     let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
                     if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
                 }
-                ctx.stroke(path, with: .color(color), lineWidth: 2.5)
-            }
-            if axisLabels {
-                // Ticks at round values in the unit shown: every 5°F, or every 2°C.
-                let step = fahrenheit ? 5.0 : 2.0
-                let lowShown = Temperature.value(lo, fahrenheit: fahrenheit), highShown = Temperature.value(hi, fahrenheit: fahrenheit)
-                var v = (lowShown / step).rounded(.up) * step
-                while v <= highShown {
-                    let f = fahrenheit ? v : v * 9 / 5 + 32
-                    let ty = y(f)
-                    if ty > top + 8, ty < bottom - 6 {
-                        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: ty)); $0.addLine(to: CGPoint(x: size.width, y: ty)) }, with: .color(Palette.grid), lineWidth: 1)
-                        // Same size and style as the time labels under the chart.
-                        ctx.draw(Text(String(format: "%.0f", v) + (fahrenheit ? "°F" : "°C")).font(.system(size: 11)).foregroundStyle(Palette.secondary),
-                                 at: CGPoint(x: 4, y: ty - 2), anchor: .bottomLeading)
-                    }
-                    v += step
-                }
+                lines.stroke(path, with: .color(color), lineWidth: 2.5)
             }
         }
         if windMph.count >= 2 {
-            let maxMph = max(15, (windMph.map(\.v).max() ?? 0) * 1.15)
-            func wy(_ v: Double) -> CGFloat { bottom - (bottom - top) * 0.85 * CGFloat(v / maxMph) }
             var path = Path()
             for p in windMph where axis.contains(p.t) {
                 let pt = CGPoint(x: axis.x(p.t), y: wy(p.v))
                 if path.isEmpty { path.move(to: pt) } else { path.addLine(to: pt) }
             }
-            ctx.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
-            if axisLabels {
-                // Wind ticks in knots on the right.
-                let maxKt = maxMph * 0.868976
-                let step = maxKt > 25 ? 10.0 : 5.0
-                var kt = step
-                while kt < maxKt {
-                    let wyKt = wy(kt / 0.868976)
-                    if wyKt > top + 8 {
-                        ctx.draw(Text("\(Int(kt)) kt").font(.system(size: 11)).foregroundStyle(Palette.secondary),
-                                 at: CGPoint(x: size.width - 4, y: wyKt - 2), anchor: .bottomTrailing)
-                    }
-                    kt += step
-                }
-            }
+            lines.stroke(path, with: .color(Palette.wind), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 3]))
         }
 
         // Sky icons every 3 hours along the top.
@@ -208,7 +217,7 @@ struct WeatherChart: View {
             c.draw(c.resolve(img), in: CGRect(x: axis.x(h.t) - 8, y: iconY - 8, width: 16, height: 16))
         }
         let traveling = markerColor != .white
-        if traveling { ctx.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
+        if traveling { lines.nowLine(x: axis.x(AppClock.now()), top: top, bottom: bottom) }
         ctx.marker(from: CGPoint(x: axis.x(marker), y: top - 4), to: CGPoint(x: axis.x(marker), y: bottom), traveling: traveling)
     }
 

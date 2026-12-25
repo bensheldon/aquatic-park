@@ -24,7 +24,7 @@ enum Drawing {
     case screen(Screen)
     case home(HomeSize, Look = .color)
     case lock(LockSize)
-    case activity(ActivityShape, ActivityTime, label: String = "Morning swim")
+    case activity(ActivityShape, ActivityTime, label: String? = nil)
     /// The real watch app's page, photographed in the simulator.
     case watchPage(Int, alwaysOn: Bool = false)
     case complication(Complication, Look = .color)
@@ -40,9 +40,43 @@ struct Picture {
     var sample = Sample()
     /// Hours from now that the charts are scrubbed to.
     var scrub = 0.0
+    /// The sample schedule's name and weekdays (1 is Sunday).
+    var swimName = "Morning swim", swimDays: Set<Int> = [2, 4, 6]
 
     init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0) {
         self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub
+    }
+
+    struct BadChange: Error { var message: String }
+
+    /// A copy with some things changed, for `bin/ui-board --try`: `changes` are like "current=slack".
+    func with(_ changes: [String]) throws -> Picture {
+        var p = self
+        func pick<T: CaseIterable>(_ key: String, _ value: String, _ all: T.Type) throws -> T {
+            guard let found = all.allCases.first(where: { "\($0)".lowercased() == value.lowercased() }) else {
+                throw BadChange(message: "\(key) can be: \(all.allCases.map { "\($0)" }.joined(separator: ", ")).")
+            }
+            return found
+        }
+        for change in changes {
+            let parts = change.split(separator: "=", maxSplits: 1).map(String.init), value = parts.count == 2 ? parts[1] : ""
+            switch parts.first {
+            case "current": p.sample.current = try pick("current", value, Sample.Current.self)
+            case "water": p.sample.water = try pick("water", value, Sample.Water.self)
+            case "beach": p.sample.beach = try pick("beach", value, Sample.Beach.self)
+            case "air": p.sample.air = try pick("air", value, Sample.Air.self)
+            case "data": p.sample.data = try pick("data", value, Sample.Data.self)
+            case "scrub":
+                guard let hours = Double(value) else { throw BadChange(message: "scrub is a number of hours, such as 6.") }
+                p.scrub = hours
+            case "name": p.swimName = value
+            case "days":
+                p.swimDays = Set(value.split(separator: ",").compactMap { Int($0) }.filter { (1...7).contains($0) })
+                if p.swimDays.isEmpty { throw BadChange(message: "days are numbers from 1 (Sunday) to 7, such as 2,4,6.") }
+            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, data, scrub, name or days.")
+            }
+        }
+        return p
     }
 
     /// Every picture, in the board's order. To add one, give it the next unused number for its letter:

@@ -69,12 +69,14 @@ Redraw them in every change to how the app looks, and commit them with it:
 brew install webp                   # once
 bin/ui-board                        # redraw all, and replace only the pictures that look different
 bin/ui-board --only W3,L            # redraw only W3 and the lock screen widgets
+bin/ui-board --only S8 --try current=slack   # look at S8 in another state, and save nothing
 bin/ui-board --sheet changed        # labeled PNGs of what this branch changed, before and after
 bin/ui-board --sheet W3,W4          # labeled PNGs of these
 ```
 
-It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. `bin/ci` fails when the pictures don't match the views.
+It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. It also says how much of each picture changed, because a very small change is hard to see on a sheet. `bin/ci` fails when the pictures don't match the views.
 
+- **To look at a state that isn't on the board:** use `--only` with one ID, and `--try` for each change. It puts the saved picture and the new one side by side in `.context/ui-board/try.png`, and changes nothing in `UIBoard/pictures`. You can change `current`, `water`, `beach`, `air`, `data`, `scrub` (hours), and the sample schedule's `name` and `days` (1 is Sunday).
 - **To add a view or variation:** add a line to `Picture.all` in `UIBoard/Shared/Pictures.swift` with the next unused number for its letter, then run `bin/ui-board --only` with its ID. A new kind of view also needs a case in `UIBoard/iPhone/BoardApp.swift` or `UIBoard/Watch/BoardApp.swift`. Sample data is in `UIBoard/Shared/Sample.swift`; keep it made up, since the pictures are public.
 - **To remove one:** delete its line and run `bin/ui-board`. Never reuse its ID.
 - **If two branches change the same picture,** Git reports a conflict in it. Merge main, take either version, and run `bin/ui-board` again: the redrawn pictures are right for the merged code.

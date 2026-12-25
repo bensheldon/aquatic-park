@@ -39,15 +39,15 @@ struct BoardApp: App {
         case .screen(let s): await screen(s, p, studio)
         case .home(let size, let look): studio.save(p.id, home(size, look, p), scale: 3)
         case .lock(let size): studio.save(p.id, lock(size, p), scale: 3)
-        case .activity(let shape, let time, let label): studio.save(p.id, activity(shape, time, label, p), scale: 3)
+        case .activity(let shape, let time, let label): studio.save(p.id, activity(shape, time, label ?? p.swimName, p), scale: 3)
         case .watchPage, .complication: break
         }
     }
 
     // MARK: - Screens
 
-    private static let swim = Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, label: "Morning swim",
-                                       start: FixedClock.now + 17.0 / 6 * 3600 - 10.5 * 3600 + 86400, weekdays: [2, 4, 6], hoursBefore: [2, 10], nowHours: [2])
+    private static func swim(_ p: Picture) -> Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, label: p.swimName,
+                                       start: FixedClock.now + 17.0 / 6 * 3600 - 10.5 * 3600 + 86400, weekdays: p.swimDays, hoursBefore: [2, 10], nowHours: [2]) }
     private static let evening = Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600)
 
     private static func screen(_ s: Screen, _ p: Picture, _ studio: Studio) async {
@@ -55,7 +55,7 @@ struct BoardApp: App {
         d.set(p.scrub, forKey: "scrubHours")
         let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
-        Schedules.save(s == .noSchedules ? [] : [swim, evening])
+        Schedules.save(s == .noSchedules ? [] : [swim(p), evening])
         let store = DashboardStore()
         let app = DashboardView(store: store)
         switch s {
@@ -73,7 +73,7 @@ struct BoardApp: App {
             })
         case .editSchedule:
             await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) {
-                ScheduleEditor(session: swim, isNew: false, onSave: { _ in }, onDelete: { _ in })
+                ScheduleEditor(session: swim(p), isNew: false, onSave: { _ in }, onDelete: { _ in })
             })
         case .sources:
             await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) { SourcesView(store: store) })
