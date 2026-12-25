@@ -15,10 +15,16 @@ APP = "com.bensheldon.aquaticpark.uiboard"
 # This Mac's own simulators for the board, made when they're missing, so no other one is touched.
 DEVICES = {
   "largePhone" => ["UI board large iPhone", "iPhone-18-Pro-Max", "iOS"],
+  # Only for the App Store's screenshots.
+  "mediumPhone" => ["UI board medium iPhone", "iPhone-18-Pro", "iOS"],
   "smallPhone" => ["UI board small iPhone", "iPhone-SE-3rd-generation", "iOS"],
   "watch45" => ["UI board watch 45 mm", "Apple-Watch-Series-9-45mm", "watchOS"],
   "watch40" => ["UI board watch 40 mm", "Apple-Watch-SE-3-40mm", "watchOS"]
 }.freeze
+BOARD_DEVICES = DEVICES.keys - ["mediumPhone"]
+# The App Store's screenshots: each folder's simulator, and the size App Store Connect asks for.
+STORE = File.join(ROOT, "ios/AppStore/screenshots")
+STORE_SIZES = { "iphone-medium" => ["mediumPhone", "1206x2622"], "iphone-large" => ["largePhone", "1320x2868"], "watch" => ["watch45", "396x484"] }.freeze
 BOOTING = Mutex.new
 
 def run(*cmd, quiet: true, **options)
@@ -64,25 +70,39 @@ def simulator(device)
   [run("xcrun", "simctl", "create", name, type, runtime["identifier"]).strip, "Shutdown"]
 end
 
+# Another simulator's thread can delete its file first.
+def read(file)
+  File.read(file)
+rescue Errno::ENOENT
+  ""
+end
+
 # Draws one simulator's pictures into `out`. Real screens are photographed when the app says they're ready.
-def draw(device, only, out, keep, changes = [])
+def draw(device, only, out, keep, changes = [], store: false)
   udid, state = simulator(device)
   # One at a time: four starting together overload the Mac.
   BOOTING.synchronize { run("xcrun", "simctl", "bootstatus", udid, "-b") }
   phone = DEVICES[device].last == "iOS"
   if phone
-    run("xcrun", "simctl", "status_bar", udid, "override", "--time", "14:10", "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
+    time = "14:10"
+    run("xcrun", "simctl", "status_bar", udid, "override", "--time", time, "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
         "--cellularMode", "active", "--cellularBars", "4", "--operatorName", "", "--batteryState", "discharging", "--batteryLevel", "100")
   end
   run("xcrun", "simctl", "install", udid, File.join(BUILD, "xcode/Build/Products", phone ? "Debug-iphonesimulator/UIBoardPhone.app" : "Debug-watchsimulator/UIBoardWatch.app"))
   run("xcrun", "simctl", "launch", "--terminate-running-process", udid, phone ? APP : "#{APP}.watchkitapp", "-boardOut", out, "-boardDevice", device,
-      "-boardOnly", only.join(","), "-boardTry", changes.join("|"), "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US")
+      "-boardOnly", only.join(","), "-boardTry", changes.join("|"), "-boardStore", store ? "YES" : "NO", "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US")
   heard = Time.now
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
     abort File.read(error) if File.exist?(error)
-    ready = Dir[File.join(out, "*.ready")].find { |f| File.read(f) == device }
+    ready = Dir[File.join(out, "*.ready")].find { |f| read(f).start_with?("#{device} ") }
     if ready
+      wanted = File.read(ready).split.last
+      if phone && wanted != time
+        run("xcrun", "simctl", "status_bar", udid, "override", "--time", wanted)
+        time = wanted
+        sleep 0.5
+      end
       photograph(udid, ready.sub(/ready\z/, "png"))
       File.delete(ready)
       heard = Time.now
@@ -138,6 +158,23 @@ def update(new, drawn)
   File.write(File.join(PICTURES, "pictures.json"), "[\n#{here.map { |p| JSON.generate(p) }.join(",\n")}\n]\n")
   { "Changed" => changed, "Added" => added, "Removed" => removed }.each { |word, n| puts "#{word}: #{n.empty? ? "none" : n.map { |f| f.delete_suffix(".webp").then { |id| word == "Changed" ? "#{id} (#{amounts[id]})" : id } }.join(", ")}" }
   puts "Not drawn yet: #{missing.map { |p| p["id"] }.join(", ")}" if missing.any?
+end
+
+# Replaces the App Store's screenshots with the new ones.
+def save_store(new)
+  STORE_SIZES.each do |folder, (_, wanted)|
+    files = Dir[File.join(new, "#{folder}--*.png")].sort
+    abort "No screenshots for #{folder}." if files.empty?
+    dir = File.join(STORE, folder)
+    FileUtils.rm_rf(dir)
+    FileUtils.mkdir_p(dir)
+    files.each do |file|
+      saved = File.join(dir, File.basename(file).delete_prefix("#{folder}--"))
+      size = run(tool, "flatten", file, saved).strip
+      abort "#{saved} is #{size}, but App Store Connect needs #{wanted}." unless size == wanted
+      puts "#{saved.delete_prefix("#{ROOT}/")}  #{size}"
+    end
+  end
 end
 
 def git(*args, binary: false)
@@ -229,6 +266,7 @@ OptionParser.new do |o|
        "scrub=6, \"name=A long schedule name\", days=2,3,4. Repeat it to change more.") { |v| (options[:try] ||= []) << v }
   o.on("--keep-booted", "Leave the board's simulators running, for a faster next run") { options[:keep] = true }
   o.on("--check", "Fail if the pictures don't match the views, and change nothing. Skips the drawing if nothing in ios/ changed since origin/main.") { options[:check] = true }
+  o.on("--app-store", "Redraw the App Store's screenshots in ios/AppStore/screenshots, and nothing else") { options[:store] = true }
   o.on("--sheet IDS", Array, "Put saved pictures on labeled PNGs: IDs, letters or \"changed\". Shows before and after for those that changed.") { |v| options[:sheet] = v.map(&:upcase) }
   o.on("--out FILE", "Where --sheet saves (.context/ui-board/sheet.png)") { |v| options[:out] = File.expand_path(v) }
   o.on("--base REF", "What \"before\" is (where this branch left origin/main)") { |v| options[:base] = v }
@@ -260,9 +298,11 @@ end
 started = Time.now
 only = options[:only]
 known = list.to_h { |p| [p["id"], p["device"]] }
-devices = only.any? && only.all? { |id| known[id] } ? only.map { |id| known[id] }.uniq : DEVICES.keys
+devices = only.any? && only.all? { |id| known[id] } ? only.map { |id| known[id] }.uniq : BOARD_DEVICES
 devices &= %w[largePhone smallPhone] if only.any? && only.all? { |id| id.match?(/\A[SWLA]/) }
 devices &= %w[watch45 watch40] if only.any? && only.all? { |id| id.match?(/\A[PC]/) }
+
+devices = STORE_SIZES.values.map(&:first) if options[:store]
 
 out = File.join(BUILD, "new")
 FileUtils.rm_rf(out)
@@ -272,7 +312,11 @@ File.open(File.join(Dir.tmpdir, "aquatic-park-ui-board.lock"), "w") do |lock|
   lock.flock(File::LOCK_EX | File::LOCK_NB) || (puts("Waiting for another workspace's board.") || lock.flock(File::LOCK_EX))
   build(devices.map { |d| DEVICES[d].last }.uniq)
   puts format("Built in %d s", Time.now - started)
-  devices.map { |d| Thread.new { Thread.current.report_on_exception = false; draw(d, only, out, options[:keep], options[:try] || []) } }.each(&:join)
+  devices.map { |d| Thread.new { Thread.current.report_on_exception = false; draw(d, only, out, options[:keep], options[:try] || [], store: options[:store]) } }.each(&:join)
+end
+if options[:store]
+  save_store(out)
+  exit
 end
 drawn = Dir[File.join(out, "*.png")].map { |f| File.basename(f, ".png") }.sort_by { |id| [id[0], id[1..].to_i] }
 puts format("Drew %d pictures in %d s", drawn.size, Time.now - started)

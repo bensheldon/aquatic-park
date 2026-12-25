@@ -14,9 +14,10 @@ struct Sample: Equatable {
     var beach = Beach.safe
     var air = Air.good
     var data = Data.online
+    var waterTemp = 58.6
 
     /// When the saved copy is from, while offline.
-    static let savedAt = FixedClock.now - 5 * 3600
+    static var savedAt: Date { FixedClock.now - 5 * 3600 }
 
     private static func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     private static func day(_ ago: Int) -> String { DayFeed.date(of: FixedClock.now - Double(ago) * 86400) }
@@ -54,10 +55,12 @@ struct Sample: Equatable {
             let high = i + 1 < events.count && events[i + 1].type == "ebb", big = (i / 4) % 2 == 0
             return (t: e.t - 3600, type: high ? "H" : "L", v: high ? (big ? 5.8 : 4.7) : (big ? 0.3 : 2.4))
         }
+        let clock = Calendar(identifier: .gregorian).dateComponents(in: sfTimeZone, from: now)
+        let pastHour = Double(clock.minute! * 60 + clock.second!) / 3600, sinceTwoTen = Double(clock.hour!) + pastHour - 14 - 1.0 / 6
         // The warmest at 3 pm.
-        func daily(_ h: Double) -> Double { cos((h - 0.8) / 24 * 2 * .pi) }
+        func daily(_ h: Double) -> Double { cos((h + sinceTwoTen - 0.8) / 24 * 2 * .pi) }
         let aqi: Double = switch air { case .good: 38; case .moderate: 72; case .unhealthy: 162 }
-        let hourly: [[String: Any]] = stride(from: from.rounded(.down) - 1.0 / 6, through: to, by: 1).map { h in
+        let hourly: [[String: Any]] = stride(from: from.rounded(.down) - pastHour, through: to, by: 1).map { h in
             ["t": Self.iso(now + h * 3600), "temp": Int((60 + 5 * daily(h)).rounded()), "windDir": "WNW",
              "windMph": Int((11 + 5 * daily(h - 2)).rounded()), "sky": h > 30 ? "Partly Cloudy" : "Mostly Sunny"]
         }
@@ -65,7 +68,7 @@ struct Sample: Equatable {
             "version": 1, "generatedAt": Self.iso(now - 900), "fetchedAt": Self.iso(now - 900), "failed": [Any](),
             "tide": ["hilo": json(tides)],
             "current": ["curve": series(every: 10, knots), "events": json(events)],
-            "waterTemp": ["name": "Pier 41", "latest": ["t": Self.iso(now), "v": 58.6], "history": series(every: 60) { 58 + 0.6 * daily($0) }],
+            "waterTemp": ["name": "Pier 41", "latest": ["t": Self.iso(now), "v": waterTemp], "history": series(every: 60) { 58 + 0.6 * daily($0) }],
             "weather": ["hourly": hourly, "observedF": [Any](), "temperatureF": series(every: 60) { 60 + 5 * daily($0) },
                         "rainChance": series(every: 60) { $0 > 26 && $0 < 38 ? 45 : 5 }, "windMph": series(every: 60) { 11 + 5 * daily($0 - 2) },
                         "skyCover": series(every: 60) { $0 > 26 ? 60 : 25 }, "airQuality": series(every: 60) { aqi + 4 * daily($0) }],

@@ -76,7 +76,8 @@ private struct StillImage: View {
     }
 }
 
-/// YouTube embed with playsinline, muted autoplay, and SERC's referer (YouTube refuses embeds without one).
+/// YouTube embed with playsinline, muted autoplay, and the app's own ID as the referer (YouTube refuses embeds without one).
+/// It's YouTube's privacy-enhanced player. The App Privacy answers rely on that and on not keeping its cookies.
 struct YouTubeEmbed: UIViewRepresentable {
     let streamID: String
     @Binding var failed: Bool
@@ -87,6 +88,8 @@ struct YouTubeEmbed: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        // YouTube's cookies aren't kept after the app closes.
+        config.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = .clear
@@ -104,11 +107,14 @@ struct YouTubeEmbed: UIViewRepresentable {
         }
     }
 
+    /// The app's bundle ID as a web address, the form YouTube asks for.
+    static let referer = "https://" + (Bundle.main.bundleIdentifier ?? "com.bensheldon.aquaticpark").lowercased()
+
     private func load(_ web: WKWebView) {
         let params = "autoplay=1&mute=1&controls=1&playsinline=1&rel=0&modestbranding=1"
-        guard let url = URL(string: "https://www.youtube.com/embed/\(streamID)?\(params)") else { return }
+        guard let url = URL(string: "https://www.youtube-nocookie.com/embed/\(streamID)?\(params)") else { return }
         var r = URLRequest(url: url)
-        r.setValue("https://serc.com/", forHTTPHeaderField: "Referer")
+        r.setValue(Self.referer, forHTTPHeaderField: "Referer")
         web.load(r)
     }
 

@@ -19,7 +19,7 @@ struct BoardApp: App {
             .preferredColorScheme(.dark)
             .task {
                 UIView.setAnimationsEnabled(false)
-                SampleServer.still = Self.still
+                SampleServer.still = Studio.store ? StoreArt.webcam : Self.still
                 await studio.run(Self.draw)
             }
         }
@@ -40,6 +40,7 @@ struct BoardApp: App {
         case .home(let size, let look): studio.save(p.id, home(size, look, p), scale: 3)
         case .lock(let size): studio.save(p.id, lock(size, p), scale: 3)
         case .activity(let shape, let time, let label): studio.save(p.id, activity(shape, time, label ?? p.swimName, p), scale: 3)
+        case .widgets: studio.save(p.id, widgets(p), scale: 3)
         case .watchPage, .complication: break
         }
     }
@@ -48,7 +49,7 @@ struct BoardApp: App {
 
     private static func swim(_ p: Picture) -> Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, label: p.swimName,
                                        start: FixedClock.now + 17.0 / 6 * 3600 - 10.5 * 3600 + 86400, weekdays: p.swimDays, hoursBefore: [2, 10], nowHours: [2]) }
-    private static let evening = Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600)
+    private static var evening: Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600) }
 
     private static func screen(_ s: Screen, _ p: Picture, _ studio: Studio) async {
         let d = UserDefaults.standard
@@ -111,6 +112,10 @@ struct BoardApp: App {
     private static let wallpaper = LinearGradient(colors: [Color(red: 0.16, green: 0.27, blue: 0.36), Color(red: 0.10, green: 0.17, blue: 0.25)], startPoint: .top, endPoint: .bottom)
 
     private static func lock(_ size: LockSize, _ p: Picture) -> some View {
+        lockWidget(size, p).padding(14).background(wallpaper)
+    }
+
+    private static func lockWidget(_ size: LockSize, _ p: Picture) -> some View {
         let small = p.device == .smallPhone
         let (family, w, h): (WidgetFamily, CGFloat, CGFloat) = switch size {
         case .circular: (.accessoryCircular, small ? 72 : 76, small ? 72 : 76)
@@ -122,24 +127,57 @@ struct BoardApp: App {
             .environment(\.widgetFamily, family).environment(\.widgetRenderingMode, .vibrant)
         return Tint.image(view, scale: 3, accent: .white, byBrightness: true)
             .background { if size == .circular { Circle().fill(.black.opacity(0.22)) } }
-            .padding(14).background(wallpaper)
+    }
+
+    // MARK: - App Store
+
+    /// The widgets and a Live Activity on one screen.
+    private static func widgets(_ p: Picture) -> some View {
+        let size = UIScreen.main.bounds.size
+        return VStack(spacing: 22) {
+            VStack(spacing: 6) {
+                Text("The conditions at a glance").font(.system(size: 28, weight: .bold)).foregroundStyle(Palette.primary)
+                Text("Home and lock screen widgets, and Live Activities").font(.system(size: 15)).foregroundStyle(Palette.primary.opacity(0.75))
+            }
+            .padding(.bottom, 12)
+            home(.medium, .color, p)
+            HStack(spacing: 14) {
+                home(.small, .color, p)
+                VStack(alignment: .leading, spacing: 18) { lockWidget(.circular, p); lockWidget(.rectangular, p) }
+            }
+            activityCard(.now, "Afternoon swim", p, width: 364)
+            activityCard(.scheduled, "Evening swim", p, width: 364)
+        }
+        // Drawn for the medium iPhone's width.
+        .scaleEffect(size.width / 402)
+        .frame(width: size.width, height: size.height).background(wallpaper)
     }
 
     // MARK: - Live Activities
 
-    @ViewBuilder private static func activity(_ shape: ActivityShape, _ time: ActivityTime, _ label: String, _ p: Picture) -> some View {
+    private typealias Parts = (parts: ActivityConfiguration<SwimActivityAttributes>, context: ActivityViewContext<SwimActivityAttributes>)
+
+    private static func activityParts(_ time: ActivityTime, _ label: String, _ p: Picture) -> Parts {
         let now = FixedClock.now, feeds = time == .tooFarAhead ? ParsedFeeds() : p.sample.feeds
         let start = time == .started ? now - 1200 : now + (time == .now ? 5.0 / 6 : 17.0 / 6) * 3600
         // What the app gives a Live Activity: the conditions now, or those at the start.
         let at = time == .now || time == .started ? now : start
         let state = ScheduleConditions(Glance(at: at, feeds: feeds, now: now), fahrenheit: true, statusDate: feeds.cityStatusDate)
         let context = ActivityViewContext(attributes: SwimActivityAttributes(occurrenceID: p.id, label: label, start: start, current: time == .now), state: state)
-        let parts = ScheduleLiveActivity().body as! ActivityConfiguration<SwimActivityAttributes>
+        return (ScheduleLiveActivity().body as! ActivityConfiguration<SwimActivityAttributes>, context)
+    }
+
+    /// The Live Activity on the lock screen.
+    private static func activityCard(_ time: ActivityTime, _ label: String, _ p: Picture, width: CGFloat) -> some View {
+        let (parts, context) = activityParts(time, label, p)
+        return parts.lockScreen(context).frame(width: width)
+            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    @ViewBuilder private static func activity(_ shape: ActivityShape, _ time: ActivityTime, _ label: String, _ p: Picture) -> some View {
+        let (parts, context) = activityParts(time, label, p)
         switch shape {
-        case .lockScreen:
-            parts.lockScreen(context).frame(width: p.device == .smallPhone ? 359 : 412)
-                .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .padding(14).background(wallpaper)
+        case .lockScreen: activityCard(time, label, p, width: p.device == .smallPhone ? 359 : 412).padding(14).background(wallpaper)
         case .compact: parts.island(context).compact.padding(14).background(wallpaper)
         case .minimal: parts.island(context).minimal.padding(14).background(wallpaper)
         case .expanded: parts.island(context).expanded.padding(14).background(wallpaper)

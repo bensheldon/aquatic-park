@@ -18,6 +18,7 @@ struct Map<Content: View>: View {
         GeometryReader { geo in
             ZStack {
                 Color(red: 0.07, green: 0.13, blue: 0.27)
+                if let region = position.region, Studio.store { StoreArt.Land(frame: MapFrame(region: region, size: geo.size)) }
                 if let region = position.region { content.environment(\.mapFrame, MapFrame(region: region, size: geo.size)) }
             }
         }

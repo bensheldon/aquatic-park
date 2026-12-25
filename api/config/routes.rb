@@ -1,5 +1,7 @@
 Rails.application.routes.draw do
   root "pages#index"
+  get "privacy", to: "pages#privacy"
+  get "support", to: "pages#support"
 
   namespace :api, path: "v1", module: "api/v1" do
     get "latest", to: "latest#show", format: true, constraints: { format: :json }

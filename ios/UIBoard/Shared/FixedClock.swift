@@ -4,9 +4,14 @@ import WidgetKit
 // The app's files are compiled into this app's module, and Swift prefers a module's own declarations
 // to a framework's. So these stand in for Apple's in the real views, without changing the views.
 
-/// Thursday, June 18, 2026 at 2:10 pm in San Francisco. Every picture is drawn at this time.
+/// The time every picture is drawn at.
 enum FixedClock {
-    static let now = Date(timeIntervalSince1970: 1_781_817_000)
+    /// Thursday, June 18, 2026 at 2:10 pm in San Francisco. All of the board uses it.
+    static let board = Date(timeIntervalSince1970: 1_781_817_000)
+    /// Friday, December 25, 2026 at 9:26:47 am, the time printed on the App Store's webcam picture.
+    static let webcam = Date(timeIntervalSince1970: 1_798_219_607)
+    /// `Studio` sets it to each picture's own time.
+    nonisolated(unsafe) static var now = board
 }
 
 extension Date {

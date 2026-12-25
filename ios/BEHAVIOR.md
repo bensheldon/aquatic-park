@@ -97,12 +97,14 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `RefreshTests`.
 3. The water temperature chart shows each city water quality sample as a colored strip along its bottom: green if it passed (gray unless the beach is safe, see "A safe beach" above), red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full color on the sample day and fades over 7 days to 25%, so an old result still shows. The row under the chart follows the scrubbed time too: it shows the city sample in effect at that time, and "ago" counts from that time.
    Tests: `QualityBandTests`.
-4. The Live tab's footer says the updated at: "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API. Offline, the time is when the saved copy was saved, not when the app last tried. Tapping it lists every third-party source our API fetches, with its usage and its fetched at. The app doesn't show which sources failed, or a warning about old data: an old fetched at shows that.
-   Tests: `RefreshTests.testTheFooterSaysWhenTheAppLastUpdated`, `APIParserTests.testReadsTheSources`, `api/spec/requests/latest_spec.rb`.
+4. The Live tab's footer says the updated at: "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API. Offline, the time is when the saved copy was saved, not when the app last tried. Tapping it lists every third-party source our API fetches, with its usage and its fetched at. Under the list are the credit that Open-Meteo's license asks for, and links to the privacy policy and support. The app doesn't show which sources failed, or a warning about old data: an old fetched at shows that.
+   Tests: `RefreshTests.testTheFooterSaysWhenTheAppLastUpdated`, `APIParserTests.testReadsTheSources`, `AboutTests`, `api/spec/requests/latest_spec.rb`.
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
    Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.
 6. The Weather and water tab shows the US Air Quality Index at the scrubbed time with its EPA category in words, both in the category's color (good, moderate, unhealthy for sensitive groups and so on). It comes from Open-Meteo, and only shows where the forecast covers the time.
    Tests: `AirQualityTests`
+8. The App Store needs the privacy policy and support pages at `/privacy` and `/support` on the website, and the app links to both. Don't move them. Change the policy and `ios/Shared/PrivacyInfo.xcprivacy` when the app starts or stops sending data anywhere.
+   Tests: `AboutTests`, `api/spec/requests/pages_spec.rb`.
 
 ## Temperature unit
 
@@ -124,6 +126,8 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `api/spec/javascript/summary.test.mjs`.
 2. A small time dial under the summary, like the Bay tab's, moves it from 12 hours back to 36 hours ahead. It's the Live tab's own, so it doesn't change the charts' selected time. During time travel, the time shows in amber, and the same Back to now bar as the other tabs takes the place of the tab bar. Double-tapping the dial goes back to now. While at now, the dial follows the clock.
    Test: manual.
+4. The webcam's player gets the app's own ID as its referer, not the rowing club's.
+   Test: `AboutTests.testTheWebcamsRefererIsTheAppsOwnID`.
 
 ## Widgets
 
