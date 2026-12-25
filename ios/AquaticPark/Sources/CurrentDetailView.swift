@@ -67,18 +67,25 @@ struct CurrentDetailView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { toggleNow() }
             if panel == .conditions {
-                // The values at the selected time, one per line, then the chart.
-                conditionsReadout
-                // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
-                // every tab with a sideways scroll.
-                Spacer(minLength: 0)
-                // Up to 290 points, shrinking to fit: content taller than the screen centers itself,
-                // which pushed the date and time up, out of line with the Current tab's.
-                timePanel
-                    .frame(minHeight: 180, maxHeight: 290)
-                    .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                // In a GeometryReader, which is never taller than the room it has: content taller than the
+                // screen centers itself, which pushed the date and time up into the title on a small iPhone.
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: 12) {
+                        // The values at the selected time, one per line, then the chart.
+                        conditionsReadout
+                        // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
+                        // every tab with a sideways scroll. Up to 290 points, shrinking to fit.
+                        Spacer(minLength: 0)
+                        timePanel
+                            .frame(minHeight: 120, maxHeight: 290)
+                            .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                    }
+                    .frame(height: geo.size.height, alignment: .top)
+                }
             } else {
-                currentAndPanel
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: 12) { currentAndPanel(panelHeight: CurrentLayout.panelHeight(available: geo.size.height)) }
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -116,7 +123,7 @@ struct CurrentDetailView: View {
     }
 
     /// The current chart, with the tide, weather or water panel under it.
-    @ViewBuilder private var currentAndPanel: some View {
+    @ViewBuilder private func currentAndPanel(panelHeight: CGFloat) -> some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
             // The current always shows; the panel below switches between tide, weather and water.
@@ -144,7 +151,7 @@ struct CurrentDetailView: View {
                         timePanel.accessibilityLabel("\(panel == .tide ? "Tide" : "Weather") chart. Scroll left or right to change the time.")
                     }
                 }
-                .frame(height: 160)
+                .frame(height: panelHeight)
                 .clipped()
             }
     }
@@ -273,12 +280,13 @@ struct CurrentDetailView: View {
             let viewport = max(1, geo.size.height.rounded() - CurrentLayout.header)
             let pph = viewport / Self.spanHours
             let markerY = (viewport / 2).rounded()
+            let short = CurrentLayout.isShort(viewport: viewport)
             ZStack(alignment: .top) {
                 ScrollView(.vertical) {
                     ZStack(alignment: .top) {
                         // Drawn once; the scroll view moves it.
                         CurrentTrack(curve: store.current, events: store.currentEvents, start: bounds.lowerBound,
-                                     y0: markerY, pph: pph, maxKt: maxKt)
+                                     y0: markerY, pph: pph, maxKt: maxKt, peakLabels: !short)
                             .equatable()
                             .allowsHitTesting(false)
                         scrollSurface
@@ -300,7 +308,7 @@ struct CurrentDetailView: View {
                 .padding(.top, CurrentLayout.header)
                 CurrentOverlay(curve: store.current, marker: currentOffsetY.map { date(offset: $0, pph: pph) } ?? time,
                                maxKt: maxKt, markerY: markerY, pph: pph,
-                               markerColor: traveling ? Palette.travel : .white)
+                               markerColor: traveling ? Palette.travel : .white, peaks: short ? store.currentEvents : [])
             }
             .onAppear { currentPPH = pph; resync() }
             .onChange(of: pph) { currentPPH = pph; resync() }

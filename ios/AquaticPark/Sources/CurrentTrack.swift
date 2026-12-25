@@ -16,6 +16,32 @@ enum CurrentLayout {
         return mid + half * CGFloat(max(-Double(maxKt), min(Double(maxKt), v)) / Double(maxKt))
     }
     static func mid(width: CGFloat) -> CGFloat { (gutter + room + width - room) / 2 }
+
+    /// The tide panel's height under the current: 160 points, or less on a small iPhone, so the current
+    /// chart isn't too short. `available` is the room for both.
+    static func panelHeight(available: CGFloat) -> CGFloat { min(160, (available * 0.3).rounded()) }
+
+    /// In a chart this short, a peak's labels are often at its edge or under the marker line.
+    static func isShort(viewport: CGFloat) -> Bool { viewport < 300 }
+
+    /// Half the height of a peak's two labels, its speed over its time.
+    private static let labelsReach: CGFloat = 14
+
+    /// Where a short chart draws the labels of a peak at `y`. Near the top or bottom they're held inside
+    /// for up to `shift` points, then fade out, like the tide's. Nil when they don't show.
+    static func peakLabels(y: CGFloat, viewport: CGFloat) -> (y: CGFloat, opacity: Double)? {
+        let shift: CGFloat = 14, fade: CGFloat = 5
+        let held = min(max(y, labelsReach), viewport - labelsReach), over = abs(y - held)
+        guard over < shift + fade else { return nil }
+        return (held, over <= shift ? 1 : Double(1 - (over - shift) / fade))
+    }
+
+    /// Whether a line across the chart would cross the speed or the time of the peak labels at `y`. It passes
+    /// between them when they're level with it.
+    static func lineCrosses(labelsAt y: CGFloat, lineY: CGFloat) -> Bool {
+        let d = abs(y - lineY)
+        return d > 1 && d < labelsReach + 1
+    }
 }
 
 /// The curve over the whole data range, `pph` points per hour, with `start` at `y0`.
@@ -26,6 +52,8 @@ struct CurrentTrack: View, Equatable {
     let y0: CGFloat
     let pph: CGFloat
     let maxKt: Int
+    /// False in a short chart, where `CurrentOverlay` draws the peaks' labels.
+    var peakLabels = true
 
     var body: some View {
         Canvas(rendersAsynchronously: true) { ctx, size in draw(ctx, size) }
@@ -85,16 +113,23 @@ struct CurrentTrack: View, Equatable {
             let ey = y(e.t)
             if e.type == "slack" {
                 ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: mid, y: ey), color: Palette.primary, size: 10)
-            } else {
-                let ebbSide = e.v < 0
-                let color = ebbSide ? Palette.ebb : Palette.flood
-                let px = x(e.v) + (ebbSide ? -5 : 5)
-                let anchor: UnitPoint = ebbSide ? .trailing : .leading
-                let speed = String(format: "%.1f kt", abs(e.v))
-                ctx.haloText(ebbSide ? "← " + speed : speed + " →", at: CGPoint(x: px, y: ey - 7), anchor: anchor, color: color, size: 11, weight: .semibold)
-                ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: px, y: ey + 7), anchor: anchor, color: Palette.secondary, size: 10)
+            } else if peakLabels {
+                ctx.peakLabels(e, x: x(e.v), y: ey)
             }
         }
+    }
+}
+
+private extension GraphicsContext {
+    /// A peak's speed over its time, outside the curve, whose peak is at `x`.
+    func peakLabels(_ e: Event, x: CGFloat, y: CGFloat) {
+        let ebbSide = e.v < 0
+        let color = ebbSide ? Palette.ebb : Palette.flood
+        let px = x + (ebbSide ? -5 : 5)
+        let anchor: UnitPoint = ebbSide ? .trailing : .leading
+        let speed = String(format: "%.1f kt", abs(e.v))
+        haloText(ebbSide ? "← " + speed : speed + " →", at: CGPoint(x: px, y: y - 7), anchor: anchor, color: color, size: 11, weight: .semibold)
+        haloText(Parsers.clock(e.t), at: CGPoint(x: px, y: y + 7), anchor: anchor, color: Palette.secondary, size: 10)
     }
 }
 
@@ -107,6 +142,8 @@ struct CurrentOverlay: View {
     let markerY: CGFloat
     let pph: CGFloat
     var markerColor: Color = .white
+    /// The peaks to label, in a short chart. In a taller one, `CurrentTrack` labels them.
+    var peaks: [Event] = []
 
     var body: some View {
         Canvas { ctx, size in
@@ -122,12 +159,23 @@ struct CurrentOverlay: View {
 
             let ny = top + markerY
             let traveling = markerColor != .white
-            if traveling {
-                // While time traveling, a line marks the real now, where it's on screen.
-                let nowY = ny + CGFloat(AppClock.now().timeIntervalSince(marker) / 3600) * pph
-                if nowY > top, nowY < size.height { ctx.hLine(y: nowY, left: CurrentLayout.gutter, right: w, color: .white.opacity(0.45)) }
+            let nowY = ny + CGFloat(AppClock.now().timeIntervalSince(marker) / 3600) * pph
+            // The marker line, and the line at now, leave a gap where they would cross a peak's labels.
+            var line = ctx, nowLine = ctx
+            for e in peaks where e.type != "slack" {
+                let y = markerY + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
+                guard let labels = CurrentLayout.peakLabels(y: y, viewport: size.height - top) else { continue }
+                let x = CurrentLayout.x(e.v, width: w, maxKt: maxKt)
+                var c = ctx
+                c.opacity = labels.opacity
+                c.peakLabels(e, x: x, y: top + labels.y)
+                let gap = Path(CGRect(x: e.v < 0 ? x - 52 : x + 3, y: top + labels.y - 14, width: 49, height: 28))
+                if CurrentLayout.lineCrosses(labelsAt: labels.y, lineY: markerY) { line.clip(to: gap, options: .inverse) }
+                if CurrentLayout.lineCrosses(labelsAt: labels.y, lineY: nowY - top) { nowLine.clip(to: gap, options: .inverse) }
             }
-            ctx.marker(from: CGPoint(x: CurrentLayout.gutter, y: ny), to: CGPoint(x: w, y: ny), traveling: traveling)
+            // While time traveling, a line marks the real now, where it's on screen.
+            if traveling, nowY > top, nowY < size.height { nowLine.hLine(y: nowY, left: CurrentLayout.gutter, right: w, color: .white.opacity(0.45)) }
+            line.marker(from: CGPoint(x: CurrentLayout.gutter, y: ny), to: CGPoint(x: w, y: ny), traveling: traveling)
             let v = Parsers.interp(curve, at: marker)
             let dx = CurrentLayout.x(v, width: w, maxKt: maxKt)
             ctx.fill(Path(ellipseIn: CGRect(x: dx - 4, y: ny - 4, width: 8, height: 8)), with: .color(markerColor))
