@@ -1,15 +1,20 @@
 import SwiftUI
+import os
 
 /// Answers every request the app makes with the sample, so nothing reaches the network.
 enum SampleServer {
     nonisolated(unsafe) static var sample = Sample()
     /// Stands in for the webcam's still.
     nonisolated(unsafe) static var still: Data?
+    /// The files the app asked for since `show`, such as "2026-06-22.json", in order.
+    private static let log = OSAllocatedUnfairLock(initialState: [String]())
+    static var answered: [String] { log.withLock { $0 } }
     static let base = "https://ui-board.invalid"
 
     /// Starts over with a sample: what the server answers, and the copy the app has saved.
     static func show(_ s: Sample) {
         sample = s
+        log.withLock { $0 = [] }
         ResponseCache.dir = FileManager.default.temporaryDirectory.appendingPathComponent("responses")
         try? FileManager.default.removeItem(at: ResponseCache.dir)
         try! FileManager.default.createDirectory(at: ResponseCache.dir, withIntermediateDirectories: true)
@@ -22,6 +27,8 @@ enum SampleServer {
         }
         ResponseCache.store(base + "/v1/bay.json", s.bay)
     }
+
+    static func record(_ url: URL) { log.withLock { $0.append(url.lastPathComponent) } }
 
     static func answer(_ url: URL) -> Data? {
         if url.host == "i.ytimg.com" { return still }
@@ -42,6 +49,7 @@ extension URLSession {
     /// Stands in for Apple's, which the app makes every request with.
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url, let data = SampleServer.answer(url) else { throw URLError(.notConnectedToInternet) }
+        SampleServer.record(url)
         return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }
