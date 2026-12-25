@@ -126,8 +126,10 @@ private struct ScheduleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 // The schedule: "Lunch swim, Weekdays". A one-time swim's date is already above.
-                Text(occurrence.session.repeats ? occurrence.session.summary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
-                    .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
+                Text(occurrence.session.repeats ? occurrence.session.wrappingSummary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
+                    // A long one wraps too, so nothing is cut off.
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             }
             if let speed = glance.speedText {
                 HStack(spacing: 8) {

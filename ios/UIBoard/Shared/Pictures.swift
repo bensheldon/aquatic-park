@@ -85,6 +85,8 @@ struct Picture {
         .init("S33", "Edit schedule", .largePhone, .screen(.editSchedule)),
         .init("S34", "Edit schedule, small iPhone", .smallPhone, .screen(.editSchedule)),
         .init("S35", "Data sources", .largePhone, .screen(.sources)),
+        .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
+        .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -197,6 +199,7 @@ struct Picture {
         .init("C28", "Water and air, tinted, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .tinted), Sample(beach: .discharge)),
         .init("C29", "Water and air, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .alwaysOn), Sample(beach: .discharge)),
         .init("C30", "Water and air, tinted, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .tintedAlwaysOn), Sample(beach: .discharge)),
+        .init("C31", "Wide, no data, 40 mm", .watch40, .complication(.wide), Sample(data: .none)),
     ]
 
     var surface: Surface {

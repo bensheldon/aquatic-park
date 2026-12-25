@@ -88,6 +88,8 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(Schedule(start: t, weekdays: [1, 6]).repeatText, "Fri Sun")
         XCTAssertEqual(Schedule(start: t).repeatText, "Fri, Jan 1, 2027")
         XCTAssertEqual(Schedule(label: "Polar bear", start: t).summary, "Polar bear, Fri, Jan 1, 2027")
+        // In the list, the days stay together when a long one wraps.
+        XCTAssertEqual(Schedule(label: "Morning swim", start: t, weekdays: [2, 4, 6]).wrappingSummary, "Morning swim, Mon\u{00A0}Wed\u{00A0}Fri")
     }
 
     func testTheListShowsAWeekOfSwimsAndTheNextOfEachSessionBeyond() {

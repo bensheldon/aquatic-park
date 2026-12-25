@@ -29,7 +29,7 @@ struct WideView: View {
         VStack(alignment: .leading, spacing: 1) {
             if g.current == nil {
                 Text("Aquatic Park").font(.headline).widgetAccentable()
-                Text("No data. Open the app to update.").font(.footnote).foregroundStyle(.secondary)
+                Text("No data. Open the app.").font(.footnote).foregroundStyle(.secondary)
             } else {
                 // Each line is the first of these that fits, so nothing is cut off.
                 ViewThatFits(in: .horizontal) {
