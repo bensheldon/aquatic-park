@@ -2,7 +2,7 @@
   "source": "sofar-spotter",
   "lastSuccess": "2026-12-25T00:56:13Z",
   "lastError": {
-    "at": "2026-12-25T08:55:59Z",
+    "at": "2026-12-25T09:56:21Z",
     "message": "Sofar's CSV has changed: no Epoch Time"
   }
 }
