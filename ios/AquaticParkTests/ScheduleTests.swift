@@ -377,6 +377,7 @@ final class ScheduleTests: XCTestCase {
         let c = ScheduleConditions(Glance(at: t0 + 3600, feeds: f), fahrenheit: true)
         XCTAssertTrue(c.covered)
         XCTAssertEqual(c.speedText, "1.2 kt")
+        XCTAssertEqual(c.kindAfterSpeed, "building flood", "lowercase after the speed")
         XCTAssertEqual(c.windText, "10 kt")
         XCTAssertFalse(ScheduleConditions(Glance(at: t0 + 3 * 3600, feeds: f), fahrenheit: true).covered)
         XCTAssertNil(c.warning)

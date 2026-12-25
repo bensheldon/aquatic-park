@@ -46,6 +46,8 @@ struct ScheduleConditions: Codable, Hashable {
 
     /// The data reaches the swim: the current is a prediction, so it's the one that counts.
     var covered: Bool { speedText != nil }
+    /// "building ebb" or "slack", to follow the speed.
+    var kindAfterSpeed: String? { speedText == nil ? nil : kind?.lowercased() }
 
     /// "Forecast 58°F" while the swim is still ahead, otherwise "58°F".
     func waterText(ahead: Bool) -> String? {

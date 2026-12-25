@@ -61,6 +61,12 @@ extension Glance {
         return direction == 0 ? kind : "\(speed) \(kind.lowercased())"
     }
 
+    /// "2.3 kt", or "No data", on the rectangular lock screen widget.
+    var speedOrNoData: String { speedText ?? "No data" }
+
+    /// "building ebb" or "slack", to follow the speed. Nil without a speed.
+    var kindAfterSpeed: String? { speedText == nil ? nil : kind?.lowercased() }
+
     /// "4.2 ft rising"
     var tideText: String? {
         tide.map { String(format: "%.1f ft", $0) + (tideRising.map { $0 ? " rising" : " falling" } ?? "") }

@@ -550,9 +550,8 @@ struct CurrentDetailView: View {
                     // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
                     let dir = abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
                     let tilt = dir == 0 ? 0 : CurrentTilt.degrees(at: selected, events: store.currentEvents)
-                    // The speed over "Building flood", "Max ebb" or "Dying ebb", together no taller than the time.
-                    let kind = slack ? "Slack" : CurrentTilt.kind(speed: v, at: selected, events: store.currentEvents)
-                        ?? (v >= 0 ? "Flood" : "Ebb")
+                    // The speed over "building flood", "max ebb" or "dying ebb", together no taller than the time.
+                    let kind = CurrentTilt.kindAfterSpeed(v, at: selected, events: store.currentEvents)
                     // The arrow centered beside the two lines.
                     HStack(alignment: .center, spacing: 12) {
                         Image(uiImage: TabPreview.cachedArrow(direction: dir, color: color, size: 34, tilt: tilt,

@@ -163,7 +163,7 @@ private struct ScheduleRow: View {
                 .accessibilityHidden(true)
             // Colored by the current, as on the Current tab.
             Text(speed).font(.body.weight(.semibold)).foregroundStyle(glance.color)
-            Text(glance.kind ?? "").foregroundStyle(glance.direction == 0 ? Palette.primary : glance.color)
+            Text(glance.kindAfterSpeed ?? "").foregroundStyle(glance.direction == 0 ? Palette.primary : glance.color)
             Spacer(minLength: 0)
             if let next = glance.nextText { Text(next).font(font).foregroundStyle(Palette.secondary) }
         }
