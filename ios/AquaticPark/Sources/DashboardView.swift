@@ -109,7 +109,7 @@ struct DashboardView: View {
             NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .conditions) }
             .tag(Tab.water)
             .tabItem { Label { Text(title(.water, preview.glance)) } icon: { icon(.water, Image(uiImage: preview.airAndWaterIcon)) } }
-            // Prototype: currents at every NOAA station in the bay.
+            // Currents at every NOAA station in the bay.
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
@@ -209,18 +209,22 @@ struct DashboardView: View {
     }
 
     /// "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API.
-    /// Tapping it lists the sources.
+    /// Above it, a reminder that the data can be wrong. Tapping them opens the sources, the notice and
+    /// the privacy policy.
     private var footer: some View {
         Button { showSources = true } label: {
-            HStack(spacing: 4) {
-                if let at = store.updatedAt {
-                    Text(FooterText.text(updatedAt: at, offline: store.offline, now: AppClock.now()))
-                } else if store.isLoading {
-                    ProgressView().tint(.white)
-                } else if store.offline {
-                    Text("Offline")
+            VStack(spacing: 4) {
+                Text(About.short).lineLimit(1).minimumScaleFactor(0.8)
+                HStack(spacing: 4) {
+                    if let at = store.updatedAt {
+                        Text(FooterText.text(updatedAt: at, offline: store.offline, now: AppClock.now()))
+                    } else if store.isLoading {
+                        ProgressView().tint(.white)
+                    } else if store.offline {
+                        Text("Offline")
+                    }
+                    Image(systemName: "info.circle")
                 }
-                Image(systemName: "info.circle")
             }
             .font(.system(size: 12))
             .foregroundStyle(Palette.secondary)

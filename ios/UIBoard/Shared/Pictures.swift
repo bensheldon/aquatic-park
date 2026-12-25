@@ -6,7 +6,7 @@ enum Surface: String, CaseIterable {
     case activities = "Live Activities", watchApp = "Watch app", complications = "Watch complications"
 }
 
-enum Device: String { case smallPhone, largePhone, watch40, watch45 }
+enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45 }
 
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
@@ -25,6 +25,8 @@ enum Drawing {
     case home(HomeSize, Look = .color)
     case lock(LockSize)
     case activity(ActivityShape, ActivityTime, label: String? = nil)
+    /// The widgets and a Live Activity together, for the App Store.
+    case widgets
     /// The real watch app's page, photographed in the simulator.
     case watchPage(Int, alwaysOn: Bool = false)
     case complication(Complication, Look = .color)
@@ -118,7 +120,7 @@ struct Picture {
         .init("S32", "Add schedule", .largePhone, .screen(.newSchedule)),
         .init("S33", "Edit schedule", .largePhone, .screen(.editSchedule)),
         .init("S34", "Edit schedule, small iPhone", .smallPhone, .screen(.editSchedule)),
-        .init("S35", "Data sources", .largePhone, .screen(.sources)),
+        .init("S35", "About the data", .largePhone, .screen(.sources)),
         .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
         .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
 
@@ -236,9 +238,24 @@ struct Picture {
         .init("C31", "Wide, no data, 40 mm", .watch40, .complication(.wide), Sample(data: .none)),
     ]
 
+    /// The App Store's screenshots, for `bin/ui-board --app-store`. They aren't on the board. The ID is
+    /// the file's name in `ios/AppStore/screenshots`, and the numbers are their order in the store.
+    static let store: [Picture] = [("iphone-medium", Device.mediumPhone), ("iphone-large", .largePhone)].flatMap { folder, device in [
+        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live)),
+        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
+        Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
+        Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),
+    ] } + [
+        Picture("watch/1-current", "Current page", .watch45, .watchPage(0)),
+        Picture("watch/2-water", "Water page", .watch45, .watchPage(1)),
+        Picture("watch/3-ahead", "Current page, scrubbed ahead", .watch45, .watchPage(0), scrub: 6),
+    ]
+
     var surface: Surface {
         switch drawing {
-        case .screen: .screens
+        case .screen, .widgets: .screens
         case .home: .home
         case .lock: .lock
         case .activity: .activities
@@ -253,7 +270,7 @@ struct Picture {
         switch drawing {
         case .screen(let s): s == .liveSummary || s == .bay
         case .home(_, let look), .complication(_, let look): look != .color
-        case .lock, .activity: true
+        case .lock, .activity, .widgets: true
         case .watchPage(_, let alwaysOn): alwaysOn
         }
     }
@@ -270,6 +287,7 @@ struct Picture {
         }
         switch device {
         case .smallPhone: s.append("Small iPhone")
+        case .mediumPhone: s.append("Medium iPhone")
         case .largePhone: s.append("Large iPhone")
         case .watch40: s.append("40 mm")
         case .watch45: s.append("45 mm")

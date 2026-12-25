@@ -73,7 +73,7 @@ struct Sample: Equatable {
             "sources": [("tides", "NOAA CO-OPS", "Tides and currents", 0.25), ("weather", "National Weather Service", "Weather forecast", 0.25),
                         ("quality", "SFPUC", "Beach status and water quality samples", 0.25), ("air", "Open-Meteo", "Air quality", 0.25),
                         ("surfrider", "Surfrider Foundation", "Water quality samples", 20)].map {
-                ["name": $0.0, "displayName": $0.1, "usage": $0.2, "fetchedAt": Self.iso(now - $0.3 * 3600)] },
+                ["name": $0.0, "displayName": $0.1, "usage": $0.2, "url": "https://example.com/", "fetchedAt": Self.iso(now - $0.3 * 3600)] },
         ]
         var quality: [String: Any] = [:]
         func sample(_ value: String, _ ago: Int, over: Bool = false) -> [String: Any] { ["value": value, "date": Self.day(ago), "over": over] }

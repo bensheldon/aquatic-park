@@ -282,7 +282,8 @@ extension ParsedFeeds {
         sources = (o["sources"] as? [[String: Any]])?.compactMap { s in
             guard let name = s["name"] as? String, let display = s["displayName"] as? String else { return nil }
             return ProviderSource(name: name, displayName: display, usage: s["usage"] as? String ?? "",
-                                  fetchedAt: (s["fetchedAt"] as? String).flatMap(Parsers.isoTime))
+                                  fetchedAt: (s["fetchedAt"] as? String).flatMap(Parsers.isoTime),
+                                  url: (s["url"] as? String).flatMap(URL.init(string:)))
         }
         failed = (o["failed"] as? [[String: Any]])?.compactMap { $0["feed"] as? String } ?? []
     }

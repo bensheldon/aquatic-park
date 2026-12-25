@@ -21,7 +21,25 @@ struct ProviderSource: Equatable, Sendable, Identifiable {
     var usage: String
     /// Fetched at: when our API last refreshed its copy of this source's data. Nil if it never has.
     var fetchedAt: Date?
+    /// The source's web page.
+    var url: URL?
     var id: String { name }
+}
+
+/// What the app says about itself: in the Live tab's footer, and in the sheet it opens.
+enum About {
+    /// Always on the Live tab, under the summary, on one line.
+    static let short = "Predictions can be wrong or late. Check the beach first."
+    static let notice = "Aquatic Park shows predictions, forecasts, lab results and beach warnings from other organizations. "
+        + "They can be wrong, late or missing. The app can’t tell you whether it’s safe to swim, and it isn’t for navigation. "
+        + "Before you swim, look at the water, read the signs at the beach and decide for yourself."
+    /// The credits the sources ask for, with links.
+    static let credits: AttributedString = try! AttributedString(markdown: "Air quality by [Open-Meteo.com](https://open-meteo.com/) "
+        + "([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), from the Copernicus Atmosphere Monitoring Service (CAMS). "
+        + "The webcam is the South End Rowing Club’s, and plays from YouTube ([terms](https://www.youtube.com/t/terms), "
+        + "[privacy](https://policies.google.com/privacy)). These organizations don’t make or endorse this app.")
+    static let privacyURL = URL(string: "https://bensheldon.github.io/aquatic-park/privacy")!
+    static let supportURL = URL(string: "https://bensheldon.github.io/aquatic-park/support")!
 }
 
 

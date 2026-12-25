@@ -91,9 +91,21 @@ func sheets(_ out: String, _ items: [Item]) {
     }
 }
 
+/// Saves a picture as a PNG with no transparency, which App Store Connect asks for, and prints its size.
+func flatten(_ from: String, _ to: String) {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fatalError("Can't read \(from)") }
+    let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    context.setFillColor(.black); context.fill(frame); context.draw(image, in: frame)
+    try! NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to))
+    print("\(image.width)x\(image.height)")
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
 case "compare": compare(args[1], args[2], Array(args.dropFirst(3)))
 case "sheet": sheets(args[1], try! JSONDecoder().decode([Item].self, from: FileHandle.standardInput.readDataToEndOfFile()))
+case "flatten": flatten(args[1], args[2])
 default: fatalError("Use bin/ui-board.")
 }

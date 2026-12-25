@@ -1,8 +1,8 @@
 # Aquatic Park
 
-A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 18+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
+A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
-- **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, `Referer: https://serc.com/`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
+- **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, with the app's own ID as the `Referer`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
 - **Current** southwest of Alcatraz Island (NOAA SFB1204, 2 ft deep, 1.1 km from the cove): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
@@ -84,6 +84,16 @@ It makes its own simulators, named "UI board …", the first time. It lists what
 - **The website** shows the pictures on main at `/ui/`, with those from the latest change under "Changed". It updates when a change to them is merged; there's nothing to publish by hand.
 
 The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships with the app.
+
+## App Store
+
+[`AppStore/listing.md`](AppStore/listing.md) has the listing, the answers for App Store Connect's questions and the review notes. The screenshots are in `AppStore/screenshots`, at the sizes Apple asks for. Redraw them all after the app's look changes, look at them, and commit them:
+
+```sh
+bin/ui-board --app-store
+```
+
+They're the board's drawing code with made-up data. The webcam and Apple's map have drawings in their place (`UIBoard/iPhone/StoreArt.swift`). To change which screens are there, edit `Picture.store` in `UIBoard/Shared/Pictures.swift`. `bin/ci` doesn't check them.
 
 ## TestFlight
 

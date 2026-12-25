@@ -82,8 +82,8 @@ module Sources
   # Every source, with what it is and its fetched at: when the API last refreshed its copy of
   # that source's data (its last successful fetch; nil if it never succeeded).
   def catalog
-    Fetch::INFO.map do |name, (display_name, provider, source, usage)|
-      { "name" => name, "displayName" => display_name, "provider" => provider, "source" => source, "usage" => usage,
+    Fetch::INFO.map do |name, (display_name, provider, source, usage, url)|
+      { "name" => name, "displayName" => display_name, "provider" => provider, "source" => source, "usage" => usage, "url" => url,
         "fetchedAt" => status(name)["lastSuccess"] }
     end
   end

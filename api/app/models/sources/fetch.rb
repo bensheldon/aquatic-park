@@ -55,21 +55,34 @@ module Sources
   # --- Raw fetch ---
 
   # What each source is, for people: the name the app shows, who provides it, what the provider calls
-  # it, and what the app uses it for. Published in v1/latest.json's "sources".
+  # it, what the app uses it for, and its web page. Published in v1/latest.json's "sources".
   INFO = {
-    "noaa-tide-hilo" => ["NOAA tide predictions", "NOAA CO-OPS", "Tide Predictions, 9414305 North Point, Pier 41", "High and low tide times"],
-    "noaa-current-curve" => ["NOAA current predictions", "NOAA CO-OPS", "Current Predictions, SFB1204 Alcatraz Island, southwest of", "The current's speed through the day"],
-    "noaa-current-events" => ["NOAA current events", "NOAA CO-OPS", "Current Predictions (max/slack), SFB1204", "Max flood, max ebb and slack times"],
-    "noaa-sfbofs-water-temp" => ["NOAA water temperature", "NOAA", "SFBOFS, Pier 41", "Water temperature"],
-    "nws-hourly" => ["NWS hourly forecast", "National Weather Service", "Hourly forecast, MTR 85,107", "Sky, temperature and wind each hour"],
-    "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover"],
-    "nws-observations" => ["NWS air temperature", "National Weather Service", "Observations, SFOC1", "Air temperature up to now"],
-    "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples"],
-    "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The city's beach warnings. National Park Service closures may not appear."],
-    "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample"],
-    "open-meteo-air-quality" => ["Open-Meteo air quality", "Open-Meteo", "Air Quality API (CAMS)", "Hourly AQI"],
-    "serc-embed" => ["SERC webcam", "South End Rowing Club", "Webcam page", "The YouTube stream for the webcam"],
-    "noaa-bay-currents" => ["NOAA Bay currents", "NOAA CO-OPS", "Current Predictions, Bay stations", "The Bay map"]
+    "noaa-tide-hilo" => ["NOAA tide predictions", "NOAA CO-OPS", "Tide Predictions, 9414305 North Point, Pier 41", "High and low tide times",
+      "https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=9414305"],
+    "noaa-current-curve" => ["NOAA current predictions", "NOAA CO-OPS", "Current Predictions, SFB1204 Alcatraz Island, southwest of", "The current's speed through the day",
+      "https://tidesandcurrents.noaa.gov/noaacurrents/Predictions?id=SFB1204_18"],
+    "noaa-current-events" => ["NOAA current events", "NOAA CO-OPS", "Current Predictions (max/slack), SFB1204", "Max flood, max ebb and slack times",
+      "https://tidesandcurrents.noaa.gov/noaacurrents/Predictions?id=SFB1204_18"],
+    "noaa-sfbofs-water-temp" => ["NOAA water temperature", "NOAA", "SFBOFS, Pier 41", "Water temperature",
+      "https://tidesandcurrents.noaa.gov/ofs/sfbofs/sfbofs.html"],
+    "nws-hourly" => ["NWS hourly forecast", "National Weather Service", "Hourly forecast, MTR 85,107", "Sky, temperature and wind each hour",
+      "https://forecast.weather.gov/MapClick.php?lat=37.8065&lon=-122.4233"],
+    "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover",
+      "https://forecast.weather.gov/MapClick.php?lat=37.8065&lon=-122.4233"],
+    "nws-observations" => ["NWS air temperature", "National Weather Service", "Observations, SFOC1", "Air temperature up to now",
+      "https://www.weather.gov/wrh/timeseries?site=SFOC1"],
+    "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples",
+      "https://data.sf.gov/d/v3fv-x3ux"],
+    "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The city's beach warnings. National Park Service closures may not appear.",
+      "https://bwtf-sf.vercel.app/"],
+    "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample",
+      "https://bwtf-sf.vercel.app/"],
+    "open-meteo-air-quality" => ["Open-Meteo air quality", "Open-Meteo", "Air Quality API (CAMS)", "Hourly AQI",
+      "https://open-meteo.com/"],
+    "serc-embed" => ["SERC webcam", "South End Rowing Club", "Webcam page", "The YouTube stream for the webcam",
+      "https://serc.com/"],
+    "noaa-bay-currents" => ["NOAA Bay currents", "NOAA CO-OPS", "Current Predictions, Bay stations", "The Bay map",
+      "https://tidesandcurrents.noaa.gov/noaacurrents/Stations?g=698"]
   }.freeze
 
   def source_names

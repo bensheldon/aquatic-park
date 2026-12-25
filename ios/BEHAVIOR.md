@@ -87,6 +87,9 @@ These are the rules for how the app should act. Each rule names the test that ch
 3. The bay data finishes loading even if SwiftUI rebuilds the view. The load starts in `onAppear`, not `.task`, because SwiftUI cancels a `.task` when the view is rebuilt. That used to leave stations with no predictions.
    Test: manual.
 
+5. Before the bay data has loaded, the map says "Loading currents…", or "No data. It loads when you’re online." when it can't.
+   Test: manual.
+
 ## Data
 
 1. The app doesn't download data that hasn't changed. It saves each response with the ETag and Last-Modified that the server sent. When it asks again, it sends both, as If-None-Match and If-Modified-Since. If the data hasn't changed, the server answers 304 Not Modified with no body, and the app uses the saved copy. This applies to every request: `v1/latest.json` and the Bay map's `v1/bay.json`.
@@ -97,10 +100,14 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `RefreshTests`.
 3. The water temperature chart shows each city water quality sample as a colored strip along its bottom: green if it passed (gray unless the beach is safe, see "A safe beach" above), red if it was over the limit, from the start of its sample day in San Francisco until the next sample. It's at full color on the sample day and fades over 7 days to 25%, so an old result still shows. The row under the chart follows the scrubbed time too: it shows the city sample in effect at that time, and "ago" counts from that time.
    Tests: `QualityBandTests`.
-4. The Live tab's footer says the updated at: "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API. Offline, the time is when the saved copy was saved, not when the app last tried. Tapping it lists every third-party source our API fetches, with its usage and its fetched at. The app doesn't show which sources failed, or a warning about old data: an old fetched at shows that.
+4. The Live tab's footer says the updated at: "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API. Offline, the time is when the saved copy was saved, not when the app last tried. Tapping it opens "About the data": the notice (see rule 8), then every third-party source our API fetches, with its usage, its fetched at and a link to its website, then the sources' credits, the privacy policy and support. The app doesn't show which sources failed, or a warning about old data: an old fetched at shows that.
    Tests: `RefreshTests.testTheFooterSaysWhenTheAppLastUpdated`, `APIParserTests.testReadsTheSources`, `api/spec/requests/latest_spec.rb`.
 5. The API's JSON follows `api/docs/api/v1.openapi.yaml`. Fields can be added within v1, but they can't be renamed, removed or given a new type.
    Tests: `api/spec/requests/latest_spec.rb`, and in CI, `APIParserTests` against a freshly built `latest.json`.
+8. The app never says it's safe to swim. The Live tab always says "Predictions can be wrong or late. Check the beach first." above "Updated", with data or without it, except during time travel. "About the data" says more: the data can be wrong, late or missing, the app can't tell whether it's safe to swim, and it isn't for navigation. The website says the same.
+   Tests: `AboutTests`, `api/spec/requests/pages_spec.rb`.
+9. The App Store needs the privacy policy and support pages at `/privacy` and `/support` on the website, and the app links to both. Don't move them. Change the policy and `ios/Shared/PrivacyInfo.xcprivacy` when the app starts or stops sending data anywhere.
+   Tests: `AboutTests`, `api/spec/requests/pages_spec.rb`.
 6. The Weather and water tab shows the US Air Quality Index at the scrubbed time with its EPA category in words, both in the category's color (good, moderate, unhealthy for sensitive groups and so on). It comes from Open-Meteo, and only shows where the forecast covers the time.
    Tests: `AirQualityTests`
 
@@ -122,6 +129,8 @@ These are the rules for how the app should act. Each rule names the test that ch
    Tests: `ConditionsSummaryTests.testABeachWarningComesFirstAndTheSummaryNeverSaysGood`, `ConditionsSummaryTests.testAPoorSampleStaysPoorDuringABeachWarning`, `ConditionsSummaryTests.testNoBeachWarningWhenTheStatusIsSafe`, `GlanceTests.testABeachWarningIsInEffectFromItsDayUntilANewerStatus`, `GlanceTests.testABeachWarningReachesSwimsInDayFiles`, `APIParserTests.testReadsTheBeachStatusAndItsDay`. `GlanceTests.testTheScheduleListSaysForecastAndTheBeachWarning`. Manual: the Weather and water tab.
    The website's summary follows the same rules and words, with the warning in bold.
    Tests: `api/spec/javascript/summary.test.mjs`.
+4. Nothing covers the webcam's player, which is YouTube's. Who runs it, whether it's live, and the button that switches between the video and the latest still are under it. The player gets the app's own ID as its referer, in the form YouTube asks for, and is YouTube's privacy-enhanced one, with no cookies kept after the app closes. If the still can't load either, it says "Can’t reach the webcam".
+   Tests: `AboutTests.testTheWebcamsRefererIsTheAppsOwnID`. Manual: the layout.
 2. A small time dial under the summary, like the Bay tab's, moves it from 12 hours back to 36 hours ahead. It's the Live tab's own, so it doesn't change the charts' selected time. During time travel, the time shows in amber, and the same Back to now bar as the other tabs takes the place of the tab bar. Double-tapping the dial goes back to now. While at now, the dial follows the clock.
    Test: manual.
 
