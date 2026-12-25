@@ -74,6 +74,8 @@ These are the rules for how the app should act. Each rule names the test that ch
 
 11. The charts scroll ahead past `v1/latest.json`, a day at a time. Once the selected time is within 12 hours of where the data ends, the app fetches the next day's file and adds its current, tide and weather after the end, up to the 90 days the API publishes. New data fetches those days again.
    Tests: `DayFeedTests.testDayFilesExtendTheDataAfterItEnds`, `DayFeedTests.testTheNextDayLoadsNearTheEndAndOnlyWhilePublished`. Manual: scrolling.
+12. Hiding the tab bar never moves or resizes a screen: each keeps the tab bar's room at the bottom. On a closed iPhone Duo, iOS puts the tab bar in a column at the side, so the screens keep only the home indicator's room, and the Back to now bar shows in that column.
+   Tests: `TabBarRoomTests`. Manual: a closed iPhone Duo.
 
 10. A fling on any chart, or on the Bay time dial, keeps its momentum until it slows down on its own. Nothing moves the scroll view while the user is scrolling. The chart sizes are rounded to whole points, because SwiftUI can report sizes that differ by rounding errors between layouts, and a size change moves the scroll view.
    Test: manual. Logging every scroll reset during a swipe test showed none while scrolling.
