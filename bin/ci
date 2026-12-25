@@ -24,6 +24,9 @@ ActiveSupport::ContinuousIntegration.run do
        "cd ios && xcodebuild test -quiet -project AquaticPark.xcodeproj -scheme AquaticPark " \
        "-destination 'platform=iOS Simulator,name=iPhone 18 Pro'"
 
+  # Skips itself when nothing in ios/ changed. Needs: brew install webp
+  step "UI board: the pictures match the views", "bin/ui-board --check"
+
   if success?
     step "Signoff: all checks passed", "gh signoff"
   else

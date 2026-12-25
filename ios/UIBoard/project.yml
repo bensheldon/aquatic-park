@@ -1,0 +1,64 @@
+# The UI board's drawing apps: they compile the app's real views, with a fixed clock and sample data
+# (see "UI board" in ios/README.md). A separate project, so none of it can ship with the app.
+name: UIBoard
+options:
+  bundleIdPrefix: com.bensheldon
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "10.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # Leaves out the real apps' and widgets' @main.
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG UI_BOARD
+    GENERATE_INFOPLIST_FILE: true
+    INFOPLIST_KEY_CFBundleDisplayName: UI board
+    CODE_SIGNING_ALLOWED: false
+    ONLY_ACTIVE_ARCH: true
+targets:
+  UIBoardPhone:
+    type: application
+    platform: iOS
+    sources:
+      - Shared
+      - iPhone
+      - ../AquaticPark/Sources
+      - ../AquaticPark/Resources
+      - path: ../AquaticParkWidgets
+        excludes: [Info.plist, "*.entitlements"]
+      - ../Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.uiboard
+        INFOPLIST_FILE: "" # Or XcodeGen picks up the real app's.
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+  UIBoardWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Shared
+      - Watch
+      - path: ../AquaticParkWatch
+        excludes: [Info.plist, "*.entitlements"]
+      - ../AquaticParkWatchShared
+      - path: ../AquaticParkWatchWidgets
+        excludes: [Info.plist, "*.entitlements"]
+      - path: ../Shared
+        excludes: [ScheduleActivity.swift]
+      - ../AquaticPark/Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.uiboard.watchkitapp
+        INFOPLIST_FILE: ""
+        TARGETED_DEVICE_FAMILY: "4"
+        INFOPLIST_KEY_WKApplication: true
+        INFOPLIST_KEY_WKWatchOnly: true
+schemes:
+  UIBoardPhone:
+    build:
+      targets: { UIBoardPhone: all }
+  UIBoardWatch:
+    build:
+      targets: { UIBoardWatch: all }

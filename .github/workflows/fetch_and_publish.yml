@@ -1,14 +1,14 @@
 name: Fetch and Publish
 
 # Hourly at :55: fetch the feeds into the `data` branch, then build the API with Parklife
-# and publish it to `gh-pages`. A push to main (api/) only rebuilds and publishes.
+# and publish it to `gh-pages`. A push to main (api/ or the UI board) only rebuilds and publishes.
 # GitHub starts scheduled runs on a best-effort basis; they can be several minutes late.
 on:
   schedule:
     - cron: "55 * * * *"
   push:
     branches: [main]
-    paths: ["api/**", ".github/workflows/fetch_and_publish.yml"]
+    paths: ["api/**", "bin/ui-board", "ios/UIBoard/page.html", "ios/UIBoard/pictures/**", ".github/workflows/fetch_and_publish.yml"]
   workflow_dispatch:
     inputs:
       fetch:
@@ -70,6 +70,18 @@ jobs:
 
       - name: Build website
         run: bin/parklife build
+
+      # The pictures are already in the repo, so this only copies them. If it fails or hangs, the
+      # website still publishes, without /ui/. "Before" is the commit before the pictures last changed.
+      - name: Add the UI board at /ui/
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/commits?path=ios/UIBoard/pictures&sha=$GITHUB_SHA&per_page=1" --jq '.[0].parents[0].sha') &&
+            git fetch --quiet --depth=1 --no-filter origin "$before" || before=HEAD
+          ../bin/ui-board --page build/ui --base "$before"
 
       - name: Publish
         uses: peaceiris/actions-gh-pages@v4

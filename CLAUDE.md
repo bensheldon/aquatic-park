@@ -14,6 +14,18 @@ Read `ios/BEHAVIOR.md`. It lists the rules for scrubbing, Back to now, the Bay m
 
 Put logic where a unit test can reach it. For example, the time rules are in `Scrub`, which takes a clock, so tests don't depend on the real time.
 
+## When you change how the app looks
+
+This covers anything that shows: a screen, a widget, a Live Activity, the watch app or a complication.
+
+1. While you work, redraw only what you're changing, such as `bin/ui-board --only S14,S20`. Find the IDs on the website's `/ui/` page or in `ios/UIBoard/Shared/Pictures.swift`.
+2. When you're done, run `bin/ui-board`. It redraws everything, about 2 minutes, and replaces only the pictures that look different.
+3. Run `bin/ui-board --sheet changed`. It makes PNGs with before and after side by side in `.context/ui-board/`, and prints their paths. "Before" is main where your branch started, so it works before and after you commit. Look at every picture: if one changed that shouldn't have, fix the code.
+4. Commit `ios/UIBoard/pictures` in the same branch as the change. `bin/ci` fails if the pictures don't match the views. The website's `/ui/` page updates when the branch is merged.
+5. Show those PNGs in your report, and call pictures by their IDs, such as W3. For only some of them, use `bin/ui-board --sheet S14,S20 --out .context/ui-board/title.png`.
+
+If you add a view or a variation, add it to the board too. If the pictures conflict with main, merge main, take either version and run `bin/ui-board` again. See "UI board" in `ios/README.md`.
+
 ## Before you push
 
 Run local CI from the root of the repo:
