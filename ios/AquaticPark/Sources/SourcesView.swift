@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The notice about the data, every third-party source our API fetches with its fetched at (when our
-/// API last refreshed its copy of that source's data), and the privacy policy. Opened from the footer.
+/// Every third-party source our API fetches, and its fetched at: when our API last refreshed its
+/// copy of that source's data. Opened from the footer.
 struct SourcesView: View {
     let store: DashboardStore
     @Environment(\.dismiss) private var dismiss
@@ -9,12 +9,17 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Before you swim") {
-                    Text(About.notice).font(.system(size: 15)).foregroundStyle(Palette.primary)
-                }
                 Section {
                     ForEach(store.sources) { s in
-                        if let url = s.url { Link(destination: url) { row(s) }.accessibilityHint("Opens the source’s website") } else { row(s) }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(s.displayName).foregroundStyle(Palette.primary)
+                                Spacer()
+                                Text(s.fetchedAt.map { "Fetched at \(FooterText.when($0, now: AppClock.now()))" } ?? "Not fetched yet")
+                                    .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondary)
+                            }
+                            Text(s.usage).font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                        }
                     }
                 } header: {
                     if let at = store.updatedAt {
@@ -28,22 +33,10 @@ struct SourcesView: View {
                     Link("Support", destination: About.supportURL)
                 }
             }
-            .navigationTitle("About the data")
+            .navigationTitle("Data sources")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    private func row(_ s: ProviderSource) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(s.displayName).foregroundStyle(Palette.primary)
-                Spacer()
-                Text(s.fetchedAt.map { "Fetched at \(FooterText.when($0, now: AppClock.now()))" } ?? "Not fetched yet")
-                    .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondary)
-            }
-            Text(s.usage).font(.system(size: 13)).foregroundStyle(Palette.secondary)
-        }
     }
 }

@@ -42,11 +42,13 @@ struct Picture {
     var sample = Sample()
     /// Hours from now that the charts are scrubbed to.
     var scrub = 0.0
+    /// When it is in the picture.
+    var now = FixedClock.board
     /// The sample schedule's name and weekdays (1 is Sunday).
     var swimName = "Morning swim", swimDays: Set<Int> = [2, 4, 6]
 
-    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0) {
-        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub
+    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0, now: Date = FixedClock.board) {
+        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub; self.now = now
     }
 
     struct BadChange: Error { var message: String }
@@ -120,7 +122,7 @@ struct Picture {
         .init("S32", "Add schedule", .largePhone, .screen(.newSchedule)),
         .init("S33", "Edit schedule", .largePhone, .screen(.editSchedule)),
         .init("S34", "Edit schedule, small iPhone", .smallPhone, .screen(.editSchedule)),
-        .init("S35", "About the data", .largePhone, .screen(.sources)),
+        .init("S35", "Data sources", .largePhone, .screen(.sources)),
         .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
         .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
 
@@ -243,7 +245,7 @@ struct Picture {
     static let store: [Picture] = [("iphone-medium", Device.mediumPhone), ("iphone-large", .largePhone)].flatMap { folder, device in [
         Picture("\(folder)/1-current", "Current", device, .screen(.current)),
         Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
-        Picture("\(folder)/3-live", "Live", device, .screen(.live)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
         Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
         Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
         Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),

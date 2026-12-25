@@ -87,13 +87,13 @@ The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships w
 
 ## App Store
 
-[`AppStore/listing.md`](AppStore/listing.md) has the listing, the answers for App Store Connect's questions and the review notes. The screenshots are in `AppStore/screenshots`, at the sizes Apple asks for. Redraw them all after the app's look changes, look at them, and commit them:
+[`AppStore/listing.md`](AppStore/listing.md) has the listing and the answers for App Store Connect's questions. The screenshots are in `AppStore/screenshots`, at the sizes Apple asks for. Redraw them all after the app's look changes, look at them, and commit them:
 
 ```sh
 bin/ui-board --app-store
 ```
 
-They're the board's drawing code with made-up data. The webcam and Apple's map have drawings in their place (`UIBoard/iPhone/StoreArt.swift`). To change which screens are there, edit `Picture.store` in `UIBoard/Shared/Pictures.swift`. `bin/ci` doesn't check them.
+They're the board's drawing code with made-up data. The webcam shows a saved picture from it, and Apple's map has a drawing in its place (`UIBoard/iPhone/StoreArt.swift`). To change which screens are there, edit `Picture.store` in `UIBoard/Shared/Pictures.swift`. `bin/ci` doesn't check them.
 
 ## TestFlight
 

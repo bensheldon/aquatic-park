@@ -2,39 +2,44 @@ import SwiftUI
 import WebKit
 
 /// SERC webcam: the latest YouTube still (refreshed every 60 s) underneath, with the live
-/// embed in a WKWebView on top. If the embed fails, the still stays visible. Nothing covers the
-/// player: the credit and the button are under it.
+/// embed in a WKWebView on top. If the embed fails, the still stays visible.
 struct WebcamView: View {
     let streamID: String
     @State private var live = true
     @State private var liveFailed = false
     @State private var stillTick = Date()
-    private var playing: Bool { live && !liveFailed }
 
     var body: some View {
-        VStack(spacing: 3) {
-            ZStack {
-                StillImage(streamID: streamID, tick: stillTick)
-                if playing { YouTubeEmbed(streamID: streamID, failed: $liveFailed) }
+        ZStack(alignment: .topLeading) {
+            StillImage(streamID: streamID, tick: stillTick)
+            if live && !liveFailed {
+                YouTubeEmbed(streamID: streamID, failed: $liveFailed)
             }
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .background(Color.black)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
             HStack(spacing: 6) {
-                Circle().fill(playing ? Color.red : Color.gray).frame(width: 8, height: 8)
-                Text(playing ? "Live · South End Rowing Club, on YouTube" : "Still · South End Rowing Club, on YouTube").lineLimit(1).minimumScaleFactor(0.75)
-                Spacer()
-                Button {
-                    if liveFailed { liveFailed = false; live = true } else { live.toggle() }
-                } label: {
-                    Label(playing ? "Still" : "Play", systemImage: playing ? "photo" : "play.fill")
-                        .padding(.vertical, 3).padding(.leading, 12).contentShape(Rectangle())
-                }
-                .accessibilityLabel(playing ? "Show still image" : "Play live video")
+                Circle().fill(live && !liveFailed ? Color.red : Color.gray).frame(width: 8, height: 8)
+                Text(live && !liveFailed ? "Live · SERC" : "Still · SERC").font(.system(size: 11, weight: .semibold))
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Palette.secondary)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(.black.opacity(0.55), in: Capsule())
+            .foregroundStyle(Palette.primary)
+            .padding(8)
+            .allowsHitTesting(false)
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                if liveFailed { liveFailed = false; live = true } else { live.toggle() }
+            } label: {
+                Image(systemName: live && !liveFailed ? "photo" : "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(8)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .foregroundStyle(Palette.primary)
+            }
+            .padding(8)
+            .accessibilityLabel(live && !liveFailed ? "Show still image" : "Play live video")
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { stillTick = $0 }
         .onChange(of: streamID) { liveFailed = false }
@@ -45,15 +50,12 @@ private struct StillImage: View {
     let streamID: String
     let tick: Date
     @State private var image: UIImage?
-    @State private var failed = false
 
     var body: some View {
         ZStack {
             Color.black
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
-            } else if failed {
-                Text("Can’t reach the webcam").font(.system(size: 14)).foregroundStyle(Palette.secondary)
             } else {
                 ProgressView().tint(.white)
             }
@@ -70,15 +72,12 @@ private struct StillImage: View {
         r.cachePolicy = .reloadIgnoringLocalCacheData
         if let (data, _) = try? await URLSession.shared.data(for: r), let img = UIImage(data: data) {
             image = img
-        } else {
-            failed = true
         }
     }
 }
 
-/// YouTube embed with playsinline, muted autoplay, and the app's own ID as the referer
-/// (YouTube asks every app for one, and refuses embeds without it). It's YouTube's privacy-enhanced
-/// player, which doesn't use what's watched to choose videos or ads.
+/// YouTube embed with playsinline, muted autoplay, and the app's own ID as the referer (YouTube refuses embeds without one).
+/// It's YouTube's privacy-enhanced player. The App Privacy answers rely on that and on not keeping its cookies.
 struct YouTubeEmbed: UIViewRepresentable {
     let streamID: String
     @Binding var failed: Bool

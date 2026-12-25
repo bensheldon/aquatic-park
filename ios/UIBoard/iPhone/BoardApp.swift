@@ -49,7 +49,7 @@ struct BoardApp: App {
 
     private static func swim(_ p: Picture) -> Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, label: p.swimName,
                                        start: FixedClock.now + 17.0 / 6 * 3600 - 10.5 * 3600 + 86400, weekdays: p.swimDays, hoursBefore: [2, 10], nowHours: [2]) }
-    private static let evening = Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600)
+    private static var evening: Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600) }
 
     private static func screen(_ s: Screen, _ p: Picture, _ studio: Studio) async {
         let d = UserDefaults.standard

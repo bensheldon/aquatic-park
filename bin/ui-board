@@ -70,6 +70,13 @@ def simulator(device)
   [run("xcrun", "simctl", "create", name, type, runtime["identifier"]).strip, "Shutdown"]
 end
 
+# Another simulator's thread can delete its file first.
+def read(file)
+  File.read(file)
+rescue Errno::ENOENT
+  ""
+end
+
 # Draws one simulator's pictures into `out`. Real screens are photographed when the app says they're ready.
 def draw(device, only, out, keep, changes = [], store: false)
   udid, state = simulator(device)
@@ -77,7 +84,8 @@ def draw(device, only, out, keep, changes = [], store: false)
   BOOTING.synchronize { run("xcrun", "simctl", "bootstatus", udid, "-b") }
   phone = DEVICES[device].last == "iOS"
   if phone
-    run("xcrun", "simctl", "status_bar", udid, "override", "--time", "14:10", "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
+    time = "14:10"
+    run("xcrun", "simctl", "status_bar", udid, "override", "--time", time, "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
         "--cellularMode", "active", "--cellularBars", "4", "--operatorName", "", "--batteryState", "discharging", "--batteryLevel", "100")
   end
   run("xcrun", "simctl", "install", udid, File.join(BUILD, "xcode/Build/Products", phone ? "Debug-iphonesimulator/UIBoardPhone.app" : "Debug-watchsimulator/UIBoardWatch.app"))
@@ -87,8 +95,14 @@ def draw(device, only, out, keep, changes = [], store: false)
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
     abort File.read(error) if File.exist?(error)
-    ready = Dir[File.join(out, "*.ready")].find { |f| File.read(f) == device }
+    ready = Dir[File.join(out, "*.ready")].find { |f| read(f).start_with?("#{device} ") }
     if ready
+      wanted = File.read(ready).split.last
+      if phone && wanted != time
+        run("xcrun", "simctl", "status_bar", udid, "override", "--time", wanted)
+        time = wanted
+        sleep 0.5
+      end
       photograph(udid, ready.sub(/ready\z/, "png"))
       File.delete(ready)
       heard = Time.now

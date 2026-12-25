@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// Every NOAA current station in SF Bay on a map. Arrows point where the water is
+/// Prototype: every NOAA current station in SF Bay on a map. Arrows point where the water is
 /// going (blue flood, green ebb), sized by speed; PORTS real-time meters are ringed and marked LIVE.
 struct BayMapView: View {
     /// The main store: its current curve (southwest of Alcatraz) draws the time strip.
@@ -56,12 +56,7 @@ struct BayMapView: View {
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .top) { legend.padding(.top, 8) }
-                .overlay {
-                    if store.predictions.isEmpty {
-                        if store.isLoading { ProgressView("Loading currents…").tint(.white) }
-                        else { Text("No data. It loads when you’re online.").font(.system(size: 14)).foregroundStyle(Palette.secondary) }
-                    }
-                }
+                .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
                 if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
                 timeStrip
             }

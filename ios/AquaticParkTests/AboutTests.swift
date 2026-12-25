@@ -1,23 +1,17 @@
 import XCTest
 @testable import AquaticPark
 
-/// What the app says about its data, and what App Review looks for (ios/BEHAVIOR.md, "Data").
+/// The privacy policy, support, credits and privacy manifest (ios/BEHAVIOR.md).
 final class AboutTests: XCTestCase {
-    func testTheNoticeSaysTheAppCantTellIfItsSafe() {
-        XCTAssertTrue(About.notice.contains("can’t tell you whether it’s safe to swim"))
-        XCTAssertTrue(About.notice.contains("wrong, late or missing"))
-        XCTAssertTrue(About.short.contains("Check the beach first"))
-    }
-
     func testThePrivacyPolicyAndSupportAreOnTheWebsite() {
         let site = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as! String
         XCTAssertEqual(About.privacyURL.absoluteString, site + "/privacy")
         XCTAssertEqual(About.supportURL.absoluteString, site + "/support")
     }
 
-    func testTheCreditsLinkToTheSourcesTerms() {
+    func testTheCreditsLinkToOpenMeteoAndItsLicense() {
         let links = About.credits.runs.compactMap(\.link?.host)
-        XCTAssertEqual(links, ["open-meteo.com", "creativecommons.org", "www.youtube.com", "policies.google.com"])
+        XCTAssertEqual(links, ["open-meteo.com", "creativecommons.org"])
     }
 
     func testTheWebcamsRefererIsTheAppsOwnID() {

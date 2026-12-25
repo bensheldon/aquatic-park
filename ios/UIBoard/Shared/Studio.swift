@@ -30,6 +30,7 @@ import WidgetKit
                 try! Data(((error as? Picture.BadChange)?.message ?? "\(error)").utf8).write(to: out.appendingPathComponent("error"), options: .atomic)
                 return
             }
+            FixedClock.now = p.now
             SampleServer.show(p.sample)
             await draw(p, self)
         }
@@ -45,7 +46,9 @@ import WidgetKit
         stage = AnyView(view)
         try? await Task.sleep(for: .seconds(settle))
         let ready = out.appendingPathComponent("\(Self.file(id)).ready")
-        try! Data(device.utf8).write(to: ready)
+        // Which simulator, and the time for its status bar.
+        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "HH:mm"
+        try! Data("\(device) \(clock.string(from: FixedClock.now))".utf8).write(to: ready, options: .atomic)
         while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
     }
 
