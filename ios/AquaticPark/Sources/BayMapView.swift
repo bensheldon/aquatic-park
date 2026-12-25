@@ -99,7 +99,7 @@ struct BayMapView: View {
             if let c {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(String(format: "%.1f kt", c.knots)).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(color)
-                    Text(c.knots < 0.15 ? "Slack" : (c.flood ? "Flood" : "Ebb")).foregroundStyle(color)
+                    Text(CurrentTilt.stationKind(knots: c.knots, flood: c.flood)).foregroundStyle(color)
                     Image(systemName: "arrow.up").fontWeight(.bold).foregroundStyle(color).rotationEffect(.degrees(c.toward))
                     Text("toward \(Self.compass(c.toward))").foregroundStyle(Palette.primary)
                     Spacer()
