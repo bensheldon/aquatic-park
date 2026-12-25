@@ -101,14 +101,14 @@ struct ScheduleConditionsView: View {
     }
 }
 
-/// "Unsafe · today" after a warning triangle, so it reads as a warning without color.
+/// "Unsafe · today" after the water quality's icon, or "Closed · today" after a warning triangle.
+/// The word makes it read as a warning without color.
 struct WarningLabel: View {
     let warning: BeachWarning
     let beach: BeachStatus
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
-                .foregroundStyle(warning.color)
+            WarningIcon(warning: warning, color: warning.color)
             Text(beach.shortText() ?? warning.short).foregroundStyle(Palette.primary)
         }
         .accessibilityElement(children: .ignore)

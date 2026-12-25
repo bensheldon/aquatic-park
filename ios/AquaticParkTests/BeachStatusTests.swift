@@ -32,6 +32,10 @@ final class BeachStatusTests: XCTestCase {
         XCTAssertEqual(BeachWarning.allCases.map(\.color), [Palette.amber, Palette.red, Palette.red, Palette.amber])
     }
 
+    func testOnlyUnsafeHasTheWaterQualitysIcon() {
+        XCTAssertEqual(BeachWarning.allCases.map(\.symbol), [QualitySymbol.water, QualitySymbol.water, nil, nil], "posted, discharge, closed, other")
+    }
+
     func testTheWarningsAgeAlwaysShows() {
         XCTAssertEqual(plain(status("posted", "2026-12-23").sentence), "Beach warning: Unsafe, ‘No Swimming’ signs posted, as of 1 day ago")
         XCTAssertEqual(plain(status("posted", "2026-12-22").sentence), "Beach warning: Unsafe, ‘No Swimming’ signs posted, as of 2 days ago")

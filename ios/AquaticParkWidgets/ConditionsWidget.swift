@@ -175,8 +175,8 @@ struct ConditionsWidgetView: View {
     @ViewBuilder private func half(_ h: WaterAir.Half, _ symbol: String, label: String = "") -> some View {
         let full = renderingMode == .fullColor
         let content = HStack(spacing: 2) {
-            if h.warning {
-                Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
+            if h.warning, let warning = g.warning {
+                WarningIcon(warning: warning)
             } else {
                 QualityIcon(symbol: symbol, color: full && !h.bad ? h.color : .primary)
             }
@@ -254,8 +254,8 @@ struct ConditionsWidgetView: View {
                 currentSummary
                 VStack(alignment: .leading, spacing: 4) {
                     row("Water", g.waterTempF.map { Temperature.degrees($0, digits: 1, fahrenheit: entry.fahrenheit) })
-                    if g.warning != nil {
-                        row("Beach", g.beach.shortText(), dot: g.qualityColor, spoken: g.beach.sentence)
+                    if let warning = g.warning {
+                        row("Beach", g.beach.shortText(), dot: g.qualityColor, symbol: warning.symbol, spoken: g.beach.sentence)
                     } else {
                         row("Quality", g.qualityText, dot: g.qualityColor, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
                     }
@@ -274,9 +274,19 @@ struct ConditionsWidgetView: View {
     private func row(_ label: String, _ value: String?, dot: Color? = nil, symbol: String? = nil, spoken: String? = nil) -> some View {
         HStack(spacing: 6) {
             Text(label).font(.caption).foregroundStyle(Palette.secondary).frame(width: 46, alignment: .leading)
-            quality(value ?? "–", color: value == nil ? nil : dot, symbol: symbol, spoken: spoken)
-                .font(.subheadline.weight(.medium)).foregroundStyle(value == nil ? Palette.secondary : Palette.primary)
-                .lineLimit(1).minimumScaleFactor(0.8)
+            let content = quality(value ?? "–", color: value == nil ? nil : dot, symbol: symbol, spoken: spoken)
+            Group {
+                if label == "Beach" {
+                    // The icon shrinks with the text, so a warning's age is never cut off.
+                    ViewThatFits(in: .horizontal) {
+                        content.font(.subheadline.weight(.medium))
+                        ForEach([14, 13, 12, 11, 10], id: \.self) { content.font(.system(size: $0, weight: .medium)) }
+                    }
+                } else {
+                    content.font(.subheadline.weight(.medium)).minimumScaleFactor(0.8)
+                }
+            }
+            .foregroundStyle(value == nil ? Palette.secondary : Palette.primary).lineLimit(1)
         }
     }
 
@@ -306,7 +316,7 @@ struct ConditionsWidgetView: View {
             // A beach warning takes its place.
             // Without a recent status from the city, the sample's age says how much to trust it.
             if let warning = g.beach.shortText() {
-                quality(warning, color: g.qualityColor, symbol: nil, spoken: g.beach.sentence)
+                quality(warning, color: g.qualityColor, symbol: g.warning?.symbol, spoken: g.beach.sentence)
             } else if let q = g.quality {
                 quality(q.over || g.beach.safe ? "\(q.value) MPN" : g.qualityText ?? "", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
             }
