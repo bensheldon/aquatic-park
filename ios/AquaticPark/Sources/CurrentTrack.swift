@@ -3,8 +3,8 @@ import SwiftUI
 /// The Current tab's chart in two layers, so a scroll frame doesn't redraw the curve:
 /// - `CurrentTrack`: the whole curve, drawn once into the scroll view's content. The scroll view
 ///   moves it natively, so it can't lag the finger.
-/// - `CurrentOverlay`: what depends on the selected time (the marker, the dot, the speed scale
-///   along the top), drawn over it. It's small and cheap.
+/// - `CurrentOverlay`: what depends on the selected time (the marker, the dot, the peaks' labels, the
+///   speed scale along the top), drawn over it. It's small and cheap.
 /// Both lay out across the width the same way as `CurrentChart`.
 enum CurrentLayout {
     static let gutter: CGFloat = 34, room: CGFloat = 36
@@ -21,13 +21,10 @@ enum CurrentLayout {
     /// chart isn't too short. `available` is the room for both.
     static func panelHeight(available: CGFloat) -> CGFloat { min(160, (available * 0.3).rounded()) }
 
-    /// In a chart this short, a peak's labels are often at its edge or under the marker line.
-    static func isShort(viewport: CGFloat) -> Bool { viewport < 300 }
-
     /// Half the height of a peak's two labels, its speed over its time.
     private static let labelsReach: CGFloat = 14
 
-    /// Where a short chart draws the labels of a peak at `y`. Near the top or bottom they're held inside
+    /// Where the labels of a peak at `y` go. Near the top or bottom they're held inside
     /// for up to `shift` points, then fade out, like the tide's. Nil when they don't show.
     static func peakLabels(y: CGFloat, viewport: CGFloat) -> (y: CGFloat, opacity: Double)? {
         let shift: CGFloat = 14, fade: CGFloat = 5
@@ -52,8 +49,6 @@ struct CurrentTrack: View, Equatable {
     let y0: CGFloat
     let pph: CGFloat
     let maxKt: Int
-    /// False in a short chart, where `CurrentOverlay` draws the peaks' labels.
-    var peakLabels = true
 
     var body: some View {
         Canvas(rendersAsynchronously: true) { ctx, size in draw(ctx, size) }
@@ -108,13 +103,11 @@ struct CurrentTrack: View, Equatable {
         ctx.stroke(lineF, with: .color(Palette.flood), lineWidth: 2.5)
         ctx.vLine(x: mid, top: 0, bottom: size.height, color: Color.white.opacity(110 / 255), width: 1.5)
 
-        // Peak speed + time outside the curve; slack times on the slack line.
+        // Slack times on the slack line. `CurrentOverlay` labels the peaks, so those labels can stay on screen.
         for e in events {
             let ey = y(e.t)
             if e.type == "slack" {
                 ctx.haloText(Parsers.clock(e.t), at: CGPoint(x: mid, y: ey), color: Palette.primary, size: 10)
-            } else if peakLabels {
-                ctx.peakLabels(e, x: x(e.v), y: ey)
             }
         }
     }
@@ -142,8 +135,8 @@ struct CurrentOverlay: View {
     let markerY: CGFloat
     let pph: CGFloat
     var markerColor: Color = .white
-    /// The peaks to label, in a short chart. In a taller one, `CurrentTrack` labels them.
-    var peaks: [Event] = []
+    /// The peaks among these are labeled here.
+    let events: [Event]
 
     var body: some View {
         Canvas { ctx, size in
@@ -162,7 +155,7 @@ struct CurrentOverlay: View {
             let nowY = ny + CGFloat(AppClock.now().timeIntervalSince(marker) / 3600) * pph
             // The marker line, and the line at now, leave a gap where they would cross a peak's labels.
             var line = ctx, nowLine = ctx
-            for e in peaks where e.type != "slack" {
+            for e in events where e.type != "slack" {
                 let y = markerY + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
                 guard let labels = CurrentLayout.peakLabels(y: y, viewport: size.height - top) else { continue }
                 let x = CurrentLayout.x(e.v, width: w, maxKt: maxKt)
@@ -182,6 +175,24 @@ struct CurrentOverlay: View {
         }
         .allowsHitTesting(false)
     }
+}
+
+/// The tide charts' scale. There's room under the lowest tide for its label, so the curve never runs through
+/// one: a high's is above the curve and a low's is under it.
+struct TideScale {
+    static let top: CGFloat = 18, axis: CGFloat = 20, labelRoom: CGFloat = 17
+    private let lo: Double, span: Double, low: CGFloat
+
+    init(curve: [Point], height: CGFloat) {
+        let v = curve.map(\.v)
+        lo = v.min() ?? 0
+        span = max((v.max() ?? 0) - lo, 0.5)
+        low = height - Self.axis - Self.labelRoom
+    }
+
+    func y(_ v: Double) -> CGFloat { low - (low - Self.top) * CGFloat((v - lo) / span) }
+    /// The middle of the label of a high or low.
+    func labelY(_ v: Double, high: Bool) -> CGFloat { y(v) + (high ? -10 : 10) }
 }
 
 /// The tide over the whole data range, drawn once into its scroll view's content, like
@@ -206,14 +217,12 @@ struct TideTrack: View, Equatable {
         let axis = TimeAxis(range: begin...end, left: 0, right: size.width)
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         guard curve.count >= 2 else { return }
-        let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
-        let span = max(hi - lo, 0.5)
-        func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
+        let scale = TideScale(curve: curve, height: size.height)
 
         var line = Path(), area = Path()
         var lastX: CGFloat = 0
         for p in curve {
-            let pt = CGPoint(x: axis.x(p.t), y: y(p.v))
+            let pt = CGPoint(x: axis.x(p.t), y: scale.y(p.v))
             if line.isEmpty { line.move(to: pt); area.move(to: CGPoint(x: pt.x, y: bottom)) } else { line.addLine(to: pt) }
             area.addLine(to: pt); lastX = pt.x
         }
@@ -235,11 +244,9 @@ struct TideLabels: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let top: CGFloat = 18, bottom = size.height - 20, mid = (size.width / 2).rounded()
+            let mid = (size.width / 2).rounded()
             guard curve.count >= 2 else { return }
-            let lo = curve.map(\.v).min()!, hi = curve.map(\.v).max()!
-            let span = max(hi - lo, 0.5)
-            func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / span) }
+            let scale = TideScale(curve: curve, height: size.height)
             for e in hilo {
                 let ex = mid + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
                 // A label rides with its high or low. Near the edge it's held in for up to `shift`
@@ -251,7 +258,7 @@ struct TideLabels: View {
                 c.opacity = over <= shift ? 1 : Double(1 - (over - shift) / fade)
                 let x = min(max(ex, edge), size.width - edge)
                 let isHigh = e.type == "H"
-                let ly = isHigh ? max(y(e.v) - 10, top + 2) : min(y(e.v) + 10, bottom - 6)
+                let ly = scale.labelY(e.v, high: isHigh)
                 c.haloText((isHigh ? "H " : "L ") + Parsers.clock(e.t), at: CGPoint(x: x, y: ly), color: Palette.tideLabel)
             }
         }

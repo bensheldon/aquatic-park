@@ -3,11 +3,11 @@ import Foundation
 /// The conditions a picture shows. `json` makes them into the API's `v1/latest.json`, so the real
 /// parser reads them. All of it is made up.
 struct Sample: Equatable {
-    enum Current: String { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", slack = "Slack" }
-    enum Water: String { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
-    enum Beach: String { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
-    enum Air: String { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
-    enum Data: String { case online = "Online", offline = "Offline", none = "No data" }
+    enum Current: String, CaseIterable { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", slack = "Slack" }
+    enum Water: String, CaseIterable { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
+    enum Beach: String, CaseIterable { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
+    enum Air: String, CaseIterable { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
+    enum Data: String, CaseIterable { case online = "Online", offline = "Offline", none = "No data" }
 
     var current = Current.buildingEbb
     var water = Water.good

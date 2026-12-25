@@ -280,13 +280,12 @@ struct CurrentDetailView: View {
             let viewport = max(1, geo.size.height.rounded() - CurrentLayout.header)
             let pph = viewport / Self.spanHours
             let markerY = (viewport / 2).rounded()
-            let short = CurrentLayout.isShort(viewport: viewport)
             ZStack(alignment: .top) {
                 ScrollView(.vertical) {
                     ZStack(alignment: .top) {
                         // Drawn once; the scroll view moves it.
                         CurrentTrack(curve: store.current, events: store.currentEvents, start: bounds.lowerBound,
-                                     y0: markerY, pph: pph, maxKt: maxKt, peakLabels: !short)
+                                     y0: markerY, pph: pph, maxKt: maxKt)
                             .equatable()
                             .allowsHitTesting(false)
                         scrollSurface
@@ -308,7 +307,7 @@ struct CurrentDetailView: View {
                 .padding(.top, CurrentLayout.header)
                 CurrentOverlay(curve: store.current, marker: currentOffsetY.map { date(offset: $0, pph: pph) } ?? time,
                                maxKt: maxKt, markerY: markerY, pph: pph,
-                               markerColor: traveling ? Palette.travel : .white, peaks: short ? store.currentEvents : [])
+                               markerColor: traveling ? Palette.travel : .white, events: store.currentEvents)
             }
             .onAppear { currentPPH = pph; resync() }
             .onChange(of: pph) { currentPPH = pph; resync() }

@@ -4,6 +4,7 @@ import WidgetKit
 /// Draws this device's pictures one after another. `bin/ui-board` starts it with:
 /// - `-boardOut`: the folder on the Mac for the pictures
 /// - `-boardDevice`: which `Device` this simulator is
+/// - `-boardTry`: what to change in the picture, such as "current=slack|scrub=6"
 /// - `-boardOnly`: IDs or surfaces' letters, such as "W3,L". Everything if it's missing.
 @MainActor @Observable final class Studio {
     /// The real app, while it's being photographed.
@@ -18,7 +19,13 @@ import WidgetKit
         UserDefaults.standard.set(SampleServer.base, forKey: "apiBaseURL")
         let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
         try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
-        for p in Picture.all where p.device.rawValue == device && (only.isEmpty || only.contains(p.id) || only.contains(String(p.id.prefix(1)))) {
+        let changes = (UserDefaults.standard.string(forKey: "boardTry") ?? "").split(separator: "|").map(String.init)
+        for listed in Picture.all where listed.device.rawValue == device && (only.isEmpty || only.contains(listed.id) || only.contains(String(listed.id.prefix(1)))) {
+            let p: Picture
+            do { p = try listed.with(changes) } catch {
+                try! Data(((error as? Picture.BadChange)?.message ?? "\(error)").utf8).write(to: out.appendingPathComponent("error"), options: .atomic)
+                return
+            }
             SampleServer.show(p.sample)
             await draw(p, self)
         }
