@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>UI board</title>
+<style>
+  :root { color-scheme: dark; --bg: #26262a; --bar: #1c1c1f; --line: #48484d; --text: #f2f2f4; --dim: #a9a9b0; --pick: #3d7bfd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 1; background: var(--bar); border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 17px; margin: 0 8px 0 0; }
+  h2 { font-size: 20px; margin: 28px 0 14px; }
+  main { padding: 0 20px 60px; }
+  select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 0 10px; }
+  button { cursor: pointer; }
+  button[aria-pressed=true] { background: var(--pick); border-color: var(--pick); }
+  :focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px 20px; align-items: flex-start; }
+  .item { border: 0; background: none; padding: 0; min-height: 0; text-align: left; max-width: 100%; }
+  .item b, .item span { display: block; }
+  .item .name { margin-bottom: 8px; }
+  .pair { display: flex; gap: 12px; align-items: flex-end; }
+  .pair > span { min-width: 0; }
+  small { display: block; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+  img { display: block; max-width: 100%; height: auto; }
+  dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: var(--bar); color: inherit; }
+  dialog .top { position: sticky; top: 0; background: var(--bar); display: flex; gap: 8px; align-items: center; padding: 10px 16px; }
+  dialog .top b { flex: 1; }
+  dialog .big { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; padding: 10px 16px 30px; }
+  @media (max-width: 600px) { header, main { padding-left: 14px; padding-right: 14px; } select { flex: 1; min-width: 0; } h1 { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>UI board</h1>
+  <select id="surface" aria-label="Surface"><option value="">All surfaces</option></select>
+  <select id="state" aria-label="State"><option value="">All states</option></select>
+  <button id="changed" aria-pressed="false" hidden>Changed</button>
+</header>
+<main id="board"></main>
+<dialog id="dialog">
+  <div class="top"><b id="title"></b><button id="previous" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button><button id="close">Close</button></div>
+  <div class="big" id="big"></div>
+</dialog>
+<script>
+const pictures = /*PICTURES*/[];
+const $ = id => document.getElementById(id);
+const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const unique = list => [...new Set(list)];
+let shown = [], open = -1;
+
+for (const s of unique(pictures.map(p => p.surface))) $("surface").add(new Option(s, s));
+for (const s of unique(pictures.flatMap(p => p.states))) $("state").add(new Option(s, s));
+$("changed").hidden = !pictures.some(p => p.changed);
+
+const label = p => p.name + (p.approximate ? " ≈" : "");
+function image(p, before, width) {
+  return make("img", { src: (before ? "before/" : "") + p.id + ".webp", alt: `${p.id} ${label(p)}${before ? ", before" : ""}`, loading: "lazy",
+    width: Math.round(width), height: Math.round(width * p.size[1] / p.size[0]) });
+}
+// The picture, or before and after.
+function images(p, both, width) {
+  if (!both || !p.changed) return [image(p, p.removed, width)];
+  const side = (word, there, before) => make("span", {}, make("small", { textContent: word }), there ? image(p, before, width) : make("small", { textContent: "None" }));
+  return [side("Before", p.before, true), side("After", !p.removed, false)];
+}
+
+function draw() {
+  const surface = $("surface").value, state = $("state").value, changed = $("changed").getAttribute("aria-pressed") === "true";
+  shown = pictures.filter(p => (changed ? p.changed : !p.removed) && (!surface || p.surface === surface) && (!state || p.states.includes(state)));
+  $("board").replaceChildren(...unique(shown.map(p => p.surface)).map(s => make("section", {}, make("h2", { textContent: s }),
+    make("div", { className: "row" }, ...shown.filter(p => p.surface === s).map(p => {
+      const width = p.size[0] * (p.id[0] === "S" ? 0.5 : p.id[0] === "C" ? 1.2 : 0.9);
+      const item = make("button", { className: "item", onclick: () => show(shown.indexOf(p)) }, make("b", { textContent: p.id }),
+        make("span", { className: "name", textContent: label(p) }), make("span", { className: "pair" }, ...images(p, changed, width)));
+      item.style.width = Math.max(width * (changed ? 2 : 1) + (changed ? 12 : 0), 130) + "px";
+      return item;
+    })))));
+}
+
+function show(i) {
+  if (i < 0 || i >= shown.length) return;
+  open = i;
+  const p = shown[i];
+  $("title").textContent = `${p.id} ${label(p)}`;
+  $("big").replaceChildren(...images(p, true, p.size[0] * (p.id[0] === "S" ? 1 : p.id[0] === "C" ? 3 : 2)));
+  $("previous").disabled = i === 0;
+  $("next").disabled = i === shown.length - 1;
+  if (!$("dialog").open) $("dialog").showModal();
+  $("dialog").scrollTop = 0;
+}
+
+$("surface").onchange = $("state").onchange = draw;
+$("changed").onclick = () => { $("changed").setAttribute("aria-pressed", $("changed").getAttribute("aria-pressed") !== "true"); draw(); };
+$("previous").onclick = () => show(open - 1);
+$("next").onclick = () => show(open + 1);
+$("close").onclick = () => $("dialog").close();
+$("big").onclick = e => { if (e.target === $("big")) $("dialog").close(); };
+$("dialog").onkeydown = e => { if (e.key === "ArrowLeft") show(open - 1); if (e.key === "ArrowRight") show(open + 1); };
+draw();
+</script>
+</body>
+</html>

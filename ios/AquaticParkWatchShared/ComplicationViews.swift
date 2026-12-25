@@ -3,6 +3,11 @@ import WidgetKit
 
 private func boldFont(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
 
+private extension View {
+    /// `widgetAccentable`, but only without an argument, which the UI board can stand in for.
+    @ViewBuilder func accentable(_ on: Bool) -> some View { if on { widgetAccentable() } else { self } }
+}
+
 /// "2.7": a current's speed, without its direction.
 private func knots(_ v: Double) -> String { String(format: "%.1f", abs(v)) }
 
@@ -71,7 +76,7 @@ struct WideView: View {
                     Text(half ? Parsers.clock(e.t) : shortClock(e.t))
                 }
                 // The whole event is one color, and a tinted face tints it together.
-                .foregroundStyle(full ? e.color : .white).widgetAccentable(e.type != "slack")
+                .foregroundStyle(full ? e.color : .white).accentable(e.type != "slack")
             }
         }
         .font(boldFont(size))
@@ -101,7 +106,7 @@ struct RoundView: View {
                         Text(next.type == "slack" ? "Slack" : "Max").offset(y: compact ? 10 : 5)
                         if !compact { Text(shortClock(next.t)).offset(y: 17) }
                     }
-                    .font(boldFont(smallestText)).foregroundStyle(full ? next.color : .white).widgetAccentable(next.type != "slack")
+                    .font(boldFont(smallestText)).foregroundStyle(full ? next.color : .white).accentable(next.type != "slack")
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)

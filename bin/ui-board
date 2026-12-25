@@ -1,0 +1,276 @@
+#!/usr/bin/env ruby
+# Draws the app's screens, widgets, Live Activities, watch pages and complications with sample data,
+# and keeps the pictures in ios/UIBoard/pictures. See "UI board" in ios/README.md.
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+BOARD = File.join(ROOT, "ios/UIBoard")
+PICTURES = File.join(BOARD, "pictures")
+BUILD = File.join(BOARD, "build")
+APP = "com.bensheldon.aquaticpark.uiboard"
+# This Mac's own simulators for the board, made when they're missing, so no other one is touched.
+DEVICES = {
+  "largePhone" => ["UI board large iPhone", "iPhone-18-Pro-Max", "iOS"],
+  "smallPhone" => ["UI board small iPhone", "iPhone-SE-3rd-generation", "iOS"],
+  "watch45" => ["UI board watch 45 mm", "Apple-Watch-Series-9-45mm", "watchOS"],
+  "watch40" => ["UI board watch 40 mm", "Apple-Watch-SE-3-40mm", "watchOS"]
+}.freeze
+BOOTING = Mutex.new
+
+def run(*cmd, quiet: true)
+  out, status = Open3.capture2e(*cmd)
+  abort "#{cmd.join(" ")}\n#{out}" unless status.success?
+  puts out unless quiet || out.empty?
+  out
+end
+
+def list(dir = PICTURES)
+  file = File.join(dir, "pictures.json")
+  File.exist?(file) ? JSON.parse(File.read(file)) : []
+end
+
+# The small Mac program that compares pictures and puts them on sheets.
+def tool
+  @tool ||= File.join(BUILD, "pictures").tap do |bin|
+    source = File.join(BOARD, "Tool/main.swift")
+    next if File.exist?(bin) && File.mtime(bin) > File.mtime(source)
+    FileUtils.mkdir_p(BUILD)
+    run("swiftc", "-O", "-swift-version", "5", source, "-o", bin)
+  end
+end
+
+def build(platforms)
+  run("xcodegen", "generate", "-q", "--spec", File.join(BOARD, "project.yml"))
+  platforms.each do |platform|
+    out, status = Open3.capture2e("xcodebuild", "build", "-quiet", "-project", File.join(BOARD, "UIBoard.xcodeproj"),
+                                  "-scheme", platform == "iOS" ? "UIBoardPhone" : "UIBoardWatch", "-destination", "generic/platform=#{platform} Simulator",
+                                  "-derivedDataPath", File.join(BUILD, "xcode"), "ARCHS=arm64")
+    abort out.lines.grep(/error:/).uniq.join.then { |e| e.empty? ? out : e } unless status.success?
+  end
+end
+
+def simulator(device)
+  name, type, platform = DEVICES.fetch(device)
+  all = JSON.parse(run("xcrun", "simctl", "list", "-j"))
+  found = all["devices"].values.flatten.find { |d| d["name"] == name && d["isAvailable"] }
+  return found.values_at("udid", "state") if found
+  type = "com.apple.CoreSimulator.SimDeviceType.#{type}"
+  runtime = all["runtimes"].select { |r| r["isAvailable"] && r["platform"] == platform && r["supportedDeviceTypes"].any? { |t| t["identifier"] == type } }
+                           .max_by { |r| Gem::Version.new(r["version"]) } or abort "Xcode has no #{platform} simulator for #{name}."
+  [run("xcrun", "simctl", "create", name, type, runtime["identifier"]).strip, "Shutdown"]
+end
+
+# Draws one simulator's pictures into `out`. Real screens are photographed when the app says they're ready.
+def draw(device, only, out, keep)
+  udid, state = simulator(device)
+  # One at a time: four starting together overload the Mac.
+  BOOTING.synchronize { run("xcrun", "simctl", "bootstatus", udid, "-b") }
+  phone = DEVICES[device].last == "iOS"
+  if phone
+    run("xcrun", "simctl", "status_bar", udid, "override", "--time", "14:10", "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
+        "--cellularMode", "active", "--cellularBars", "4", "--operatorName", "", "--batteryState", "discharging", "--batteryLevel", "100")
+  end
+  run("xcrun", "simctl", "install", udid, File.join(BUILD, "xcode/Build/Products", phone ? "Debug-iphonesimulator/UIBoardPhone.app" : "Debug-watchsimulator/UIBoardWatch.app"))
+  run("xcrun", "simctl", "launch", "--terminate-running-process", udid, phone ? APP : "#{APP}.watchkitapp", "-boardOut", out, "-boardDevice", device,
+      "-boardOnly", only.join(","), "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US")
+  heard = Time.now
+  until File.exist?(File.join(out, "done-#{device}"))
+    ready = Dir[File.join(out, "*.ready")].find { |f| File.read(f) == device }
+    if ready
+      photograph(udid, ready.sub(/ready\z/, "png"))
+      File.delete(ready)
+      heard = Time.now
+    elsif Time.now - heard > 60
+      abort "The board's app stopped on #{DEVICES[device].first}. Its crash report is in ~/Library/Logs/DiagnosticReports."
+    end
+    sleep 0.05
+  end
+ensure
+  Open3.capture2e("xcrun", "simctl", "shutdown", udid) if udid && state == "Shutdown" && !keep
+end
+
+# Takes screenshots until two in a row are the same, so nothing is still moving.
+def photograph(udid, file)
+  last = nil
+  10.times do
+    run("xcrun", "simctl", "io", udid, "screenshot", file)
+    now = File.binread(file)
+    return if now == last
+    last = now
+  end
+end
+
+# Width and height in points, from a lossless WebP's header.
+def size(file, device)
+  scale = { "smallPhone" => 2, "largePhone" => 3 }.fetch(device, 2)
+  scale = 3 if File.basename(file).match?(/\A[WLA]/)
+  bits = File.binread(file, 4, 21).unpack1("V")
+  [bits & 0x3fff, (bits >> 14) & 0x3fff].map { |n| ((n + 1) / scale.to_f).round(1) }
+end
+
+# The drawn pictures that look different from the saved ones, or aren't saved yet.
+def different(new, drawn)
+  return [] if drawn.empty?
+  run(tool, "compare", new, PICTURES, *drawn).split
+end
+
+# Replaces only the pictures that look different, and drops those no longer on the list.
+def update(new, drawn)
+  FileUtils.mkdir_p(PICTURES)
+  all = JSON.parse(File.read(Dir[File.join(new, "pictures-*.json")].first))
+  replaced = different(new, drawn).map { |id| "#{id}.webp" }
+  added, changed = replaced.partition { |n| !File.exist?(File.join(PICTURES, n)) }
+  removed = Dir.children(PICTURES).grep(/\.webp\z/) - all.map { |p| "#{p["id"]}.webp" }
+  # Lossless, so the next run compares with exactly these pixels.
+  replaced.each_slice(8) do |some|
+    some.map { |n| Thread.new { run("cwebp", "-quiet", "-lossless", "-z", "9", "-metadata", "none", File.join(new, n.sub(/webp\z/, "png")), "-o", File.join(PICTURES, n)) } }.each(&:join)
+  end
+  removed.each { |n| File.delete(File.join(PICTURES, n)) }
+  here, missing = all.partition { |p| File.exist?(File.join(PICTURES, "#{p["id"]}.webp")) }
+  here.each { |p| p["size"] = size(File.join(PICTURES, "#{p["id"]}.webp"), p["device"]) }
+  File.write(File.join(PICTURES, "pictures.json"), "[\n#{here.map { |p| JSON.generate(p) }.join(",\n")}\n]\n")
+  { "Changed" => changed, "Added" => added, "Removed" => removed }.each { |word, n| puts "#{word}: #{n.empty? ? "none" : n.map { |f| f.delete_suffix(".webp") }.join(", ")}" }
+  puts "Not drawn yet: #{missing.map { |p| p["id"] }.join(", ")}" if missing.any?
+end
+
+def git(*args, binary: false)
+  out, status = Open3.capture2("git", "-C", ROOT, *args, binmode: binary, err: File::NULL)
+  out if status.success?
+end
+
+# The pictures in an earlier commit, by name, with each one's Git ID.
+def pictures_at(ref)
+  (git("ls-tree", ref, "ios/UIBoard/pictures/") || "").lines.to_h { |l| [File.basename(l.split("\t").last.chomp), l.split[2]] }.select { |n, _| n.end_with?(".webp") }
+end
+
+# What changed since `ref`: [{ id, name, before: path or nil, after: path or nil }], with the earlier pictures saved in `dir`.
+def changes(ref, dir)
+  before = pictures_at(ref)
+  now = Dir.children(PICTURES).grep(/\.webp\z/)
+  ids = now.empty? ? {} : now.zip(run("git", "-C", ROOT, "hash-object", *now.map { |n| File.join(PICTURES, n) }).split).to_h
+  old_list = JSON.parse(git("show", "#{ref}:ios/UIBoard/pictures/pictures.json") || "[]")
+  FileUtils.mkdir_p(dir)
+  (list + old_list).uniq { |p| p["id"] }.filter_map do |p|
+    n = "#{p["id"]}.webp"
+    next if before[n] == ids[n]
+    if before[n]
+      data = git("cat-file", "blob", before[n], binary: true) or next
+      File.binwrite(File.join(dir, n), data)
+    end
+    p.merge("before" => before[n] && File.join(dir, n), "after" => ids[n] && File.join(PICTURES, n))
+  end
+end
+
+# How many of a sheet's pixels a point takes: small things are drawn bigger, so they can be read in a chat.
+def zoom(picture)
+  case picture["id"][0]
+  when "S" then 1.05
+  when "P" then 1.7
+  when "C" then 3.2
+  else 1.9
+  end
+end
+
+def sheet(ids, ref, out)
+  changed = changes(ref, File.join(BUILD, "before"))
+  if ids == ["CHANGED"]
+    picked = changed
+    return puts("Nothing changed since #{ref}.") if picked.empty?
+  else
+    picked = list.select { |p| ids.include?(p["id"]) || ids.include?(p["id"][0]) }.map { |p| changed.find { |c| c["id"] == p["id"] && c["before"] } || p.merge("after" => File.join(PICTURES, "#{p["id"]}.webp")) }
+    unknown = ids - list.flat_map { |p| [p["id"], p["id"][0]] }
+    abort "No picture called #{unknown.join(", ")}." if unknown.any?
+  end
+  items = picked.map do |p|
+    images = { "Before" => p["before"], "After" => p["after"] }
+    images.delete("Before") unless p.key?("before")
+    { title: "#{p["id"]}  #{p["name"]}#{"  ≈" if p["approximate"]}",
+      images: images.map do |caption, file|
+        w, h = file ? size(file, p["device"]) : p["size"]
+        { file: file, caption: (caption if images.size > 1), width: w * zoom(p), height: h * zoom(p) }
+      end }
+  end
+  FileUtils.mkdir_p(File.dirname(out))
+  Dir[out.sub(/\.png\z/, "*.png")].each { |f| File.delete(f) }
+  output, status = Open3.capture2(tool, "sheet", out, stdin_data: JSON.generate(items))
+  abort "Couldn't draw the sheet." unless status.success?
+  puts output
+end
+
+# The website's page, with the pictures next to it. It needs only Ruby and Git, so GitHub can build it.
+def page(dir, ref)
+  FileUtils.rm_rf([dir, "#{dir}-new"])
+  final, dir = dir, "#{dir}-new"
+  FileUtils.mkdir_p(dir)
+  changed = ref ? changes(ref, File.join(dir, "before")).to_h { |c| [c["id"], c] } : {}
+  used = Dir.children(PICTURES).grep(/\.webp\z/)
+  used.each { |n| FileUtils.cp(File.join(PICTURES, n), dir) }
+  pictures = list.map { |p| changed[p["id"]] ? p.merge("changed" => true, "before" => !!changed[p["id"]]["before"]) : p }
+  pictures += changed.values.reject { |c| c["after"] }.map { |c| c.merge("changed" => true, "before" => true, "removed" => true).except("after") }
+  html = File.read(File.join(BOARD, "page.html")).sub("/*PICTURES*/[]") { JSON.generate(pictures).gsub("</", "<\\/") }
+  File.write(File.join(dir, "index.html"), html)
+  # Only a finished page gets the real name, so a failure can't leave half of one to publish.
+  File.rename(dir, final)
+  puts File.join(final, "index.html")
+end
+
+options = { only: [], base: nil }
+OptionParser.new do |o|
+  o.banner = "Usage: bin/ui-board [options]\nRedraws the pictures in ios/UIBoard/pictures, and replaces only those that look different."
+  o.on("--only IDS", Array, "Redraw only these: IDs or a surface's letter, such as W3,L") { |v| options[:only] = v.map(&:upcase) }
+  o.on("--keep-booted", "Leave the board's simulators running, for a faster next run") { options[:keep] = true }
+  o.on("--check", "Fail if the pictures don't match the views, and change nothing. Skips the drawing if nothing in ios/ changed since origin/main.") { options[:check] = true }
+  o.on("--sheet IDS", Array, "Put saved pictures on labeled PNGs: IDs, letters or \"changed\". Shows before and after for those that changed.") { |v| options[:sheet] = v.map(&:upcase) }
+  o.on("--out FILE", "Where --sheet saves (.context/ui-board/sheet.png)") { |v| options[:out] = File.expand_path(v) }
+  o.on("--base REF", "What \"before\" is (where this branch left origin/main)") { |v| options[:base] = v }
+  o.on("--page DIR", "Make the web page in this folder, without redrawing") { |v| options[:page] = File.expand_path(v) }
+end.parse!
+
+if options[:sheet] || options[:page]
+  base = options[:base] || git("merge-base", "HEAD", "origin/main")&.strip
+  sheet(options[:sheet], base || "HEAD", options[:out] || File.join(ROOT, ".context/ui-board/sheet.png")) if options[:sheet]
+  page(options[:page], base) if options[:page]
+  exit
+end
+
+if options[:check]
+  base = options[:base] || git("merge-base", "HEAD", "origin/main")&.strip
+  files = %w[-- ios bin/ui-board :!ios/*.md :!ios/AquaticParkTests :!ios/AquaticParkUITests :!ios/UIBoard/page.html]
+  if base && git("diff", "--name-only", base, *files) == "" && git("ls-files", "--others", "--exclude-standard", *files) == ""
+    puts "Nothing in ios/ changed since origin/main, so the pictures weren't redrawn."
+    exit
+  end
+end
+
+%w[xcodegen cwebp].each { |c| system("which", c, out: File::NULL) || abort("Install #{c} first: brew install #{c == "cwebp" ? "webp" : c}") }
+started = Time.now
+only = options[:only]
+known = list.to_h { |p| [p["id"], p["device"]] }
+devices = only.any? && only.all? { |id| known[id] } ? only.map { |id| known[id] }.uniq : DEVICES.keys
+devices &= %w[largePhone smallPhone] if only.any? && only.all? { |id| id.match?(/\A[SWLA]/) }
+devices &= %w[watch45 watch40] if only.any? && only.all? { |id| id.match?(/\A[PC]/) }
+
+out = File.join(BUILD, "new")
+FileUtils.rm_rf(out)
+FileUtils.mkdir_p(out)
+# Another workspace may be using the simulators.
+File.open(File.join(Dir.tmpdir, "aquatic-park-ui-board.lock"), "w") do |lock|
+  lock.flock(File::LOCK_EX | File::LOCK_NB) || (puts("Waiting for another workspace's board.") || lock.flock(File::LOCK_EX))
+  build(devices.map { |d| DEVICES[d].last }.uniq)
+  puts format("Built in %d s", Time.now - started)
+  devices.map { |d| Thread.new { Thread.current.report_on_exception = false; draw(d, only, out, options[:keep]) } }.each(&:join)
+end
+drawn = Dir[File.join(out, "*.png")].map { |f| File.basename(f, ".png") }.sort_by { |id| [id[0], id[1..].to_i] }
+puts format("Drew %d pictures in %d s", drawn.size, Time.now - started)
+if options[:check]
+  all = JSON.parse(File.read(Dir[File.join(out, "pictures-*.json")].first))
+  wrong = different(out, drawn) + (known.keys - all.map { |p| p["id"] })
+  abort "The UI board's pictures don't match the views: #{wrong.join(", ")}.\nRun bin/ui-board, look at what changed, and commit ios/UIBoard/pictures." if wrong.any?
+  puts "The pictures match the views."
+else
+  update(out, drawn)
+end
