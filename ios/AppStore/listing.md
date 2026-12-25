@@ -36,7 +36,7 @@ Weather and water
 Water temperature, wind, air temperature, rain, clouds and air quality on one chart. The city's latest bacteria sample always shows its age, and a beach warning from the city shows what it's for.
 
 Live
-The South End Rowing Club's webcam, with a short written summary of the conditions now and what changes next.
+The South End Rowing Club's public YouTube stream, with a short written summary of the conditions now and what changes next.
 
 Bay
 A map of predicted currents across San Francisco Bay.
@@ -52,7 +52,7 @@ No account, no ads and no in-app purchases. The app is open source.
 Before you swim
 Everything here comes from other organizations: predictions, forecasts, lab results and beach warnings. It can be wrong, late or missing. The app can't tell you whether it's safe to swim, and it isn't for navigation. Look at the water, read the signs at the beach and decide for yourself.
 
-Data comes from NOAA, the National Weather Service, San Francisco's open data, Surfrider San Francisco and Open-Meteo. They don't make or endorse this app.
+Data comes from NOAA, the National Weather Service, San Francisco's open data, Surfrider San Francisco and Open-Meteo, and the webcam is the South End Rowing Club's. None of them makes or endorses this app.
 ```
 
 **Keywords** (100 bytes)
@@ -73,7 +73,7 @@ The first version of Aquatic Park.
 Aquatic Park shows swim conditions for one place: Aquatic Park, a cove on San Francisco Bay. It works from anywhere, and all times are San Francisco time. There is no account, sign-in, purchase or permission prompt.
 
 What to look at
-- Live: the South End Rowing Club's webcam in YouTube's player, and a written summary. The picture is dark at night in San Francisco, and the club's stream is sometimes down. The rest of the app doesn't depend on it.
+- Live: the South End Rowing Club's public YouTube stream, embedded with YouTube's player, and a written summary. The picture is dark at night in San Francisco, and the club's stream is sometimes down. The rest of the app doesn't depend on it.
 - Current, Weather and water: scroll a chart to see another time. "Back to now" returns.
 - Bay: tap an arrow for that station's prediction.
 - Schedule: tap +, choose a time an hour or two ahead and save. To see a Live Activity right away, set the start a little over an hour ahead with a Live Activity 1 hour before, then lock the iPhone.
@@ -83,7 +83,7 @@ Safety
 The data is for information only, and the app never says that it's safe to swim. The Live tab always shows "Predictions can be wrong or late. Check the beach first." Tap it for the full notice, every source with the time we last fetched it, the credits, the privacy policy and support. When the city has a beach warning, it comes first in the summary and replaces "good" water quality.
 
 Data
-The iPhone and watch read JSON files from our website, updated hourly from public sources. If they can't be reached, the app shows its last saved copy and says "Offline".
+The iPhone and watch read JSON files from our website, updated hourly from publicly available data: NOAA, the National Weather Service, San Francisco's open data, Open-Meteo, and the beach data at bwtf-sf.vercel.app. If they can't be reached, the app shows its last saved copy and says "Offline".
 
 Background use
 Background App Refresh only keeps scheduled Live Activities and their conditions up to date.
