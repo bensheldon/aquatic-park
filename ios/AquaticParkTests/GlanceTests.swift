@@ -153,7 +153,7 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.aqiSpoken, "Air quality index 63, moderate")
         XCTAssertEqual(g.qualitySpoken, "Water quality under 10 MPN, good")
         g.warning = .posted
-        XCTAssertEqual(symbols(), [nil, nil, nil, QualitySymbol.air], "a beach warning has no water quality icon")
+        XCTAssertEqual(symbols(), [nil, nil, nil, QualitySymbol.air], "the list writes the warning out, without an icon")
         XCTAssertNil(g.qualitySpoken)
     }
 

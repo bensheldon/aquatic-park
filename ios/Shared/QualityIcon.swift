@@ -6,6 +6,32 @@ extension QualitySymbol {
     static func image(_ symbol: String) -> Image { symbol == water ? Image(symbol) : Image(systemName: symbol) }
 }
 
+extension BeachWarning {
+    /// "Unsafe" is about the water, so where it has an icon, it's the water quality's. Nil for a
+    /// closed beach or a status the app doesn't know: their cause may be something else, so they
+    /// keep a warning triangle or a circle.
+    var symbol: String? {
+        switch self { case .posted, .discharge: QualitySymbol.water; case .closed, .other: nil }
+    }
+}
+
+/// A beach warning's icon in a line of text: the water quality's, or else a warning triangle.
+struct WarningIcon: View {
+    let warning: BeachWarning
+    /// Nil on the lock screen, where the system tints everything.
+    var color: Color?
+    var body: some View {
+        Group {
+            if let symbol = warning.symbol {
+                QualitySymbol.image(symbol).fontWeight(.heavy)
+            } else {
+                Image(systemName: "exclamationmark.triangle.fill")
+            }
+        }
+        .imageScale(.small).foregroundStyle(color ?? .primary).accessibilityHidden(true)
+    }
+}
+
 /// The air or water quality's icon, in its status's color. VoiceOver skips it, as the value beside
 /// it says more. Only for quality: never for a temperature or the wind.
 struct QualityIcon: View {
