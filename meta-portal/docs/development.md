@@ -13,6 +13,7 @@ Paths and commands here are relative to `meta-portal/`.
 | `photo-frame/app/src/main/java/home/portal/frame/InfoBar.java`, `CurrentSidebar.java` | Draw the tide, water, weather and current |
 | `photo-frame/app/src/main/java/home/portal/frame/Wording.java`, `CurrentCycle.java`, `Palette.java` | The iPhone app's words, current rules and colors, without any drawing, so unit tests can check them. When those change in `ios/`, change them here too. |
 | `photo-frame/app/src/main/java/home/portal/frame/WavyArrow.java` | Draws the current's arrow |
+| `photo-frame/app/src/main/res/drawable/` | The water and air quality icons. The amoeba is the same art as in `ios/Shared/Symbols.xcassets`; change both together. The air quality icon is our own, because Apple's symbols may only be used on Apple platforms. |
 | `photo-frame/app/src/main/java/home/portal/frame/WebcamView.java` | Live webcam video from YouTube |
 | `photo-frame/app/src/test/` | Unit tests, with a trimmed API response |
 | `photo-frame/app/src/main/assets/upload.html` | The phone upload page |

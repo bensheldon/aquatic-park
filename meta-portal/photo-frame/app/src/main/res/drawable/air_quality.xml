@@ -1,0 +1,7 @@
+<!-- Air quality: original artwork for this app, nine dots on a sunflower spiral, smaller toward the
+     edge. It isn't Apple's aqi symbol, which may only be used on Apple platforms. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11.48,11.08a2.71,2.71 0 1,0 5.42,0a2.71,2.71 0 1,0 -5.42,0zM11.42,17.55a2.59,2.59 0 1,0 5.18,0a2.59,2.59 0 1,0 -5.18,0zM5.62,9.64a2.48,2.48 0 1,0 4.96,0a2.48,2.48 0 1,0 -4.96,0zM17.79,12.16a2.36,2.36 0 1,0 4.72,0a2.36,2.36 0 1,0 -4.72,0zM5.52,19.36a2.24,2.24 0 1,0 4.48,0a2.24,2.24 0 1,0 -4.48,0zM10.51,4.02a2.13,2.13 0 1,0 4.26,0a2.13,2.13 0 1,0 -4.26,0zM18.01,20.1a2.01,2.01 0 1,0 4.02,0a2.01,2.01 0 1,0 -4.02,0zM0.5,12.62a1.89,1.89 0 1,0 3.78,0a1.89,1.89 0 1,0 -3.78,0zM19.94,5.81a1.78,1.78 0 1,0 3.56,0a1.78,1.78 0 1,0 -3.56,0z" />
+</vector>
