@@ -6,7 +6,7 @@ enum Surface: String, CaseIterable {
     case activities = "Live Activities", watchApp = "Watch app", complications = "Watch complications"
 }
 
-enum Device: String { case smallPhone, largePhone, watch40, watch45 }
+enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45 }
 
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
@@ -25,6 +25,8 @@ enum Drawing {
     case home(HomeSize, Look = .color)
     case lock(LockSize)
     case activity(ActivityShape, ActivityTime, label: String? = nil)
+    /// The widgets and a Live Activity together, for the App Store.
+    case widgets
     /// The real watch app's page, photographed in the simulator.
     case watchPage(Int, alwaysOn: Bool = false)
     case complication(Complication, Look = .color)
@@ -40,11 +42,13 @@ struct Picture {
     var sample = Sample()
     /// Hours from now that the charts are scrubbed to.
     var scrub = 0.0
+    /// When it is in the picture.
+    var now = FixedClock.board
     /// The sample schedule's name and weekdays (1 is Sunday).
     var swimName = "Morning swim", swimDays: Set<Int> = [2, 4, 6]
 
-    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0) {
-        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub
+    init(_ id: String, _ name: String, _ device: Device, _ drawing: Drawing, _ sample: Sample = Sample(), scrub: Double = 0, now: Date = FixedClock.board) {
+        self.id = id; self.name = name; self.device = device; self.drawing = drawing; self.sample = sample; self.scrub = scrub; self.now = now
     }
 
     struct BadChange: Error { var message: String }
@@ -240,9 +244,24 @@ struct Picture {
         .init("C31", "Wide, no data, 40 mm", .watch40, .complication(.wide), Sample(data: .none)),
     ]
 
+    /// The App Store's screenshots, for `bin/ui-board --app-store`. They aren't on the board. The ID is
+    /// the file's name in `ios/AppStore/screenshots`, and the numbers are their order in the store.
+    static let store: [Picture] = [("iphone-medium", Device.mediumPhone), ("iphone-large", .largePhone)].flatMap { folder, device in [
+        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
+        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
+        Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
+        Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),
+    ] } + [
+        Picture("watch/1-current", "Current page", .watch45, .watchPage(0)),
+        Picture("watch/2-water", "Water page", .watch45, .watchPage(1)),
+        Picture("watch/3-ahead", "Current page, scrubbed ahead", .watch45, .watchPage(0), scrub: 6),
+    ]
+
     var surface: Surface {
         switch drawing {
-        case .screen: .screens
+        case .screen, .widgets: .screens
         case .home: .home
         case .lock: .lock
         case .activity: .activities
@@ -257,7 +276,7 @@ struct Picture {
         switch drawing {
         case .screen(let s): s == .liveSummary || s == .bay
         case .home(_, let look), .complication(_, let look): look != .color
-        case .lock, .activity: true
+        case .lock, .activity, .widgets: true
         case .watchPage(_, let alwaysOn): alwaysOn
         }
     }
@@ -274,6 +293,7 @@ struct Picture {
         }
         switch device {
         case .smallPhone: s.append("Small iPhone")
+        case .mediumPhone: s.append("Medium iPhone")
         case .largePhone: s.append("Large iPhone")
         case .watch40: s.append("40 mm")
         case .watch45: s.append("45 mm")

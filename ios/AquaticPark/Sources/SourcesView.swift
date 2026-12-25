@@ -25,6 +25,12 @@ struct SourcesView: View {
                     if let at = store.updatedAt {
                         Text(FooterText.text(updatedAt: at, offline: store.offline, now: AppClock.now()) + " from the Aquatic Park API.")
                     }
+                } footer: {
+                    Text(About.credits)
+                }
+                Section {
+                    Link("Privacy policy", destination: About.privacyURL)
+                    Link("Support", destination: About.supportURL)
                 }
             }
             .navigationTitle("Data sources")

@@ -157,7 +157,7 @@ struct ConditionsWidgetView: View {
         HStack(spacing: 4) {
             arrow(size: 18)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(g.speedText ?? "No current data").font(speed)
+                Text(g.speedOrNoData).font(speed)
                 if let name = g.kindAfterSpeed { Text(name).font(kind) }
             }
         }

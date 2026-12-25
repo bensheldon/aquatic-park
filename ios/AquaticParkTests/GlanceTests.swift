@@ -44,8 +44,10 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(g.kindAfterSpeed, "building flood")
         g.current = 0; g.kind = "Slack"
         XCTAssertEqual(g.speedText, "0.0 kt"); XCTAssertEqual(g.kindAfterSpeed, "slack")
+        XCTAssertEqual(g.speedOrNoData, "0.0 kt")
         g.current = nil
         XCTAssertNil(g.kindAfterSpeed)
+        XCTAssertEqual(g.speedOrNoData, "No data")
     }
 
     func testAtSlackTheNextEventIsThePeakNotTheSameSlack() {

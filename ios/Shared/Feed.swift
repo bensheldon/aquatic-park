@@ -25,6 +25,15 @@ struct ProviderSource: Equatable, Sendable, Identifiable {
 }
 
 
+/// What the App Store and the sources' licenses need the app to show, in the list of sources.
+enum About {
+    /// Open-Meteo's license (CC BY 4.0) asks for credit and both links.
+    static let credits: AttributedString = try! AttributedString(markdown: "Air quality by [Open-Meteo.com](https://open-meteo.com/) "
+        + "([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with Copernicus Atmosphere Monitoring Service data.")
+    static let privacyURL = URL(string: "https://bensheldon.github.io/aquatic-park/privacy")!
+    static let supportURL = URL(string: "https://bensheldon.github.io/aquatic-park/support")!
+}
+
 /// The app and its widgets share data through this App Group: the saved API responses and the
 /// °F/°C choice.
 enum AppGroup {
