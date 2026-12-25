@@ -26,7 +26,7 @@ How it's fetched, following the Data rules in [`ios/BEHAVIOR.md`](../../ios/BEHA
 - It sends the saved ETag and Last-Modified, so unchanged data costs a `304` with no body.
 - The last good response is saved on disk. It shows right after a restart and while the API can't be reached. A response that can't be read never replaces it.
 - The API holds about 3 days of predictions, so the charts keep working offline until those run out. A value with no data for the current time disappears rather than repeating the last one.
-- A "safe" status from before yesterday counts as unknown (gray dot). Any other status is a beach warning, also one the app doesn't know, except "unknown" and "not sampled", which count as no status. A beach warning stays in effect until the city changes it, as in the iPhone app.
+- A "safe" status from before yesterday counts as unknown (gray icon). Any other status is a beach warning, also one the app doesn't know, except "unknown" and "not sampled", which count as no status. A beach warning stays in effect until the city changes it, as in the iPhone app.
 
 The bottom-right corner of the info bar says when something is wrong. It shows the first of these that applies:
 

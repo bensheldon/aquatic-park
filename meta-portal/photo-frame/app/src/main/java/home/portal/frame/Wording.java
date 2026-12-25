@@ -17,15 +17,18 @@ final class Wording {
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");
   private static final ZoneId SF_ZONE = ZoneId.of("America/Los_Angeles");
 
+  /** What stands before a status: the iPhone app's icons for water and air quality, or a plain dot. */
+  enum Icon { WATER, AIR, DOT }
+
   /**
-   * A status in the water column: a value, a gray detail on the line below, and the colors of its dot
-   * and value. A beach warning also has its age, in gray after the value.
+   * A status in the water column: a value, a gray detail on the line below, its icon, and the colors of
+   * its icon and value. A beach warning also has its age, in gray after the value.
    */
   static final class Status {
-    final String value, age, detail; final int dot, color;
-    Status(String value, String detail, int dot, int color) { this(value, "", detail, dot, color); }
-    Status(String value, String age, String detail, int dot, int color) {
-      this.value = value; this.age = age; this.detail = detail; this.dot = dot; this.color = color;
+    final Icon icon; final String value, age, detail; final int iconColor, color;
+    Status(Icon icon, String value, String detail, int iconColor, int color) { this(icon, value, "", detail, iconColor, color); }
+    Status(Icon icon, String value, String age, String detail, int iconColor, int color) {
+      this.icon = icon; this.value = value; this.age = age; this.detail = detail; this.iconColor = iconColor; this.color = color;
     }
   }
 
@@ -64,17 +67,18 @@ final class Wording {
 
   /**
    * The beach warning in effect, in words, or null without one: "Unsafe", "as of today" after it, and
-   * the reason below. A status this app doesn't know has no reason.
+   * the reason below. A status this app doesn't know has no reason. Only "Unsafe" has the
+   * water quality icon: the others don't say it's about the water.
    */
   static Status warning(Conditions c, long now) {
     String w = c.warningAt(now);
     if (w == null) return null;
     String age = asOf(c.cityStatusDate, now);
     switch (w) {
-      case "posted": return new Status("Unsafe", age, "‘No Swimming’ signs posted", Palette.AMBER, Palette.AMBER);
-      case "discharge": return new Status("Unsafe", age, "Sewage discharge", Palette.RED, Palette.RED);
-      case "closed": return new Status("Closed", age, "Beach warning", Palette.RED, Palette.RED);
-      default: return new Status("Beach warning", "", age, Palette.AMBER, Palette.AMBER);
+      case "posted": return new Status(Icon.WATER, "Unsafe", age, "‘No Swimming’ signs posted", Palette.AMBER, Palette.AMBER);
+      case "discharge": return new Status(Icon.WATER, "Unsafe", age, "Sewage discharge", Palette.RED, Palette.RED);
+      case "closed": return new Status(Icon.DOT, "Closed", age, "Beach warning", Palette.RED, Palette.RED);
+      default: return new Status(Icon.DOT, "Beach warning", "", age, Palette.AMBER, Palette.AMBER);
     }
   }
 
@@ -99,8 +103,8 @@ final class Wording {
     // "<10" is below what the test can measure. With a warning above it there's no room for "under".
     String shown = value.startsWith("<") && !warned ? "under " + value.substring(1).trim() : value;
     String ago = ago(date, now);
-    int dot = color != 0 ? color : safe ? Palette.GREEN : Palette.SECONDARY;
-    return new Status(shown + " MPN", (ago == null ? "" : ago + " · ") + source, dot,
+    int iconColor = color != 0 ? color : safe ? Palette.GREEN : Palette.SECONDARY;
+    return new Status(Icon.WATER, shown + " MPN", (ago == null ? "" : ago + " · ") + source, iconColor,
         color != 0 ? color : safe ? Palette.GREEN : Palette.PRIMARY);
   }
 
@@ -112,8 +116,8 @@ final class Wording {
     Float v = Conditions.valueAt(c.airQuality, now);
     if (v == null) return null;
     int aqi = Math.round(v), color = Palette.aqi(aqi);
-    if (aqi < 51 && c.warningAt(now) != null) return new Status("AQI " + aqi, "", color, Palette.PRIMARY);
-    return new Status("AQI " + aqi, category(aqi), color, color);
+    if (aqi < 51 && c.warningAt(now) != null) return new Status(Icon.AIR, "AQI " + aqi, "", color, Palette.PRIMARY);
+    return new Status(Icon.AIR, "AQI " + aqi, category(aqi), color, color);
   }
 
   private static String category(int aqi) {
