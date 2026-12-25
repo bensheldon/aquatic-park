@@ -60,7 +60,7 @@ struct BayMapView: View {
                 if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
                 timeStrip
             }
-            .backToNowBar(traveling: traveling) { scrollStrip(to: AppClock.now()) }
+            .backToNowBar(traveling: traveling, time: time) { scrollStrip(to: AppClock.now()) }
             .navigationTitle("Bay currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)

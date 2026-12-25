@@ -141,6 +141,8 @@ struct DisableScrollToTop: UIViewRepresentable {
 /// showing or hiding the tab bar never resizes the view.
 struct BackToNowBar: ViewModifier {
     let traveling: Bool
+    /// The time on screen, which decides where the icon points.
+    let time: Date
     let action: () -> Void
     /// Tab bar + home indicator, measured while the tab bar shows. Shared across tabs, so a tab
     /// first opened mid–time travel (tab bar already hidden) still reserves the right space.
@@ -167,7 +169,7 @@ struct BackToNowBar: ViewModifier {
                 // Only in the view while traveling, so VoiceOver and UI tests see it only then.
                 if traveling {
                     Button(action: action) {
-                        Label("Back to now", systemImage: "arrow.uturn.backward")
+                        Label("Back to now", systemImage: BackToNow.symbol(showing: time, now: AppClock.now()))
                             .font(.system(size: 15, weight: .semibold))
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .background(.ultraThinMaterial, in: Capsule())
@@ -198,8 +200,8 @@ extension BackToNowBar {
 }
 
 extension View {
-    func backToNowBar(traveling: Bool, action: @escaping () -> Void) -> some View {
-        modifier(BackToNowBar(traveling: traveling, action: action))
+    func backToNowBar(traveling: Bool, time: Date, action: @escaping () -> Void) -> some View {
+        modifier(BackToNowBar(traveling: traveling, time: time, action: action))
     }
 }
 
