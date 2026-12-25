@@ -81,7 +81,7 @@ def draw(device, only, out, keep, changes = [])
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
     abort File.read(error) if File.exist?(error)
-    ready = Dir[File.join(out, "*.ready")].find { |f| File.read(f) == device }
+    ready = Dir[File.join(out, "*.ready")].find { |f| marker(f) == device }
     if ready
       photograph(udid, ready.sub(/ready\z/, "png"))
       File.delete(ready)
@@ -93,6 +93,13 @@ def draw(device, only, out, keep, changes = [])
   end
 ensure
   Open3.capture2e("xcrun", "simctl", "shutdown", udid) if udid && state == "Shutdown" && !keep
+end
+
+# The device that a marker file names, or nil if another simulator's thread has just deleted it.
+def marker(file)
+  File.read(file)
+rescue Errno::ENOENT
+  nil
 end
 
 # Takes screenshots until two in a row are the same, so nothing is still moving.
