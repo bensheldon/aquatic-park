@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The watch's water and air quality complication (ios/BEHAVIOR.md, "Watch").
+/// The water and air quality on the watch's complication and the rectangular lock screen widget (ios/BEHAVIOR.md, "Watch" and "Widgets").
 final class WaterAirTests: XCTestCase {
     /// Noon in San Francisco on December 24, 2026.
     private func glance(sample: String? = "2026-12-21", value: String = "52", over: Bool = false, warning: BeachWarning? = nil, aqi: Int? = 38) -> Glance {
@@ -54,6 +54,31 @@ final class WaterAirTests: XCTestCase {
         XCTAssertTrue(WaterAir.spoken(glance(sample: "2026-12-23")).contains("sampled 1 day ago"))
         XCTAssertEqual(WaterAir.spoken(glance(sample: "2026-12-12")), "No recent water quality, last sampled 12 days ago, Air quality index 38, good")
         XCTAssertTrue(WaterAir.spoken(glance(sample: nil, aqi: nil)).contains("No water quality"))
+    }
+
+    func testOneLineHasTheValueAndItsAge() {
+        func line(_ g: Glance) -> String { WaterAir(g).water.line }
+        XCTAssertEqual(line(glance()), "52 · 3d ago")
+        XCTAssertEqual(line(glance(warning: .posted)), "Unsafe · today", "the warning takes the count's place")
+        XCTAssertEqual(line(glance(sample: "2026-12-12")), "– 12d ago", "too old to show its count")
+        XCTAssertEqual(line(glance(sample: nil)), "–")
+        XCTAssertEqual(WaterAir(glance()).air.line, "38")
+    }
+
+    func testOnlyMissingDataLeavesOutTheLine() {
+        XCTAssertFalse(WaterAir(glance(sample: nil, aqi: nil)).hasData)
+        XCTAssertTrue(WaterAir(glance(sample: "2026-12-12", aqi: nil)).hasData, "an old sample's age still shows")
+        XCTAssertTrue(WaterAir(glance(sample: nil)).hasData)
+    }
+
+    func testVoiceOverSaysTheCurrentThenTheWaterAndAirWithAnyWarningOnceAndFirst() {
+        XCTAssertTrue(glance().spokenWithWaterAir.hasPrefix("Building flood at 1.3 kt, next: Max flood"))
+        XCTAssertTrue(glance().spokenWithWaterAir.hasSuffix(", Water quality 52 MPN, good, sampled 3 days ago, Air quality index 38, good"))
+        let warned = glance(warning: .discharge).spokenWithWaterAir
+        XCTAssertTrue(warned.hasPrefix("Beach warning: Unsafe, sewage discharge, as of today, Building flood"))
+        XCTAssertEqual(warned.components(separatedBy: "Beach warning").count, 2)
+        XCTAssertTrue(warned.hasSuffix(", Air quality index 38, good"))
+        XCTAssertFalse(warned.contains("52"))
     }
 
     func testLongCountsAreInThousands() {

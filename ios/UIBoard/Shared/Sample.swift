@@ -3,7 +3,7 @@ import Foundation
 /// The conditions a picture shows. `json` makes them into the API's `v1/latest.json`, so the real
 /// parser reads them. All of it is made up.
 struct Sample: Equatable {
-    enum Current: String, CaseIterable { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", slack = "Slack" }
+    enum Current: String, CaseIterable { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", buildingFlood = "Building flood", slack = "Slack" }
     enum Water: String, CaseIterable { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
     enum Beach: String, CaseIterable { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
     enum Air: String, CaseIterable { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
@@ -24,7 +24,7 @@ struct Sample: Equatable {
     /// Slacks and peaks, 3.1 hours apart, placed so that the current is in the right phase now.
     private var events: [(t: Date, type: String, v: Double)] {
         // Hours from now to a slack that an ebb follows.
-        let slack: Double = switch current { case .buildingEbb: -1.9; case .maxFlood: 3.1; case .dyingFlood: 1.1; case .slack: 0 }
+        let slack: Double = switch current { case .buildingEbb: -1.9; case .maxFlood: 3.1; case .dyingFlood: 1.1; case .buildingFlood: -8.1; case .slack: 0 }
         let floods = [1.9, 2.4], ebbs = [-2.7, -1.6]
         return (-28...76).map { k in
             let kind = ((k % 4) + 4) % 4, turn = ((k / 4) % 2 + 2) % 2

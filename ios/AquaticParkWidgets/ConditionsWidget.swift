@@ -121,34 +121,75 @@ struct ConditionsWidgetView: View {
         .accessibilityLabel(g.accessibilitySummary)
     }
 
+    /// The speed and kind on one line, the next slack or peak, then the water and air quality.
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                arrow(size: 18)
-                Text(g.speedText ?? "No data").font(.headline).layoutPriority(1)
-                if let warning = g.warning {
-                    Spacer(minLength: 2)
-                    // The triangle and the word, since the system's tint hides colors.
-                    HStack(spacing: 2) {
-                        Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
-                        Text(warning.short)
-                    }
-                    .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            // The kind gets smaller before the speed does, so "building flood" fits the smallest iPhones.
+            ViewThatFits(in: .horizontal) {
+                speedAndKind(.headline, .subheadline)
+                speedAndKind(.headline, .footnote)
+                speedAndKind(.system(size: 16, weight: .semibold), .system(size: 12))
+                speedAndKind(.system(size: 14, weight: .semibold), .system(size: 11))
+            }
+            if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary).minimumScaleFactor(0.7) }
+            let quality = WaterAir(g)
+            if quality.hasData {
+                // Where it doesn't all fit, "AQI" gives way to its icon alone, then the text gets smaller. The age always stays.
+                ViewThatFits(in: .horizontal) {
+                    waterAndAir(quality, .caption, aqi: true)
+                    waterAndAir(quality, .caption, aqi: false)
+                    waterAndAir(quality, .system(size: 11), aqi: false)
+                    waterAndAir(quality, .system(size: 10), aqi: false)
+                    waterAndAir(quality, .system(size: 9), aqi: false)
                 }
             }
-            HStack(spacing: 4) {
-                Text(g.kind ?? "Current").font(.subheadline).layoutPriority(1)
-                // The warning's age, right under it.
-                if g.warning != nil, let age = BeachStatus.shortAge(g.beach.days) {
-                    Spacer(minLength: 2)
-                    Text(age).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                }
-            }
-            if let next = g.nextText { Text(next).font(.subheadline).foregroundStyle(.secondary) }
         }
+        .lineLimit(1)
+        // The three lines fill the widget at the default text size, so a bigger one has no room.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(g.accessibilitySummary)
+        .accessibilityLabel(g.spokenWithWaterAir)
+    }
+
+    /// "2.3 kt dying ebb" after the arrow.
+    private func speedAndKind(_ speed: Font, _ kind: Font) -> some View {
+        HStack(spacing: 4) {
+            arrow(size: 18)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(g.speedText ?? "No current data").font(speed)
+                if let name = g.kindAfterSpeed { Text(name).font(kind) }
+            }
+        }
+    }
+
+    private func waterAndAir(_ q: WaterAir, _ font: Font, aqi: Bool) -> some View {
+        HStack(spacing: 6) {
+            half(q.water, QualitySymbol.water)
+            half(q.air, QualitySymbol.air, label: aqi && q.air.text != nil ? "AQI " : "")
+        }
+        .font(font.weight(.medium))
+    }
+
+    /// The icon and value. As on the watch, a bad result is cut out of a fill, so it stands out in one color.
+    @ViewBuilder private func half(_ h: WaterAir.Half, _ symbol: String, label: String = "") -> some View {
+        let full = renderingMode == .fullColor
+        let content = HStack(spacing: 2) {
+            if h.warning {
+                Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
+            } else {
+                QualityIcon(symbol: symbol, color: full && !h.bad ? h.color : .primary)
+            }
+            Text(label + h.line)
+        }
+        if h.bad {
+            content.padding(.horizontal, 4)
+                .blendMode(.destinationOut)
+                .background { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(full ? h.color : .white) }
+                .compositingGroup()
+        } else {
+            content.foregroundStyle(h.text == nil ? .secondary : .primary)
+        }
     }
 
     /// One line above the clock: "1.3 kt flood · slack 3:40 pm", with any beach warning first.
