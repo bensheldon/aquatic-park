@@ -1,6 +1,6 @@
 {
   "source": "nws-observations",
-  "lastSuccess": "2026-12-25T14:56:01Z",
+  "lastSuccess": "2026-12-25T15:56:12Z",
   "lastError": {
     "at": "2026-12-22T18:56:18Z",
     "message": "500 from api.weather.gov"
