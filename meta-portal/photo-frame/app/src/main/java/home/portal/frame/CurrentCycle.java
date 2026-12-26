@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Where the current is between slack and its peak: its name ("building ebb") and how its arrow is
- * drawn. The same rules as the iPhone app's ios/Shared/CurrentTilt.swift.
+ * drawn. The same rules as the iPhone app's ios/Shared/Models/CurrentTilt.swift.
  */
 final class CurrentCycle {
   /** Toward a peak (building) or toward slack, how far through that stretch (0 to 1), and its peak if known. */

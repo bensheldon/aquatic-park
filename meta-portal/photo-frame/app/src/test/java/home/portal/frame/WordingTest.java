@@ -7,7 +7,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
 
-/** The words and colors in the water column and the weather header (as in ios/Shared/BeachStatus.swift). */
+/** The words and colors in the water column and the weather header (as in ios/Shared/Models/BeachStatus.swift). */
 public class WordingTest {
   private static final long NOW = ConditionsTest.NOW;
 
