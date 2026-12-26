@@ -2,8 +2,7 @@ import SwiftUI
 import XCTest
 @testable import AquaticPark
 
-/// The city's beach status: its wording, its age, and when a sample may be called good
-/// (ios/BEHAVIOR.md, "Words").
+/// The city's beach status: its wording, its age, and when a sample may be called good.
 final class BeachStatusTests: XCTestCase {
     private let now = ISO8601DateFormatter().date(from: "2026-12-24T20:00:00Z")!
     private func status(_ s: String?, _ date: String? = "2026-12-24", at time: Date? = nil) -> BeachStatus {

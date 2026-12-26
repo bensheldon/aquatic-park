@@ -190,6 +190,7 @@ struct ScheduleOccurrence: Equatable, Hashable, Identifiable {
 }
 
 /// The saved swim sessions: JSON in the App Group, so the widget extension can read them too.
+/// Uninstalling the app deletes them, because iOS removes the App Group with the last app in it.
 enum Schedules {
     // The saved key stays "swimSessions" so schedules saved by earlier builds load.
     static let key = "swimSessions"
@@ -230,7 +231,8 @@ struct ScheduleAlert: Equatable {
     var hours: Int
     /// When it should appear, or nil for now.
     var startAt: Date?
-    /// When the app ends it: when the next entry appears, or 8 hours after it appears.
+    /// When the app ends it: when the next entry appears, or 8 hours after it appears. iOS can't
+    /// schedule an end, so the app ends it the next time it runs after this.
     var endAt: Date
     /// It appears on a day before the swim's, so it shows the swim's day.
     var otherDay: Bool

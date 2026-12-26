@@ -10,8 +10,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * What the info bar and the current sidebar say, in the iPhone app's words (ios/BEHAVIOR.md). Kept
- * apart from the drawing so unit tests can check it.
+ * What the info bar and the current sidebar say, in the iPhone app's words
+ * (ios/Shared/BeachStatus.swift and CurrentTilt.swift). Kept apart from the drawing so unit tests
+ * can check it.
  */
 final class Wording {
   private static final TimeZone SF = TimeZone.getTimeZone("America/Los_Angeles");

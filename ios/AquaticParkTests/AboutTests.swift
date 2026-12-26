@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The privacy policy, support, credits and privacy manifest (ios/BEHAVIOR.md).
+/// The privacy policy, support, credits and privacy manifest.
 final class AboutTests: XCTestCase {
     func testThePrivacyPolicyAndSupportAreOnTheWebsite() {
         let site = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as! String

@@ -63,7 +63,8 @@ final class DashboardStore {
 
     /// A refresh that the user asked for, by tapping the selected tab again. "Loading" stays at
     /// least 0.8 seconds, so it's visible even when the server answers at once. If the API can't
-    /// be reached, "Offline" shows for 3 seconds instead.
+    /// be reached, "Offline" shows for 3 seconds instead. No UI test can see the turning arrow: XCUITest
+    /// waits for animations to finish before it returns from a tap.
     func refreshForUser() async {
         if userRefresh != .idle { return }
         userRefresh = .loading

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The time the user has scrolled the charts to. All tabs share it, so switching tabs keeps it.
-/// The rules are in ios/BEHAVIOR.md under "Time and Back to now".
+/// The tab bar is hidden during time travel, so no UI test can check that.
 @MainActor @Observable
 final class Scrub {
     /// A time more than 2 minutes from now counts as time travel. The marker turns amber, and
@@ -57,7 +57,9 @@ final class Scrub {
 }
 
 extension Temperature {
-    /// "Forecast 54°F" for a time still ahead, or just "54°F" for now and earlier.
+    /// "Forecast 54°F" for a time still ahead, or just "54°F" for now and earlier. The app never says
+    /// "measured" or "observed", because it makes no claim about where a value came from: only times
+    /// ahead get a word, "Forecast".
     static func text(_ f: Double, digits: Int = 0, fahrenheit: Bool, ahead: Bool) -> String {
         (ahead ? "Forecast " : "") + degrees(f, digits: digits, fahrenheit: fahrenheit)
     }

@@ -1,6 +1,6 @@
 import XCTest
 
-/// The schedule editor's rules from ios/BEHAVIOR.md. These tests never save, so they leave the
+/// The schedule editor. These tests never save, so they leave the
 /// simulator's own schedules alone.
 final class ScheduleEditorUITests: XCTestCase {
     var app: XCUIApplication!

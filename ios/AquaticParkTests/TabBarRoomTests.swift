@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The room kept for the tab bar (ios/BEHAVIOR.md, "Time and Back to now").
+/// The room kept for the tab bar.
 final class TabBarRoomTests: XCTestCase {
     func testAClosedDuoKeepsOnlyTheHomeIndicatorsRoom() {
         let atSide = TabBarRoom.isAtSide(leading: 0, trailing: 84)

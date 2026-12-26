@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The water and air quality on the watch's complication and the rectangular lock screen widget (ios/BEHAVIOR.md, "Watch" and "Widgets").
+/// The water and air quality on the watch's complication and the rectangular lock screen widget.
 final class WaterAirTests: XCTestCase {
     /// Noon in San Francisco on December 24, 2026.
     private func glance(sample: String? = "2026-12-21", value: String = "52", over: Bool = false, warning: BeachWarning? = nil, aqi: Int? = 38) -> Glance {

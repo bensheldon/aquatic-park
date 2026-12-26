@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import AquaticPark
 
-/// The summary under the webcam (ios/BEHAVIOR.md, "Webcam").
+/// The summary under the webcam.
 final class ConditionsSummaryTests: XCTestCase {
     private var cal: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = sfTimeZone; return c }()
     private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
