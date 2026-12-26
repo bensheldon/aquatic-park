@@ -197,7 +197,7 @@ struct DashboardView: View {
                         // "Updated …" is about now, so it goes during time travel, like the tab bar.
                         if !traveling { footer }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, 8)
                 }
                 .refreshable { await store.refresh() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }

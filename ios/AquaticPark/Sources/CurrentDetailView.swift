@@ -65,7 +65,10 @@ struct CurrentDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // The top of the first box. The current chart or the values below draw the rest of it.
             header(time)
+                .padding(.horizontal, BoxStyle.padding)
+                .box(.top, top: 2, bottom: 12)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { toggleNow() }
             if panel == .conditions {
@@ -75,12 +78,21 @@ struct CurrentDetailView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         // The values at the selected time, one per line, then the chart.
                         conditionsReadout
+                            .padding(.horizontal, BoxStyle.padding)
+                            // Room for the box's bottom corners when there's no data.
+                            .frame(maxWidth: .infinity, minHeight: 12, alignment: .top)
+                            // The chart shrinks to fit, never the values.
+                            .fixedSize(horizontal: false, vertical: true)
+                            // At least 24 points above the chart: 8 in each box and the gap between them.
+                            .box(.bottom, top: 1, bottom: 8)
                         // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
                         // every tab with a sideways scroll. Up to 290 points, shrinking to fit.
                         Spacer(minLength: 0)
                         timePanel
                             .frame(minHeight: 120, maxHeight: 290)
                             .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                            // The hours are under the box.
+                            .box(top: BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
                     }
                     .frame(height: geo.size.height, alignment: .top)
                 }
@@ -90,7 +102,7 @@ struct CurrentDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, BoxStyle.margin)
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
         .navigationTitle(panel == .tide ? "Current and tide" : panel == .weather ? "Current and weather" : panel == .conditions ? "Weather and water" : "Current and water")
@@ -128,6 +140,7 @@ struct CurrentDetailView: View {
     @ViewBuilder private func currentAndPanel(panelHeight: CGFloat) -> some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
+                .box(.bottom, top: 1, coversCorners: true)
             // The current always shows; the panel below switches between tide, weather and water.
             VStack(alignment: .leading, spacing: 6) {
                 // Same header row and height for every panel, so switching tabs moves nothing.
@@ -143,6 +156,7 @@ struct CurrentDetailView: View {
                     panelReadout
                 }
                 .frame(height: 22)
+                .padding(.horizontal, BoxStyle.padding)
                 Group {
                     if panel == .water {
                         VStack(spacing: 6) {
@@ -156,6 +170,8 @@ struct CurrentDetailView: View {
                 .frame(height: panelHeight)
                 .clipped()
             }
+            // Fills all but a gap of the 12 points under the current's box. The hours are under the box.
+            .box(top: 12 - BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
     }
 
     /// The water and weather values at the selected time, one per line: the water first, then the air.
@@ -552,10 +568,13 @@ struct CurrentDetailView: View {
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
             // The time's top level with the top of the current's speed.
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 0) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
+                    // Never a second line, which would move the chart: "12:10 AM" beside "building flood" just
+                    // fits on a small iPhone.
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
-                Spacer()
+                Spacer(minLength: 4)
                 // The water and weather tab leaves the current to the Current tab.
                 if panel != .conditions {
                     // The tab bar's arrow, tilted for where the current is in its cycle at the selected time.

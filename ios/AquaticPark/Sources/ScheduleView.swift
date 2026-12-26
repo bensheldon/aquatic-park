@@ -81,9 +81,9 @@ struct ScheduleView: View {
         } else {
             let upcoming = upcoming(now: now)
             List {
-                // One list: each swim, with its schedule and conditions. Tapping one edits its session.
-                Section {
-                    ForEach(upcoming) { o in
+                // A box for each swim, with its schedule and conditions. Tapping one edits its session.
+                ForEach(upcoming) { o in
+                    Section {
                         Button { editing = o.session } label: {
                             ScheduleRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days), now: now), now: now, fahrenheit: fahrenheit)
                         }
@@ -100,6 +100,7 @@ struct ScheduleView: View {
                     }
                 }
             }
+            .listSectionSpacing(BoxStyle.gap)
         }
     }
 

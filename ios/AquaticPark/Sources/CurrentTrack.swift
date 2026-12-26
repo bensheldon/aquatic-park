@@ -21,6 +21,18 @@ enum CurrentLayout {
     /// chart isn't too short. `available` is the room for both.
     static func panelHeight(available: CGFloat) -> CGFloat { min(160, (available * 0.3).rounded()) }
 
+    /// Where a time label on the left starts: at the box's padding, or nearer the edge where a wide one
+    /// would run into the chart or a peak's labels. `peaks`: each ebb peak's `x` and `y` in the chart.
+    static func timeLabelX(width: CGFloat, y: CGFloat, ebbPeaks peaks: [CGPoint]) -> CGFloat {
+        // A peak's labels can be held inside the chart, 14 points from the peak.
+        let near = peaks.filter { abs($0.y - y) < 2 * labelsReach + 7 }.map { $0.x - labelsWidth }
+        let end = min(gutter, near.min() ?? gutter) - 3
+        return max(0, min(BoxStyle.padding, end - width))
+    }
+
+    /// From a peak to the far side of its labels.
+    static let labelsWidth: CGFloat = 52
+
     /// Half the height of a peak's two labels, its speed over its time.
     private static let labelsReach: CGFloat = 14
 
@@ -71,9 +83,12 @@ struct CurrentTrack: View, Equatable {
 
         // Time labels every 6 h in the left gutter; day lines across.
         let axis = TimeAxis(range: first.t...last.t, left: 0, right: 1)
+        let ebbPeaks = events.filter { $0.type != "slack" && $0.v < 0 }.map { CGPoint(x: x($0.v), y: y($0.t)) }
         for (t, hr) in axis.hours(where: { $0 % 6 == 0 }) {
+            let label = ctx.resolve(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.secondary))
+            let labelX = CurrentLayout.timeLabelX(width: label.measure(in: CGSize(width: 100, height: 40)).width, y: y(t), ebbPeaks: ebbPeaks)
             if hr == 0 { ctx.hLine(y: y(t), left: gutter, right: w, color: Palette.divider) }
-            ctx.draw(Text(hourTickLabel(t, hr)).font(.system(size: 11)).foregroundStyle(Palette.secondary), at: CGPoint(x: 0, y: y(t)), anchor: .leading)
+            ctx.draw(label, at: CGPoint(x: labelX, y: y(t)), anchor: .leading)
         }
 
         // Filled curve split by sign.
@@ -147,8 +162,8 @@ struct CurrentOverlay: View {
                 ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: mid - dx, y: top - 6), anchor: .bottom)
                 ctx.draw(Text("\(k)").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: mid + dx, y: top - 6), anchor: .bottom)
             }
-            ctx.draw(Text("← Ebb").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: CurrentLayout.gutter, y: 0), anchor: .topLeading)
-            ctx.draw(Text("Flood →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: w, y: 0), anchor: .topTrailing)
+            ctx.draw(Text("← Ebb").font(.system(size: 11)).foregroundStyle(Palette.ebb), at: CGPoint(x: CurrentLayout.gutter + BoxStyle.padding, y: 0), anchor: .topLeading)
+            ctx.draw(Text("Flood →").font(.system(size: 11)).foregroundStyle(Palette.flood), at: CGPoint(x: w - BoxStyle.padding, y: 0), anchor: .topTrailing)
 
             let ny = top + markerY
             let traveling = markerColor != .white
@@ -162,7 +177,7 @@ struct CurrentOverlay: View {
                 var c = ctx
                 c.opacity = labels.opacity
                 c.peakLabels(e, x: x, y: top + labels.y)
-                let gap = Path(CGRect(x: e.v < 0 ? x - 52 : x + 3, y: top + labels.y - 14, width: 49, height: 28))
+                let gap = Path(CGRect(x: e.v < 0 ? x - CurrentLayout.labelsWidth : x + 3, y: top + labels.y - 14, width: 49, height: 28))
                 if CurrentLayout.lineCrosses(labelsAt: labels.y, lineY: markerY) { line.clip(to: gap, options: .inverse) }
                 if CurrentLayout.lineCrosses(labelsAt: labels.y, lineY: nowY - top) { nowLine.clip(to: gap, options: .inverse) }
             }
@@ -251,7 +266,8 @@ struct TideLabels: View {
                 let ex = mid + CGFloat(e.t.timeIntervalSince(marker) / 3600) * pph
                 // A label rides with its high or low. Near the edge it's held in for up to `shift`
                 // points to stay readable, then fades out over the next `fade` points.
-                let edge: CGFloat = 26, shift: CGFloat = 30, fade: CGFloat = 5
+                // The edge leaves room for the box's rounded corners.
+                let edge: CGFloat = 34, shift: CGFloat = 30, fade: CGFloat = 5
                 let over = max(edge - ex, ex - (size.width - edge), 0)
                 guard over < shift + fade else { continue }
                 var c = ctx
