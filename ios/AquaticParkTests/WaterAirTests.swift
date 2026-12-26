@@ -7,6 +7,8 @@ final class WaterAirTests: XCTestCase {
     private func glance(sample: String? = "2026-12-21", value: String = "52", over: Bool = false, warning: BeachWarning? = nil, aqi: Int? = 38) -> Glance {
         var g = Glance.sample
         g.time = ISO8601DateFormatter().date(from: "2026-12-24T20:00:00Z")!
+        // The sample's next events are at the real time plus a while, so give them fixed times too: 1:30 and 2:30 pm.
+        g.next = Event(t: g.time + 5400, type: "flood", v: 2.1); g.nextTide = Event(t: g.time + 9000, type: "H", v: 5.6)
         g.quality = sample.map { CitySample(value: value, date: $0, over: over) }
         g.warning = warning; g.aqi = aqi
         return g
@@ -73,12 +75,13 @@ final class WaterAirTests: XCTestCase {
 
     func testVoiceOverSaysTheCurrentThenTheWaterAndAirWithAnyWarningOnceAndFirst() {
         XCTAssertTrue(glance().spokenWithWaterAir.hasPrefix("Building flood at 1.3 kt, next: Max flood"))
+        XCTAssertTrue(glance().spokenWithWaterAir.contains("1:30"), "the next event's time is fixed")
         XCTAssertTrue(glance().spokenWithWaterAir.hasSuffix(", Water quality 52 MPN, good, sampled 3 days ago, Air quality index 38, good"))
         let warned = glance(warning: .discharge).spokenWithWaterAir
         XCTAssertTrue(warned.hasPrefix("Beach warning: Unsafe, sewage discharge, as of today, Building flood"))
         XCTAssertEqual(warned.components(separatedBy: "Beach warning").count, 2)
         XCTAssertTrue(warned.hasSuffix(", Air quality index 38, good"))
-        XCTAssertFalse(warned.contains("52"))
+        XCTAssertFalse(warned.contains("52 MPN"))
     }
 
     func testLongCountsAreInThousands() {
