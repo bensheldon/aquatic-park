@@ -46,7 +46,7 @@ targets:
       - path: ../AquaticParkWatchWidgets
         excludes: [Info.plist, "*.entitlements"]
       - path: ../Shared
-        excludes: [ScheduleActivity.swift]
+        excludes: [Models/ScheduleActivity.swift]
       - ../AquaticPark/Resources/Assets.xcassets
     settings:
       base:
