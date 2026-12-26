@@ -52,4 +52,58 @@ import XCTest
         XCTAssertGreaterThan(try XCTUnwrap(store.current.last?.t), end, "the day loaded")
         XCTAssertTrue(store.skyCover.starts(with: before))
     }
+
+    func testAJumpLoadsEveryDayInBetween() async {
+        (24...29).forEach { publish(12, $0) }
+        let loaded = await store.load(through: sf(12, 29, 14))
+        XCTAssertTrue(loaded)
+        XCTAssertGreaterThanOrEqual(store.current.last?.t ?? .distantPast, sf(12, 29, 14))
+        let gaps = zip(store.current, store.current.dropFirst()).filter { $1.t.timeIntervalSince($0.t) != 3600 }
+        XCTAssertTrue(gaps.isEmpty)
+    }
+
+    func testAJumpLoadsNothingIfADayInBetweenIsMissing() async {
+        [24, 25, 27, 28].forEach { publish(12, $0) }
+        let before = store.current
+        let loaded = await store.load(through: sf(12, 28, 14))
+        XCTAssertFalse(loaded)
+        XCTAssertEqual(store.current, before)
+    }
+
+    func testACanceledJumpLoadsNothing() async {
+        (24...28).forEach { publish(12, $0) }
+        let before = store.current, store = store!, t = sf(12, 28, 14)
+        let jump = Task { await store.load(through: t) }
+        jump.cancel()
+        let loaded = await jump.value
+        XCTAssertFalse(loaded)
+        XCTAssertEqual(store.current, before)
+    }
+
+    func testAJumpWorksOfflineWithSavedDays() async {
+        (24...26).forEach { publish(12, $0) }
+        for (file, json) in StubServer.files { ResponseCache.store("https://example.com/v1/days/\(file)", json) }
+        StubServer.files = [:]
+        let loaded = await store.load(through: sf(12, 26, 14))
+        XCTAssertTrue(loaded)
+    }
+
+    func testARefreshKeepsTheDaysLoadedAhead() async {
+        (24...28).forEach { publish(12, $0) }
+        let loaded = await store.load(through: sf(12, 28, 14)), end = store.current.last?.t
+        XCTAssertTrue(loaded)
+        // Now latest.json is there too, and ends on Dec 24.
+        let curve = hourly(from: sf(12, 22), to: sf(12, 24, 12)) { _ in 2 }.map { ["t": ISO8601DateFormatter().string(from: $0.t), "v": $0.v] as [String: Any] }
+        StubServer.files["latest.json"] = try! JSONSerialization.data(withJSONObject: ["current": ["curve": curve]])
+        await store.refresh()
+        XCTAssertEqual(store.current.first?.v, 2, "it refreshed")
+        XCTAssertEqual(store.current.last?.t, end)
+    }
+
+    func testTheDaysToLoadCountOnTheCalendar() {
+        // Daylight saving time starts on Mar 14, 2027.
+        XCTAssertEqual(DayFeed.days(from: sf(3, 13, 6), through: sf(3, 16, 0)), ["2027-03-13", "2027-03-14", "2027-03-15", "2027-03-16"])
+        XCTAssertEqual(DayFeed.days(from: sf(3, 13, 23), through: sf(3, 14, 5)), ["2027-03-14"], "a day file starts at noon the day before")
+        XCTAssertEqual(DayFeed.days(from: sf(3, 13, 6), through: sf(3, 13, 5)), [])
+    }
 }

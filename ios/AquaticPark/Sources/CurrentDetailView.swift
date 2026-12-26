@@ -12,16 +12,20 @@ struct CurrentDetailView: View {
     let scrub: Scrub
     /// Which panel sits under the current; chosen by the tab bar.
     let panel: Panel
+    /// iOS keeps the other tabs' views running. Only the one on screen may set the shared time: another's
+    /// clock would put it back to now while the user scrolls.
+    let isShown: Bool
 
     /// The time shown. Derived from whichever scroll view is moving.
     /// This screen's own copy of the time, so hidden tabs don't redraw on every frame while another
     /// tab scrubs. It's written through to the shared Scrub, and picked up from it on appear.
     @State private var localTime: Date
 
-    init(store: DashboardStore, scrub: Scrub, panel: Panel) {
+    init(store: DashboardStore, scrub: Scrub, panel: Panel, isShown: Bool) {
         self.store = store
         self.scrub = scrub
         self.panel = panel
+        self.isShown = isShown
         // Start from the shared time. The charts' onAppear runs before this view's, so starting
         // from now would overwrite a time that the user had selected.
         _localTime = State(initialValue: scrub.timeToShow)
@@ -29,7 +33,7 @@ struct CurrentDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     private var time: Date {
         get { localTime }
-        nonmutating set { localTime = newValue; scrub.select(newValue) }
+        nonmutating set { localTime = newValue; if isShown { scrub.select(newValue) } }
     }
     @State private var currentScroll = ScrollPosition()
     /// Where each scroll view actually is. What's drawn over a track (labels, dot) follows its own
@@ -56,6 +60,15 @@ struct CurrentDetailView: View {
         nonmutating set { scrub.returnTo = newValue }
     }
 
+    /// The day the user tapped, while the days up to it load.
+    @State private var pickedDay: Date?
+    @State private var picking: Task<Void, Never>?
+    /// Where to go on that day, once it has loaded.
+    @State private var arrival: Date?
+    /// How far each scroll view can scroll.
+    @State private var currentEnd: CGFloat = 0
+    @State private var tideEnd: CGFloat = 0
+
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
 
@@ -64,6 +77,47 @@ struct CurrentDetailView: View {
     private var traveling: Bool { !scrub.followsNow && Scrub.isTraveling(time, now: AppClock.now()) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            DayPicker(today: PickerDays.day(of: AppClock.now()), selected: pickedDay ?? PickerDays.day(of: time), loading: pickedDay != nil,
+                      available: availableDays, pick: pick)
+                .equatable()
+            charts
+        }
+        .background(Color.black.ignoresSafeArea())
+        // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
+        // until we're back at now.
+        .animation(.easeInOut(duration: 0.25), value: traveling)
+        .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
+        // Follow the clock while parked at now.
+        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
+            if isShown, !traveling, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
+        }
+        // New data moves the scrollable range; keep showing the same time.
+        .onChange(of: store.current.first?.t) { resync() }
+        // Near the end of the data, the next day loads, so the charts keep scrolling ahead.
+        .onChange(of: time) { _, t in store.loadAhead(scrolledTo: t) }
+        .onAppear {
+            let t = scrub.timeToShow
+            if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
+        }
+        // Another tab shows the same time, so it mustn't jump from here.
+        .onDisappear { cancelPick() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
+        }
+        .onChange(of: scrub.reselect) {
+            // The water and weather screen sits behind two tabs.
+            let mine: [Tab] = panel == .tide ? [.current] : [.water, .weather]
+            guard let t = scrub.reselectedTab, mine.contains(t) else { return }
+            cancelPick()
+            // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
+            if traveling { jumpToNow() }
+        }
+        .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
+    }
+
+    /// The readout and the charts, under the day picker.
+    private var charts: some View {
         VStack(alignment: .leading, spacing: 12) {
             // The top of the first box. The current chart or the values below draw the rest of it.
             header(time)
@@ -104,36 +158,6 @@ struct CurrentDetailView: View {
         }
         .padding(.horizontal, BoxStyle.margin)
         .padding(.bottom, 8)
-        .background(Color.black.ignoresSafeArea())
-        .navigationTitle(panel == .tide ? "Current and tide" : "Weather and water")
-        .navigationBarTitleDisplayMode(.inline)
-        // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
-        // until we're back at now.
-        .animation(.easeInOut(duration: 0.25), value: traveling)
-        .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
-        // Follow the clock while parked at now.
-        .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
-            if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
-        }
-        // New data moves the scrollable range; keep showing the same time.
-        .onChange(of: store.current.first?.t) { resync() }
-        // Near the end of the data, the next day loads, so the charts keep scrolling ahead.
-        .onChange(of: time) { _, t in store.loadAhead(scrolledTo: t) }
-        .onAppear {
-            let t = scrub.timeToShow
-            if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
-        }
-        .onChange(of: scrub.reselect) {
-            // The water and weather screen sits behind two tabs.
-            let mine: [Tab] = panel == .tide ? [.current] : [.water, .weather]
-            guard let t = scrub.reselectedTab, mine.contains(t) else { return }
-            // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
-            if traveling { jumpToNow() }
-        }
-        .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
     /// The current chart, with the tide panel under it.
@@ -304,6 +328,7 @@ struct CurrentDetailView: View {
                     time = date(offset: y, pph: pph)
                     tideScroll.scrollTo(x: offset(time, pph: tidePPH))
                 }
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height - $0.containerSize.height }) { _, end in currentEnd = end; arrive() }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .current) }
                 .frame(height: viewport)
                 .clipped()
@@ -375,6 +400,7 @@ struct CurrentDetailView: View {
                     time = date(offset: x, pph: pph)
                     if currentPPH > 0 { currentScroll.scrollTo(y: offset(time, pph: currentPPH)) }
                 }
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.width - $0.containerSize.width }) { _, end in tideEnd = end; arrive() }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .tide) }
             }
             .onAppear { tidePPH = pph; resync() }
@@ -395,6 +421,7 @@ struct CurrentDetailView: View {
             driver = d
             returnTo = nil
             jumping = false
+            cancelPick()
         }
         // Only the user's own scrolling counts; .animating also fires for layout-time scrollTo calls,
         // which made the app open away from now.
@@ -458,6 +485,7 @@ struct CurrentDetailView: View {
 
     /// Double tap: jump to now; double tap again (without scrolling in between) to go back.
     private func toggleNow() {
+        cancelPick()
         if let back = returnTo {
             returnTo = nil
             stop()
@@ -468,10 +496,55 @@ struct CurrentDetailView: View {
     }
 
     private func jumpToNow() {
+        cancelPick()
         guard traveling else { return }
         returnTo = time
         stop()
         scroll(to: AppClock.now(), animated: true)
+    }
+
+    // MARK: - Day picker
+
+    /// The days that have data at this time of day. The weather's forecast ends long before the tide's.
+    private var availableDays: ClosedRange<Date>? {
+        guard let start = store.current.first?.t else { return nil }
+        let today = PickerDays.day(of: AppClock.now())
+        if panel == .tide { return PickerDays.available(at: time, today: today, dataStart: start, dataEnd: nil) }
+        guard let first = store.tempF.first?.t, let last = store.tempF.last?.t else { return nil }
+        return PickerDays.available(at: time, today: today, dataStart: max(start, first), dataEnd: last)
+    }
+
+    /// Goes to the same time on another day, once the days up to it have loaded. If they can't load, the
+    /// charts stay where they are.
+    private func pick(_ day: Date) {
+        cancelPick()
+        stop()
+        returnTo = nil
+        guard day != PickerDays.day(of: time) else { return }
+        let t = PickerDays.time(on: day, sameTimeAs: time)
+        if t <= bounds.upperBound { scroll(to: t, animated: false); return }
+        pickedDay = day
+        picking = Task {
+            let loaded = await store.load(through: t)
+            guard !Task.isCancelled else { return }
+            if loaded { arrival = t; arrive() } else { pickedDay = nil }
+        }
+    }
+
+    /// Finishes the jump to a day that has loaded, once the scroll views have grown enough to reach it.
+    /// Before that, they would stop at the end of the old data while the date said otherwise.
+    private func arrive() {
+        func reaches(_ t: Date, end: CGFloat, pph: CGFloat) -> Bool { pph == 0 || end >= offset(t, pph: pph) - 1 }
+        guard let t = arrival, t <= bounds.upperBound, reaches(t, end: currentEnd, pph: currentPPH), reaches(t, end: tideEnd, pph: tidePPH) else { return }
+        cancelPick()
+        scroll(to: t, animated: false)
+    }
+
+    private func cancelPick() {
+        picking?.cancel()
+        picking = nil
+        arrival = nil
+        if pickedDay != nil { pickedDay = nil }
     }
 
     /// Ends any momentum first, so the charts stay where they're about to be moved.

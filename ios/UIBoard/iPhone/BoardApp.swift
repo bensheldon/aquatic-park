@@ -81,11 +81,17 @@ struct BoardApp: App {
             })
         case .sources:
             await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) { SourcesView(store: store) })
+        case .loadingDay:
+            let today = PickerDays.day(of: FixedClock.now), day = { PickerDays.all(today: today)[$0 + 2] }
+            await studio.photograph(p.id, VStack {
+                DayPicker(today: today, selected: day(5), loading: true, available: today...day(5), pick: { _ in })
+                Spacer()
+            })
         case .bay:
             // It fetches the stations.
             await studio.photograph(p.id, settle: 1.5, app)
         case .schedule:
-            // It fetches the days further ahead, one after another.
+            // It fetches the days further ahead.
             await studio.photograph(p.id, settle: 1.5, needs: days, app)
         default:
             await studio.photograph(p.id, app)

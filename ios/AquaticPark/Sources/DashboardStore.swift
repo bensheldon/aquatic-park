@@ -97,6 +97,12 @@ final class DashboardStore {
 
         var parsed: ParsedFeeds
         if let url = Self.apiURL { parsed = await fetchAPI(url) } else { parsed = ParsedFeeds(); parsed.failed = ["api"] }
+        // Fresh data, so the days loaded ahead are fetched again too (each is a 304 if unchanged). This
+        // comes before any of it is set, so that the charts never lose the day they show.
+        if !aheadDays.isEmpty, !parsed.failed.contains("api") {
+            let fresh = await DayFeed.load(aheadDays.keys.sorted(), session: session)
+            aheadDays.merge(fresh) { $1 }
+        }
 
         func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
             if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
@@ -114,11 +120,7 @@ final class DashboardStore {
         if self.failed != parsed.failed { self.failed = parsed.failed }
         set(\.sources, parsed.sources)
         if updatedAt != parsed.updatedAt { updatedAt = parsed.updatedAt }
-        // Fresh data, so the days scrolled ahead are fetched again (each is a 304 if unchanged).
-        if !aheadDays.isEmpty {
-            aheadDays = await DayFeed.load(aheadDays.keys.sorted(), session: session)
-            apply(DayFeed.extend(feeds, with: aheadDays))
-        }
+        if !aheadDays.isEmpty { apply(DayFeed.extend(feeds, with: aheadDays)) }
         // The widgets read the copy the app just saved. Reloads asked for while the app is open
         // don't count against the widgets' daily budget.
         if !apiUnreachable { WidgetCenter.shared.reloadAllTimelines() }
@@ -134,11 +136,26 @@ final class DashboardStore {
         loadingAhead = day
         Task {
             defer { loadingAhead = nil }
-            let loaded = await DayFeed.load([day], session: session)
-            guard let f = loaded[day], f.current?.isEmpty == false else { return }
-            aheadDays[day] = f
-            apply(DayFeed.extend(feeds, with: [day: f]))
+            add(await DayFeed.load([day], session: session))
         }
+    }
+
+    /// Loads every day between the end of the data and `t`, for a jump to `t`. False if any of them can't
+    /// be loaded, and then nothing changes, so the charts never have a gap.
+    func load(through t: Date) async -> Bool {
+        guard let end = current.last?.t else { return false }
+        let days = DayFeed.days(from: end, through: t)
+        let loaded = await DayFeed.load(days, session: session)
+        guard !Task.isCancelled, days.allSatisfy({ loaded[$0]?.current?.isEmpty == false }) else { return false }
+        add(loaded)
+        return current.last.map { $0.t >= t } ?? false
+    }
+
+    private func add(_ days: [String: ParsedFeeds]) {
+        let usable = days.filter { $0.value.current?.isEmpty == false }
+        guard !usable.isEmpty else { return }
+        aheadDays.merge(usable) { $1 }
+        apply(DayFeed.extend(feeds, with: aheadDays))
     }
 
     /// Sets the series that day files extend.

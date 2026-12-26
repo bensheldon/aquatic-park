@@ -11,7 +11,7 @@ enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
 
-enum Screen { case live, liveSummary, current, water, bay, schedule, noSchedules, newSchedule, editSchedule, sources }
+enum Screen { case live, liveSummary, current, water, bay, schedule, noSchedules, newSchedule, editSchedule, sources, loadingDay }
 enum HomeSize { case small, medium }
 enum LockSize { case circular, rectangular, inline }
 enum ActivityShape { case lockScreen, compact, expanded, minimal }
@@ -126,6 +126,10 @@ struct Picture {
         .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
         .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
         .init("S38", "Current, scrubbed back", .largePhone, .screen(.current), scrub: -6),
+        .init("S39", "Current, another day", .largePhone, .screen(.current), scrub: 48),
+        .init("S40", "Weather and water, another day, small iPhone", .smallPhone, .screen(.water), scrub: 48),
+        .init("S41", "Day picker, a day loading", .largePhone, .screen(.loadingDay)),
+        .init("S42", "Day picker, a day loading, small iPhone", .smallPhone, .screen(.loadingDay)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -276,7 +280,7 @@ struct Picture {
     /// screen's or the Dynamic Island's material, or the space around it.
     var approximate: Bool {
         switch drawing {
-        case .screen(let s): s == .liveSummary || s == .bay
+        case .screen(let s): s == .liveSummary || s == .bay || s == .loadingDay
         case .home(_, let look), .complication(_, let look): look != .color
         case .lock, .activity, .widgets: true
         case .watchPage(_, let alwaysOn): alwaysOn
