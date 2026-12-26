@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// Water quality samples behind the water temperature chart (ios/BEHAVIOR.md, "Data").
+/// Water quality samples behind the water temperature chart.
 final class QualityBandTests: XCTestCase {
     func testFullColorOnTheSampleDayFadingOverAWeek() {
         XCTAssertEqual(QualityBand.opacity(age: 0), 1)

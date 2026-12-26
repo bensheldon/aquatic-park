@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The current tab's arrow tilt (ios/BEHAVIOR.md, "Tabs").
+/// The current tab's arrow tilt.
 final class CurrentTiltTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func at(_ h: Double) -> Date { t0.addingTimeInterval(h * 3600) }

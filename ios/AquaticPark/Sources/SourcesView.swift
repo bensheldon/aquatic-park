@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Every third-party source our API fetches, and its fetched at: when our API last refreshed its
-/// copy of that source's data. Opened from the footer.
+/// copy of that source's data. Opened from the footer. The app doesn't warn about old data or say which
+/// source failed: an old fetched at shows that.
 struct SourcesView: View {
     let store: DashboardStore
     @Environment(\.dismiss) private var dismiss

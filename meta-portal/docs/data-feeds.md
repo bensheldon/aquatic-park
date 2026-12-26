@@ -20,7 +20,7 @@ Everything the photo frame downloads. No feed needs a key or an account. Times s
 | Surfrider | `quality.surfrider` | Blue Water Task Force sample. Shows only when it's newer than the city's. |
 | Webcam stream | `webcam.youtubeId` | SERC's webcam page |
 
-How it's fetched, following the Data rules in [`ios/BEHAVIOR.md`](../../ios/BEHAVIOR.md):
+How it's fetched, as in the iPhone app's [`ResponseCache.swift`](../../ios/Shared/ResponseCache.swift):
 
 - The app checks hourly; the API publishes hourly. If a check fails, it tries again a minute later.
 - It sends the saved ETag and Last-Modified, so unchanged data costs a `304` with no body.

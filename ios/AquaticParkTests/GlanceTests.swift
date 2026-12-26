@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// What the widgets show (ios/BEHAVIOR.md, "Widgets").
+/// What the widgets show.
 final class GlanceTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func at(_ h: Double) -> Date { t0.addingTimeInterval(h * 3600) }

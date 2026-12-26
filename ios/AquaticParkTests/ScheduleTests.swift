@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// Swim sessions and their Live Activities (ios/BEHAVIOR.md, "Swims").
+/// Swim sessions and their Live Activities.
 final class ScheduleTests: XCTestCase {
     private let cal = Schedule.calendar
     private func sf(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date {
@@ -426,7 +426,7 @@ final class ScheduleTests: XCTestCase {
     }
 }
 
-/// Day files for swims beyond v1/latest.json (ios/BEHAVIOR.md, "Swims").
+/// Day files for swims beyond v1/latest.json.
 final class DayFeedTests: XCTestCase {
     private let cal = Schedule.calendar
     private func sf(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0) -> Date { cal.date(from: DateComponents(year: y, month: m, day: d, hour: h))! }

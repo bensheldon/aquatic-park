@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The time rules in ios/BEHAVIOR.md ("Time and Back to now").
+/// The selected time: following now, time travel and Back to now.
 @MainActor
 final class ScrubTests: XCTestCase {
     var now = Date(timeIntervalSince1970: 1_800_000_000)

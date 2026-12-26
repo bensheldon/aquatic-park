@@ -1,6 +1,6 @@
 # Aquatic Park
 
-A native SwiftUI app with four tabs (Current, Water, Weather, Camera) (iPhone, portrait, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
+A native SwiftUI app with five tabs (Live, Current, Weather and water, Bay, Schedule) (iPhone, portrait, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
 - **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, with the app's own ID as the `Referer`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
@@ -25,7 +25,7 @@ Run the parser tests:
 
 ```sh
 xcodebuild test -project AquaticPark.xcodeproj -scheme AquaticPark \
-  -destination 'platform=iOS Simulator,name=iPhone 17'
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 ## Watch app
@@ -85,6 +85,17 @@ It makes its own simulators, named "UI board …", the first time. It lists what
 
 The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships with the app.
 
+## Check on a real phone
+
+Tests and the UI board can't check these. Try them after you change scrolling, tabs, widgets or Live Activities:
+
+- Flick a chart and the Bay dial: they slow down on their own, without stopping short.
+- Leave the app on one tab for a few minutes, then switch tabs: the Back to now bar doesn't appear.
+- Tap the selected tab again: its icon turns while it checks for new data.
+- Scroll the Bay map's dial and open a station: the map doesn't jump.
+- Look at the widgets, a Live Activity and the Dynamic Island on the phone, and the complications on a tinted watch face.
+- Turn the iPhone off: the watch app still loads.
+
 ## App Store
 
 [`AppStore/listing.md`](AppStore/listing.md) has the listing and the answers for App Store Connect's questions. The screenshots are in `AppStore/screenshots`, at the sizes Apple asks for. Redraw them all after the app's look changes, look at them, and commit them:
@@ -94,6 +105,8 @@ bin/ui-board --app-store
 ```
 
 They're the board's drawing code with made-up data. The webcam shows a saved picture from it, and Apple's map has a drawing in its place (`UIBoard/iPhone/StoreArt.swift`). To change which screens are there, edit `Picture.store` in `UIBoard/Shared/Pictures.swift`. `bin/ci` doesn't check them.
+
+Update the privacy policy and `Shared/PrivacyInfo.xcprivacy` when the app starts or stops sending data.
 
 ## TestFlight
 

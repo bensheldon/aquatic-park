@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The watch's complications and its crown (ios/BEHAVIOR.md, "Watch").
+/// The watch's complications and its crown.
 final class TideCurrentWindowTests: XCTestCase {
     /// Noon in San Francisco on December 24, 2026.
     let t0 = ISO8601DateFormatter().date(from: "2026-12-24T20:00:00Z")!

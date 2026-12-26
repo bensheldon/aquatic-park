@@ -510,7 +510,9 @@ struct CurrentDetailView: View {
 
     /// Moves the scroll views back into line after a layout or data change: to now if the
     /// user left the charts at now, otherwise to the time they selected. Using the stored time
-    /// while following now would count as scrolling away from now if that time had gone stale.
+    /// while following now would count as scrolling away from now if that time had gone stale. It goes
+    /// stale on a phone, which stops a hidden tab's clock. The simulator doesn't, so no UI test can
+    /// catch that bug: the Back to now bar appearing after switching tabs.
     private func resync() {
         scroll(to: scrub.followsNow ? AppClock.now() : time, animated: false)
     }
