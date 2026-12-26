@@ -84,7 +84,7 @@ targets:
       - AquaticParkWatchShared
       - path: Shared
         # Live Activities don't exist on the watch.
-        excludes: [ScheduleActivity.swift]
+        excludes: [Models/ScheduleActivity.swift]
       - AquaticPark/Resources/Assets.xcassets
     dependencies:
       - target: AquaticParkWatchWidgets
@@ -117,7 +117,7 @@ targets:
       - AquaticParkWatchShared
       - path: Shared
         # Live Activities don't exist on the watch.
-        excludes: [ScheduleActivity.swift]
+        excludes: [Models/ScheduleActivity.swift]
     entitlements:
       path: AquaticParkWatchWidgets/AquaticParkWatchWidgets.entitlements
       properties:

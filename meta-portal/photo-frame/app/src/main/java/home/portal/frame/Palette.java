@@ -1,6 +1,6 @@
 package home.portal.frame;
 
-/** The iPhone app's colors (ios/Shared/Palette.swift), as plain numbers so unit tests can read them. */
+/** The iPhone app's colors (ios/Shared/Views/Palette.swift), as plain numbers so unit tests can read them. */
 final class Palette {
   /** Text comes in two colors only: primary for values and titles, secondary for labels, axis
    * ticks and anything that's waiting or out of date. */

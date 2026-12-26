@@ -105,7 +105,7 @@ struct CurrentDetailView: View {
         .padding(.horizontal, BoxStyle.margin)
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(panel == .tide ? "Current and tide" : panel == .weather ? "Current and weather" : panel == .conditions ? "Weather and water" : "Current and water")
+        .navigationTitle(panel == .tide ? "Current and tide" : "Weather and water")
         .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
@@ -136,36 +136,21 @@ struct CurrentDetailView: View {
         .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
-    /// The current chart, with the tide, weather or water panel under it.
+    /// The current chart, with the tide panel under it.
     @ViewBuilder private func currentAndPanel(panelHeight: CGFloat) -> some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
                 .box(.bottom, top: 1, coversCorners: true)
-            // The current always shows; the panel below switches between tide, weather and water.
             VStack(alignment: .leading, spacing: 6) {
-                // Same header row and height for every panel, so switching tabs moves nothing.
                 HStack {
-                    SectionLabel(panel == .tide ? "Tide · Pier 41" : panel == .weather ? "Weather" : "Water quality")
-                    if panel == .weather, let aqi = airQuality(time) {
-                        Text("AQI \(Int(aqi.rounded()))")
-                            .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(Palette.aqi(AirQualityCategory(aqi: aqi)))
-                            .accessibilityLabel("Air quality index \(Int(aqi.rounded())), \(AirQualityCategory(aqi: aqi).name)")
-                    }
+                    SectionLabel("Tide · Pier 41")
                     Spacer()
                     panelReadout
                 }
                 .frame(height: 22)
                 .padding(.horizontal, BoxStyle.padding)
                 Group {
-                    if panel == .water {
-                        VStack(spacing: 6) {
-                            timePanel.accessibilityLabel("Water temperature chart. Scroll left or right to change the time.")
-                            WaterQualityRow(store: store, time: time)
-                        }
-                    } else {
-                        timePanel.accessibilityLabel("\(panel == .tide ? "Tide" : "Weather") chart. Scroll left or right to change the time.")
-                    }
+                    timePanel.accessibilityLabel("Tide chart. Scroll left or right to change the time.")
                 }
                 .frame(height: panelHeight)
                 .clipped()
@@ -333,72 +318,16 @@ struct CurrentDetailView: View {
     }
 
 
-    enum Panel: String { case tide, weather, water, conditions }
+    enum Panel: String { case tide, conditions }
 
-    private var panelReadout: some View { readout(panel) }
-
-    /// A section's label and readout, for the stacked conditions screen.
-    private func sectionHeader(_ p: Panel) -> some View {
-        HStack {
-            SectionLabel(p == .weather ? "Weather" : "Water")
-            if p == .weather, let aqi = airQuality(time) {
-                Text("AQI \(Int(aqi.rounded()))")
-                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(Palette.aqi(AirQualityCategory(aqi: aqi)))
-            }
-            Spacer()
-            readout(p)
-        }
-        .frame(height: 22)
-    }
-
-    @ViewBuilder private func readout(_ p: Panel) -> some View {
-        switch p {
-        case .conditions:
-            EmptyView()
-        case .tide:
-            if let ft = tideFeet(time) {
-                Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel)
-            }
-        case .weather:
-            if !store.tempF.isEmpty {
-                let sky = store.hours.last(where: { $0.t <= time })?.sky
-                if let sky { Text(sky).font(.system(size: 13)).foregroundStyle(Palette.primary).lineLimit(1) }
-                let temp = Temperature.degrees(Parsers.interp(store.tempF, at: time), fahrenheit: fahrenheit)
-                let wind = store.windMph.isEmpty ? nil : Parsers.knots(Parsers.interp(store.windMph, at: time))
-                // NWS gives the direction the wind blows FROM (meteorological convention).
-                let dir = store.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init) ?? ""
-                Text(temp).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tempLabel)
-                if let wind {
-                    HStack(spacing: 4) {
-                        // Arrow points where the wind is going (north is up), the opposite of
-                        // the "from" direction in the label.
-                        if let from = Parsers.compassDegrees(dir) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 13, weight: .bold))
-                                .rotationEffect(.degrees(from + 180))
-                        }
-                        Text("\(dir) \(wind) kt".trimmingCharacters(in: .whitespaces))
-                    }
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.wind)
-                    .accessibilityLabel("Wind from \(dir) at \(wind) knots")
-                }
-            }
-        case .water:
-            // The temperature at the scrubbed time. From the API it is NOAA's model at Pier 41, which runs 48
-            // hours ahead; past its end, the last value shows.
-            let h = store.waterTempHistory
-            if let last = h.last {
-                let v = time >= last.t ? last.v : Parsers.interp(h, at: time)
-                // A reading over 3 hours old is shown grey, with its age.
-                let old = AppClock.now().timeIntervalSince(last.t) > 3 * 3600
-                Text(Temperature.degrees(v, digits: 1, fahrenheit: fahrenheit) + " water" + (old ? " · \(Int(AppClock.now().timeIntervalSince(last.t) / 3600))h old" : (store.waterTempWhere.map { " · \($0)" } ?? "")))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(old ? Palette.secondary : Palette.waterTemp)
-            }
+    /// The tide's height at the selected time.
+    @ViewBuilder private var panelReadout: some View {
+        if let ft = tideFeet(time) {
+            Text(String(format: "%.1f ft", ft)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.tideLabel)
         }
     }
 
-    /// Tide or weather, scrolled sideways in sync with the current.
+    /// The tide, or the weather and water, scrolled sideways in sync with the current.
     private var timePanel: some View {
         GeometryReader { geo in
             // Whole points, for the same reason as the current chart.
@@ -415,12 +344,6 @@ struct CurrentDetailView: View {
                                        marker: tideOffsetX.map { date(offset: $0, pph: pph) } ?? time, pph: pph)
                             TrackMarker(marker: time, pph: pph, markerColor: color)
                         }
-                    case .weather:
-                        WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
-                                     hours: store.hours, marker: time, range: window(time), markerColor: color)
-                    case .water:
-                        WaterTempChart(history: store.waterTempHistory, samples: store.citySamples,
-                                       safe: BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()).safe, marker: time, range: window(time), markerColor: color)
                     case .conditions:
                         // Water temperature on the weather chart, on the air temperature's scale.
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
@@ -622,42 +545,4 @@ struct CurrentDetailView: View {
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
     }()
-}
-
-/// One line of water quality under the water temperature chart: a colored dot per source. It
-/// follows the scrubbed time: the city sample shown is the one in effect then, and "ago" counts from
-/// that time.
-struct WaterQualityRow: View {
-    let store: DashboardStore
-    let time: Date
-
-    var body: some View {
-        let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
-        let surfrider = store.surfrider.flatMap { s in QualityBand.sample([CitySample(value: "", date: s.date ?? "", over: s.over)], at: time).map { _ in s } }
-        // Green only while the city says the beach is safe.
-        let passed = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()).safe ? Palette.green : Palette.primary
-        HStack(spacing: 14) {
-            item(color: city.map { $0.over ? Palette.red : passed } ?? Palette.secondary,
-                 text: "SFPUC " + (city?.value ?? "—"), ago: city?.date)
-            item(color: surfrider.map { _ in surfriderColor(passed) } ?? Palette.secondary,
-                 text: "Surfrider " + (surfrider?.value.map { "\(Int($0.rounded()))" } ?? "—"), ago: surfrider?.date)
-            Spacer()
-        }
-        .font(.system(size: 13))
-    }
-
-    private func surfriderColor(_ passed: Color) -> Color {
-        guard let s = store.surfrider, s.value != nil, !s.stale else { return .gray }
-        return s.over ? Palette.red : s.caution ? Palette.amber : passed
-    }
-
-    private func item(color: Color, text: String, ago: String?) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 10, height: 10)
-            Text(text).foregroundStyle(Palette.primary)
-            if let ago = Parsers.sampledAgo(ago, now: time)?.replacingOccurrences(of: "Sampled ", with: "") {
-                Text(ago).foregroundStyle(Palette.secondary)
-            }
-        }
-    }
 }

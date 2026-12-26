@@ -11,7 +11,7 @@ import java.util.TimeZone;
 
 /**
  * What the info bar and the current sidebar say, in the iPhone app's words
- * (ios/Shared/BeachStatus.swift and CurrentTilt.swift). Kept apart from the drawing so unit tests
+ * (ios/Shared/Models/BeachStatus.swift and CurrentTilt.swift). Kept apart from the drawing so unit tests
  * can check it.
  */
 final class Wording {

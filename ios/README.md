@@ -47,14 +47,14 @@ Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C 
 | Path | What |
 | --- | --- |
 | `Shared/` | Code the app and the widgets both compile: the API parser, the saved responses, `Glance` (the conditions at a time) and the current's arrow |
-| `Shared/Parsers.swift` | Pure parsers for every feed, plus time helpers (all SF time) |
+| `Shared/API/Parsers.swift` | Pure parsers for every feed, plus time helpers (all SF time) |
 | `AquaticParkWidgets/` | The home screen and lock screen widgets |
-| `Shared/TideCurrentWindow.swift` | What the watch's charts and timeline show, with no drawing, so the iPhone's unit tests cover it |
+| `Shared/Models/TideCurrentWindow.swift` | What the watch's charts and timeline show, with no drawing, so the iPhone's unit tests cover it |
 | `AquaticParkWatch/` | The watch app |
 | `AquaticParkWatchWidgets/` | The watch's complications |
 | `AquaticParkWatchShared/` | Views that the watch app and its complications both draw |
 | `AquaticPark/Sources/DashboardStore.swift` | Fetches the feeds in parallel |
-| `AquaticPark/Sources/Charts.swift` | Tide, current, and weather charts (SwiftUI `Canvas`) |
+| `AquaticPark/Sources/Charts.swift` | The weather chart (SwiftUI `Canvas`) |
 | `AquaticPark/Sources/WaterCard.swift` | Water temperature and quality |
 | `AquaticPark/Sources/WebcamView.swift` | Live embed and still fallback |
 | `AquaticParkTests/` | Parser unit tests |

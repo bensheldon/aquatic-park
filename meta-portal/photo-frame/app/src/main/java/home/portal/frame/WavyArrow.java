@@ -4,7 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 
-/** The iPhone app's wavy current arrow (ios/Shared/WavyArrow.swift). It's drawn on a 25 by 25 grid. */
+/** The iPhone app's wavy current arrow (ios/Shared/Views/WavyArrow.swift). It's drawn on a 25 by 25 grid. */
 final class WavyArrow {
   private static final float GRID = 25, INSET = 2, HEAD_LENGTH = 6.5f, HEAD_HALF = 4.5f;
   /** The wave in the iPhone app's icons: its crest height and the length of one wave. */
