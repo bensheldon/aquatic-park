@@ -11,6 +11,7 @@ struct BayMapView: View {
     @State private var store = BayCurrentsStore()
     @State private var stripScroll = ScrollPosition()
     @State private var stripPPH: CGFloat = 0
+    @State private var stopper = ScrollStopper()
     @State private var scrolling = false
     /// The station whose details show above the dial (`-baySelect <id>` on launch, for screenshots).
     @State private var selectedID: String? = UserDefaults.standard.string(forKey: "baySelect")
@@ -60,7 +61,7 @@ struct BayMapView: View {
                 if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
                 timeStrip
             }
-            .backToNowBar(traveling: traveling, time: time) { scrollStrip(to: AppClock.now()) }
+            .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
             .navigationTitle("Bay currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
@@ -161,7 +162,8 @@ struct BayMapView: View {
                         Color.clear.contentShape(Rectangle())
                             .frame(width: CGFloat(bounds.upperBound.timeIntervalSince(bounds.lowerBound) / 3600) * pph + geo.size.width,
                                    height: geo.size.height)
-                            .onTapGesture(count: 2) { scrollStrip(to: AppClock.now()) }
+                            .onTapGesture(count: 2) { jumpToNow() }
+                            .background(stopper.finder)
                     }
                     .scrollIndicators(.hidden)
                     .scrollPosition($stripScroll)
@@ -180,6 +182,12 @@ struct BayMapView: View {
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
         .background(Color.black)
         .sensoryFeedback(.selection, trigger: Int(now.timeIntervalSince1970 / 3600))
+    }
+
+    private func jumpToNow() {
+        scrolling = false
+        stopper.stop()
+        scrollStrip(to: AppClock.now())
     }
 
     private func scrollStrip(to t: Date) {

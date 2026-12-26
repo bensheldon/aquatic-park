@@ -92,7 +92,7 @@ private struct CrownTime: ViewModifier {
             .focusable()
             .digitalCrownRotation($crown, from: r.lowerBound, through: r.upperBound, by: CrownScrub.step,
                                   sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
-            .onChange(of: crown) { _, h in scrub.turn(to: h, now: now) }
+            .onChange(of: crown) { _, h in if !scrub.turn(to: h, now: now), h != 0 { crown = 0 } }
             // Back to now, or turned on the other page.
             .onChange(of: scrub.hours, initial: true) { _, h in if abs(crown - h) > CrownScrub.step / 2 { crown = h } }
     }
@@ -108,7 +108,7 @@ private struct TimeLabel: View {
     var body: some View {
         Group {
             if scrub.traveling {
-                Button { scrub.turn(to: 0, now: now) } label: {
+                Button { scrub.backToNow() } label: {
                     HStack(spacing: 4) {
                         // Hidden from VoiceOver, which would read the symbol's own name, and that differs by direction.
                         Image(systemName: BackToNow.symbol(showing: time, now: now)).accessibilityHidden(true)

@@ -264,6 +264,8 @@ struct ConditionsSummaryView: View {
     /// The selected time, or nil to follow now. Owned by the Live tab, which shows the app's Back to
     /// now bar (in place of the tab bar) while it's set.
     @Binding var picked: Date?
+    /// Goes up by one each time the user taps the Back to now bar.
+    var backToNow = 0
     /// The °F/°C toggle's saved choice for the whole app: "F", "C", or empty to follow the phone's setting.
     @AppStorage(Temperature.key) private var savedUnit = ""
     private var fahrenheit: Bool { Temperature.fahrenheit(saved: savedUnit) }
@@ -273,6 +275,7 @@ struct ConditionsSummaryView: View {
         return d
     }
     @State private var scroll = ScrollPosition(edge: .leading)
+    @State private var stopper = ScrollStopper()
     @State private var scrolling = false
     @State private var pph: CGFloat = 0
     /// The dial covers 12 h back to 36 h ahead of when the view appeared.
@@ -297,8 +300,8 @@ struct ConditionsSummaryView: View {
             // The same spacing as the Bay tab's time strip.
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
             .background(Color.black)
-            // The Back to now bar clears the time: move the dial back to now.
-            .onChange(of: picked) { _, new in if new == nil, !scrolling { scrollDial(to: AppClock.now(), follow: true) } }
+            // Not from `picked`: that's also nil when the dial coasts past now.
+            .onChange(of: backToNow) { jumpToNow() }
             // Keep the dial on now as the clock moves.
             .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
     }
@@ -363,7 +366,8 @@ struct ConditionsSummaryView: View {
                     Color.clear.contentShape(Rectangle())
                         .frame(width: CGFloat(bounds.upperBound.timeIntervalSince(bounds.lowerBound) / 3600) * pph + geo.size.width,
                                height: geo.size.height)
-                        .onTapGesture(count: 2) { scrollDial(to: AppClock.now(), follow: true) }
+                        .onTapGesture(count: 2) { jumpToNow() }
+                        .background(stopper.finder)
                 }
                 .scrollIndicators(.hidden)
                 .scrollPosition($scroll)
@@ -380,6 +384,12 @@ struct ConditionsSummaryView: View {
         // The same height as the Bay tab's dial.
         .frame(height: 52)
         .sensoryFeedback(.selection, trigger: Int(time.timeIntervalSince1970 / 3600))
+    }
+
+    private func jumpToNow() {
+        scrolling = false
+        stopper.stop()
+        scrollDial(to: AppClock.now(), follow: true)
     }
 
     private func scrollDial(to t: Date, follow: Bool) {

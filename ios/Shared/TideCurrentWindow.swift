@@ -153,11 +153,33 @@ struct CrownScrub: Equatable {
 
     static let step = 0.25
 
-    mutating func turn(to h: Double, now: Date) {
+    /// After Back to now, the crown can keep moving for a moment, which would put the old time back.
+    /// It's ignored until it has been still for `still` seconds, and for at most `longest`.
+    static let still: TimeInterval = 0.25, longest: TimeInterval = 1
+    private var ignoring: (since: Date, last: Date)?
+
+    /// `at` is the real time.
+    mutating func backToNow(at: Date = Date()) {
+        hours = 0; anchor = nil
+        ignoring = (at, at)
+    }
+
+    /// False if the turn was left over from before Back to now, so the crown should go back to 0.
+    @discardableResult mutating func turn(to h: Double, now: Date, at: Date = Date()) -> Bool {
+        if let i = ignoring {
+            if at.timeIntervalSince(i.last) < Self.still, at.timeIntervalSince(i.since) < Self.longest {
+                ignoring?.last = at
+                return false
+            }
+            ignoring = nil
+        }
         let snapped = (h / Self.step).rounded() * Self.step
         if snapped == 0 { anchor = nil } else if anchor == nil { anchor = now }
         hours = snapped
+        return true
     }
+
+    static func == (a: CrownScrub, b: CrownScrub) -> Bool { a.hours == b.hours && a.anchor == b.anchor }
 
     var traveling: Bool { anchor != nil }
 

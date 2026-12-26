@@ -38,6 +38,8 @@ struct CurrentDetailView: View {
     @State private var currentOffsetY: CGFloat?
     @State private var tideOffsetX: CGFloat?
     @State private var tideScroll = ScrollPosition()
+    @State private var currentStopper = ScrollStopper()
+    @State private var tideStopper = ScrollStopper()
     /// Points per hour in each scroll view (chart size / 24 h).
     @State private var currentPPH: CGFloat = 0
     @State private var tidePPH: CGFloat = 0
@@ -288,7 +290,7 @@ struct CurrentDetailView: View {
                                      y0: markerY, pph: pph, maxKt: maxKt)
                             .equatable()
                             .allowsHitTesting(false)
-                        scrollSurface
+                        scrollSurface(currentStopper)
                     }
                     .frame(width: geo.size.width, height: contentLength(pph: pph, viewport: viewport))
                 }
@@ -422,7 +424,7 @@ struct CurrentDetailView: View {
                                 .equatable()
                                 .allowsHitTesting(false)
                         }
-                        scrollSurface
+                        scrollSurface(tideStopper)
                     }
                     .frame(width: contentLength(pph: pph, viewport: geo.size.width), height: geo.size.height)
                 }
@@ -442,9 +444,10 @@ struct CurrentDetailView: View {
     }
 
     /// Invisible, hit-testable content for the scroll views; double tap toggles now.
-    private var scrollSurface: some View {
+    private func scrollSurface(_ stopper: ScrollStopper) -> some View {
         Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { toggleNow() }
             .background(DisableScrollToTop())
+            .background(stopper.finder)
     }
 
     private func phaseChanged(_ phase: ScrollPhase, driver d: Driver) {
@@ -516,6 +519,7 @@ struct CurrentDetailView: View {
     private func toggleNow() {
         if let back = returnTo {
             returnTo = nil
+            stop()
             scroll(to: back, animated: true)
         } else {
             jumpToNow()
@@ -525,7 +529,15 @@ struct CurrentDetailView: View {
     private func jumpToNow() {
         guard traveling else { return }
         returnTo = time
+        stop()
         scroll(to: AppClock.now(), animated: true)
+    }
+
+    /// Ends any momentum first, so the charts stay where they're about to be moved.
+    private func stop() {
+        scrolling = false
+        currentStopper.stop()
+        tideStopper.stop()
     }
 
     private func header(_ selected: Date) -> some View {
