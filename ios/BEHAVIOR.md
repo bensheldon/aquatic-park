@@ -62,7 +62,7 @@ These are the rules for how the app should act. Each rule names the test that ch
 5. During time travel, the tab bar hides and the Back to now bar shows. Tapping it returns to now and brings the tab bar back.
    Test: `TimeTravelUITests.testScrubbedTimeShowsBackToNowUntilTapped`.
    Its icon points to where now is on the charts: left when the time shown is later than now, right when it's earlier. The icon beside the watch app's time does the same.
-   Tests: `BackToNowTests`.
+   Tests: `BackToNowTests`. The UI board shows both directions: S12 and S38, and P5 and P18 on the watch.
 6. Double-tapping a chart jumps to now. Double-tapping again, without scrolling in between, goes back to the time you were at.
    Test: manual.
 7. Tapping the tab that's already selected checks for new data, with a light haptic tap, and goes back to now. While it checks, that tab's icon in the tab bar becomes a gray, turning refresh arrow, and its label says "Loading" in gray, for at least 0.8 seconds. On the Bay tab, it also moves the map back to the whole bay with north up.
