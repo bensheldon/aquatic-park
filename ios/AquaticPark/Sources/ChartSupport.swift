@@ -93,21 +93,6 @@ extension GraphicsContext {
     }
 }
 
-/// Card with a small-caps header row.
-struct Card<Header: View, Content: View>: View {
-    @ViewBuilder var header: Header
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            content
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
-    }
-}
-
 struct SectionLabel: View {
     let text: String
     var color: Color = Palette.secondary
