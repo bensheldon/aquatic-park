@@ -102,9 +102,9 @@ struct Card<Header: View, Content: View>: View {
             header
             content
         }
-        .padding(BoxStyle.padding)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .box()
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
     }
 }
 

@@ -23,6 +23,7 @@ targets:
       - Shared
       - iPhone
       - ../AquaticPark/Sources
+      - ../AquaticPark/Components
       - ../AquaticPark/Resources
       - path: ../AquaticParkWidgets
         excludes: [Info.plist, "*.entitlements"]
