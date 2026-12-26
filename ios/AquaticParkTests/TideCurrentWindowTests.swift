@@ -123,6 +123,28 @@ final class TideCurrentWindowTests: XCTestCase {
         XCTAssertEqual(c.time(now: at(2)), at(2))
     }
 
+    func testBackToNowIgnoresACrownThatIsStillMoving() {
+        let now = Date(timeIntervalSince1970: 1_781_800_000)
+        for direction in [1.0, -1.0] {
+            var s = CrownScrub()
+            s.turn(to: 11 * direction, now: now, at: now)
+            s.backToNow(at: now + 0.1)
+            for i in 1...5 { XCTAssertFalse(s.turn(to: (11 + Double(i) / 4) * direction, now: now, at: now + 0.1 + Double(i) * 0.1)) }
+            XCTAssertFalse(s.traveling)
+            XCTAssertEqual(s.time(now: now + 60), now + 60)
+            // Once it has been still, the next turn counts.
+            XCTAssertTrue(s.turn(to: 0.5 * direction, now: now, at: now + 0.9))
+            XCTAssertEqual(s.hours, 0.5 * direction)
+        }
+        // Someone who starts to turn it again at once isn't ignored for long.
+        var s = CrownScrub()
+        s.backToNow(at: now)
+        for i in 1...9 { s.turn(to: 1, now: now, at: now + Double(i) * 0.1) }
+        XCTAssertFalse(s.traveling)
+        XCTAssertTrue(s.turn(to: 1, now: now, at: now + 1.01))
+        XCTAssertTrue(s.traveling)
+    }
+
     func testTheCrownStopsWhereTheDataEnds() {
         XCTAssertEqual(CrownScrub.range(now: at(0), dataEnd: at(5.4)), -12...5.25)
         XCTAssertEqual(CrownScrub.range(now: at(0), dataEnd: at(90)), -12...48)

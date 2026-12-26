@@ -91,8 +91,8 @@ struct DashboardView: View {
         return TabView(selection: selection) {
             Group {
             // The same Back to now bar as the other tabs, in place of the tab bar, while the summary is away from now.
-            page("Live", tab: .live, picked: livePicked, backToNow: { livePicked = nil },
-                 bottom: { date in AnyView(ConditionsSummaryView(store: store, now: date, part: .dial, picked: $livePicked)) }) { date in
+            page("Live", tab: .live, picked: livePicked, backToNow: { liveBackToNow += 1 },
+                 bottom: { date in AnyView(ConditionsSummaryView(store: store, now: date, part: .dial, picked: $livePicked, backToNow: liveBackToNow)) }) { date in
                 WebcamView(streamID: store.streamID)
                 ConditionsSummaryView(store: store, now: date, picked: $livePicked)
             }
@@ -153,6 +153,8 @@ struct DashboardView: View {
     @State private var showSources = false
     /// The Live tab's summary time, when it's away from now.
     @State private var livePicked: Date?
+    /// Taps on the Live tab's Back to now bar. Its dial goes back to now each time.
+    @State private var liveBackToNow = 0
     /// Goes up each time the user taps the selected tab to reload, for the haptic.
     @State private var reloadTaps = 0
 

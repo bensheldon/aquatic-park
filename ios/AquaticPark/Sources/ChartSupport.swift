@@ -120,16 +120,43 @@ struct SectionLabel: View {
 /// Turns off UIKit's scroll-to-top for the enclosing UIScrollView. Re-tapping the selected tab
 /// (or tapping the status bar) would otherwise jump our invisible time-scrolling views to the
 /// start of the data. Place it inside the ScrollView's content.
-struct DisableScrollToTop: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView { Finder() }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+struct DisableScrollToTop: View {
+    var body: some View { ScrollViewFinder { $0.scrollsToTop = false } }
+}
+
+/// Stops a chart that's still coasting after a flick, so that going back to now lands on now and
+/// stays there. SwiftUI can move a scroll view, but has no way to end its momentum.
+/// Place `finder` inside the ScrollView's content.
+@MainActor final class ScrollStopper {
+    private weak var scrollView: UIScrollView?
+    var finder: some View { ScrollViewFinder { [weak self] in self?.scrollView = $0 } }
+
+    func stop() {
+        guard let scrollView else { return }
+        // Lets go of a finger that's still dragging.
+        scrollView.panGestureRecognizer.isEnabled = false
+        scrollView.panGestureRecognizer.isEnabled = true
+        // Moving it to where it already is ends the momentum.
+        scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+    }
+}
+
+/// Finds the UIScrollView around it.
+private struct ScrollViewFinder: UIViewRepresentable {
+    let found: (UIScrollView) -> Void
+    func makeUIView(context: Context) -> Finder { Finder(found) }
+    func updateUIView(_ uiView: Finder, context: Context) {}
 
     final class Finder: UIView {
+        private let found: (UIScrollView) -> Void
+        init(_ found: @escaping (UIScrollView) -> Void) { self.found = found; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError() }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             var v = superview
             while let view = v {
-                if let scroll = view as? UIScrollView { scroll.scrollsToTop = false; return }
+                if let scroll = view as? UIScrollView { found(scroll); return }
                 v = view.superview
             }
         }

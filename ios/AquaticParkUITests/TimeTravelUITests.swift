@@ -67,6 +67,51 @@ final class TimeTravelUITests: XCTestCase {
         assertAtNow("after Back to now")
     }
 
+    /// Flicks each tab's chart, and taps Back to now while it's still coasting.
+    func testBackToNowStopsACoastingChart() throws {
+        for (tab, later) in [("live", [true, false]), ("current", [true]), ("water", [false]), ("bay", [true])] {
+            launch(["-startTab", tab])
+            // The current chart scrolls up and down, and the others sideways.
+            func point(_ p: Double) -> XCUICoordinate {
+                app.coordinate(withNormalizedOffset: tab == "current" ? CGVector(dx: 0.5, dy: 0.25 + p * 0.4) : CGVector(dx: p, dy: tab == "water" ? 0.75 : 0.85))
+            }
+            for later in later {
+                let (from, to) = later ? (point(0.7), point(0.3)) : (point(0.3), point(0.7))
+                let name = "\(tab), \(later ? "later" : "earlier")"
+                // Scroll slowly first: the bar shows, which says where to tap.
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+                XCTAssertTrue(backToNow.waitForExistence(timeout: 10), name)
+                let bar = backToNow.frame
+                let tap = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.midX, dy: bar.midY))
+                try withoutWaitingForScrolling {
+                    from.press(forDuration: 0, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+                    tap.tap()
+                }
+                let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: backToNow)
+                wait(for: [gone], timeout: 5)
+                sleep(3) // longer than a chart coasts
+                assertAtNow("\(name): stays at now")
+            }
+            // The next scroll works as usual.
+            point(0.7).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0.3)
+            XCTAssertTrue(backToNow.waitForExistence(timeout: 10), "\(tab): scrolls again")
+            app.terminate()
+        }
+    }
+
+    /// XCUITest waits for scrolling to stop before each tap, so it can't tap a coasting chart. This
+    /// turns on its own private switches that skip the wait. If an Xcode update removes them, the test fails.
+    private func withoutWaitingForScrolling(_ body: () -> Void) throws {
+        let process: AnyClass = try XCTUnwrap(NSClassFromString("XCUIApplicationProcess"))
+        let methods = try ["shouldSkipPreEventQuiescence", "shouldSkipPostEventQuiescence"].map {
+            try XCTUnwrap(class_getInstanceMethod(process, NSSelectorFromString($0)), "XCUITest has no \($0)")
+        }
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        let old = methods.map { method_setImplementation($0, imp_implementationWithBlock(yes)) }
+        defer { for (m, imp) in zip(methods, old) { method_setImplementation(m, imp) } }
+        body()
+    }
+
     func testRefreshingWhileOfflineSaysOffline() {
         // Nothing listens on port 9, so every request to the API fails.
         // "Offline" normally shows for 3 seconds. On a slow CI simulator that can pass before the
