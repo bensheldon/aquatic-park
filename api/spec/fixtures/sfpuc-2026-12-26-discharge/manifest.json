@@ -1,0 +1,197 @@
+{
+  "event": "Sewage discharge in effect, 2026-12-26",
+  "files": {
+    "getBeaches.xml": {
+      "fetchedAt": "2026-12-26T20:28:09Z",
+      "method": "GET",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getBeaches",
+      "status": 200
+    },
+    "getCSV.json": {
+      "fetchedAt": "2026-12-26T20:28:12Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getCSV",
+      "status": 200
+    },
+    "getStation-4601.xml": {
+      "fetchedAt": "2026-12-26T20:28:23Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4601"
+      },
+      "status": 200
+    },
+    "getStation-4602.xml": {
+      "fetchedAt": "2026-12-26T20:28:24Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4602"
+      },
+      "status": 200
+    },
+    "getStation-4603.xml": {
+      "fetchedAt": "2026-12-26T20:28:26Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4603"
+      },
+      "status": 200
+    },
+    "getStation-4604.xml": {
+      "fetchedAt": "2026-12-26T20:28:27Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4604"
+      },
+      "status": 200
+    },
+    "getStation-4605.xml": {
+      "fetchedAt": "2026-12-26T20:28:28Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4605"
+      },
+      "status": 200
+    },
+    "getStation-4606.xml": {
+      "fetchedAt": "2026-12-26T20:28:29Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4606"
+      },
+      "status": 200
+    },
+    "getStation-4607.xml": {
+      "fetchedAt": "2026-12-26T20:28:30Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4607"
+      },
+      "status": 200
+    },
+    "getStation-4608.xml": {
+      "fetchedAt": "2026-12-26T20:28:31Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4608"
+      },
+      "status": 200
+    },
+    "getStation-4609.xml": {
+      "fetchedAt": "2026-12-26T20:28:33Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4609"
+      },
+      "status": 200
+    },
+    "getStation-4610.xml": {
+      "fetchedAt": "2026-12-26T20:28:34Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4610"
+      },
+      "status": 200
+    },
+    "getStation-4611.xml": {
+      "fetchedAt": "2026-12-26T20:28:35Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4611"
+      },
+      "status": 200
+    },
+    "getStation-4612.xml": {
+      "fetchedAt": "2026-12-26T20:28:36Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4612"
+      },
+      "status": 200
+    },
+    "getStation-4613.xml": {
+      "fetchedAt": "2026-12-26T20:28:14Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4613"
+      },
+      "status": 200
+    },
+    "getStation-4614.xml": {
+      "fetchedAt": "2026-12-26T20:28:37Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4614"
+      },
+      "status": 200
+    },
+    "getStation-4615.xml": {
+      "fetchedAt": "2026-12-26T20:28:39Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4615"
+      },
+      "status": 200
+    },
+    "getStation-4616.xml": {
+      "fetchedAt": "2026-12-26T20:28:40Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4616"
+      },
+      "status": 200
+    },
+    "getStation-4617.xml": {
+      "fetchedAt": "2026-12-26T20:28:41Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4617"
+      },
+      "status": 200
+    },
+    "getStation-4618.xml": {
+      "fetchedAt": "2026-12-26T20:28:42Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4618"
+      },
+      "status": 200
+    },
+    "getStation-4619.xml": {
+      "fetchedAt": "2026-12-26T20:28:43Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4619"
+      },
+      "status": 200
+    },
+    "getStation-4620.xml": {
+      "fetchedAt": "2026-12-26T20:28:44Z",
+      "method": "POST",
+      "url": "https://infrastructure.sfwater.org/lims.asmx/getStation",
+      "form": {
+        "stationId": "4620"
+      },
+      "status": 200
+    }
+  }
+}
