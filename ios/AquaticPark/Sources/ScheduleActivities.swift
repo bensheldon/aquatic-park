@@ -4,7 +4,8 @@ import Foundation
 
 /// Requests, updates and ends the swims' Live Activities, following `SchedulePlanner`. Each one is
 /// scheduled ahead with its start time, so it appears even if the app isn't open then.
-/// There's no push server, so the app updates their conditions when it gets new data.
+/// There's no push server, so the app updates their conditions when it gets new data. Nothing else
+/// can: reloading a widget's timeline doesn't run the app or touch Live Activities.
 @MainActor enum ScheduleActivities {
     /// Runs on launch, when the sessions change, after each refresh and in a background refresh.
     static func sync(feeds: ParsedFeeds, sessions: [Schedule] = Schedules.load(), now: Date = AppClock.now()) async {

@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// When the app checks the API again (ios/BEHAVIOR.md, "Data").
+/// When the app checks the API again.
 final class RefreshTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 

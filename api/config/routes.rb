@@ -1,5 +1,6 @@
 Rails.application.routes.draw do
   root "pages#index"
+  # The App Store listing and the app link to these two, so don't move them.
   get "privacy", to: "pages#privacy"
   get "support", to: "pages#support"
 

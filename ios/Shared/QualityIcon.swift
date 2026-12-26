@@ -33,7 +33,8 @@ struct WarningIcon: View {
 }
 
 /// The air or water quality's icon, in its status's color. VoiceOver skips it, as the value beside
-/// it says more. Only for quality: never for a temperature or the wind.
+/// it says more. Only for quality: never for a temperature or the wind. The color is never the only
+/// sign: a value or a word is always beside it. The Live tab's summary is sentences, so it has no icons.
 struct QualityIcon: View {
     let symbol: String
     let color: Color

@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// Conditional requests (ios/BEHAVIOR.md, "Data"). A stub server stands in for the network.
+/// Conditional requests. A stub server stands in for the network.
 final class ResponseCacheTests: XCTestCase {
     let url = "https://example.com/v1/latest.json"
     let lastModified = "Mon, 14 Dec 2026 20:00:00 GMT"

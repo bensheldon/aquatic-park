@@ -13,8 +13,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.Properties;
 
 /**
- * The Aquatic Park API's v1/latest.json, with the last good response saved on disk. It follows the
- * Data rules in ios/BEHAVIOR.md: ask only for what changed (ETag and
+ * The Aquatic Park API's v1/latest.json, with the last good response saved on disk. It works
+ * like the iPhone app's (ios/Shared/ResponseCache.swift): ask only for what changed (ETag and
  * Last-Modified, answered with 304 Not Modified), and show the last good data when the API can't
  * be reached or sends something that can't be read.
  */

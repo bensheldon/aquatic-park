@@ -1,7 +1,7 @@
 import XCTest
 @testable import AquaticPark
 
-/// The Back to now icon (ios/BEHAVIOR.md, "Time and Back to now").
+/// The Back to now icon.
 final class BackToNowTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 

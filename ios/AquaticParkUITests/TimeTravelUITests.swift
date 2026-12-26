@@ -1,6 +1,6 @@
 import XCTest
 
-/// Interaction rules from ios/BEHAVIOR.md that only show up in the running app.
+/// Time travel and refreshing, where it only shows up in the running app.
 /// `-clockRate 60` makes a minute of app time pass every second.
 final class TimeTravelUITests: XCTestCase {
     enum TabIndex: Int { case live = 0, current, water, bay }
