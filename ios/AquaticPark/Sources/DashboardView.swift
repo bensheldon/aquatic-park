@@ -91,7 +91,7 @@ struct DashboardView: View {
         return TabView(selection: selection) {
             Group {
             // The same Back to now bar as the other tabs, in place of the tab bar, while the summary is away from now.
-            page("Live", tab: .live, traveling: livePicked != nil, backToNow: { livePicked = nil },
+            page("Live", tab: .live, picked: livePicked, backToNow: { livePicked = nil },
                  bottom: { date in AnyView(ConditionsSummaryView(store: store, now: date, part: .dial, picked: $livePicked)) }) { date in
                 WebcamView(streamID: store.streamID)
                 ConditionsSummaryView(store: store, now: date, picked: $livePicked)
@@ -181,11 +181,13 @@ struct DashboardView: View {
     }()
 
     /// A scrolling tab with pull-to-refresh, redrawn every minute so "now" stays current.
+    /// `picked`: the time it shows, or nil at now.
     /// `bottom`: pinned under the scrolling content, above the tab bar (the Live tab's dial).
-    private func page<Content: View>(_ title: String, tab: Tab, traveling: Bool = false, backToNow: @escaping () -> Void = {},
+    private func page<Content: View>(_ title: String, tab: Tab, picked: Date? = nil, backToNow: @escaping () -> Void = {},
                                      bottom: ((Date) -> AnyView)? = nil,
                                      @ViewBuilder content: @escaping (Date) -> Content) -> some View {
-        NavigationStack {
+        let traveling = picked != nil
+        return NavigationStack {
             TimelineView(.periodic(from: .now, by: 60)) { tl in
                 ScrollView {
                     VStack(spacing: 14) {
@@ -199,7 +201,7 @@ struct DashboardView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }
             }
             .animation(.easeInOut(duration: 0.25), value: traveling)
-            .backToNowBar(traveling: traveling, action: backToNow)
+            .backToNowBar(traveling: traveling, time: picked ?? now, action: backToNow)
             .background(Color.black.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

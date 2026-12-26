@@ -141,6 +141,8 @@ struct DisableScrollToTop: UIViewRepresentable {
 /// showing or hiding the tab bar never resizes the view.
 struct BackToNowBar: ViewModifier {
     let traveling: Bool
+    /// The time on screen, which decides where the icon points.
+    let time: Date
     let action: () -> Void
     /// Tab bar + home indicator, measured while the tab bar shows. Shared across tabs, so a tab
     /// first opened mid–time travel (tab bar already hidden) still reserves the right space.
@@ -148,7 +150,10 @@ struct BackToNowBar: ViewModifier {
     /// (Each screen kept its own copy, and the inset reads a point or so differently depending on
     /// when a screen first appears, which moved one tab's chart down by a point.)
     @AppStorage("tabBarInset") private var storedInset: Double = 90
-    private var reservedBottom: CGFloat { CGFloat(storedInset) }
+    /// This screen's insets now, which say whether the tab bar is at the side (see `TabBarRoom`).
+    @State private var insets = EdgeInsets()
+    private var atSide: Bool { atSide(insets) }
+    private var reservedBottom: CGFloat { TabBarRoom.bottom(inset: insets.bottom, atSide: atSide, saved: storedInset) }
     @MainActor static var measured: CGFloat {
         get { let v = UserDefaults.standard.double(forKey: "tabBarInset"); return v > 0 ? v : 90 }
         set { UserDefaults.standard.set(Double(newValue), forKey: "tabBarInset") }
@@ -160,25 +165,13 @@ struct BackToNowBar: ViewModifier {
             .ignoresSafeArea(.container, edges: .bottom)
             .background(GeometryReader { g in
                 Color.clear
-                    .onAppear { measure(g.safeAreaInsets.bottom) }
-                    .onChange(of: g.safeAreaInsets.bottom) { _, v in measure(v) }
+                    .onAppear { measure(g.safeAreaInsets) }
+                    .onChange(of: g.safeAreaInsets) { _, v in measure(v) }
             })
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: atSide ? (insets.trailing > insets.leading ? .bottomTrailing : .bottomLeading) : .bottom) {
                 // Only in the view while traveling, so VoiceOver and UI tests see it only then.
                 if traveling {
-                    Button(action: action) {
-                        Label("Back to now", systemImage: "arrow.uturn.backward")
-                            .font(.system(size: 15, weight: .semibold))
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .accessibilityIdentifier("backToNow")
-                    .foregroundStyle(Palette.primary)
-                    .frame(maxWidth: .infinity)
-                    // Centered where the floating tab bar sits, above the home indicator.
-                    .padding(.bottom, max(0, reservedBottom - 50))
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(.opacity)
+                    if atSide { sideButton } else { bottomButton }
                 }
             }
             .toolbar(traveling ? .hidden : .visible, for: .tabBar)
@@ -187,19 +180,55 @@ struct BackToNowBar: ViewModifier {
 }
 
 extension BackToNowBar {
-    private func measure(_ inset: CGFloat) {
-        // Only trust the inset while the tab bar is showing (it's much smaller when hidden).
-        guard !traveling, inset > 40 else { return }
-        // Whole points, and only the largest seen: the inset is a little smaller during the tab
-        // bar's animations.
-        let v = Double(inset.rounded())
-        if v > storedInset || storedInset == 90 { storedInset = v }
+    private var symbol: String { BackToNow.symbol(showing: time, now: AppClock.now()) }
+
+    private var bottomButton: some View {
+        Button(action: action) {
+            Label("Back to now", systemImage: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityIdentifier("backToNow")
+        .foregroundStyle(Palette.primary)
+        .frame(maxWidth: .infinity)
+        // Centered where the floating tab bar sits, above the home indicator.
+        .padding(.bottom, max(0, reservedBottom - 50))
+        .ignoresSafeArea(.container, edges: .bottom)
+        .transition(.opacity)
     }
+
+    /// In the side column, where the tab bar was, so it doesn't cover the charts.
+    private var sideButton: some View {
+        let width: CGFloat = 68
+        return Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).accessibilityHidden(true)
+                Text("Back to now").font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
+            }
+            .padding(.vertical, 12)
+            .frame(width: width)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .accessibilityIdentifier("backToNow")
+        .foregroundStyle(Palette.primary)
+        .padding(.bottom, 25)
+        // Out of the content and into the column beside it.
+        .offset(x: insets.trailing > insets.leading ? width : -width)
+        .transition(.opacity)
+    }
+
+    private func measure(_ new: EdgeInsets) {
+        insets = new
+        if let v = TabBarRoom.toSave(inset: new.bottom, atSide: atSide(new), traveling: traveling, saved: storedInset) { storedInset = v }
+    }
+
+    private func atSide(_ i: EdgeInsets) -> Bool { TabBarRoom.isAtSide(leading: i.leading, trailing: i.trailing) }
 }
 
 extension View {
-    func backToNowBar(traveling: Bool, action: @escaping () -> Void) -> some View {
-        modifier(BackToNowBar(traveling: traveling, action: action))
+    func backToNowBar(traveling: Bool, time: Date, action: @escaping () -> Void) -> some View {
+        modifier(BackToNowBar(traveling: traveling, time: time, action: action))
     }
 }
 

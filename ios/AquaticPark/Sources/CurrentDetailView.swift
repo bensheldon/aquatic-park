@@ -96,7 +96,7 @@ struct CurrentDetailView: View {
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
         .animation(.easeInOut(duration: 0.25), value: traveling)
-        .backToNowBar(traveling: traveling) { jumpToNow() }
+        .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
         // Follow the clock while parked at now.
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
             if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }

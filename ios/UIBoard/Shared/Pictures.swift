@@ -125,6 +125,7 @@ struct Picture {
         .init("S35", "Data sources", .largePhone, .screen(.sources)),
         .init("S36", "Current, building flood, scrubbed ahead, small iPhone", .smallPhone, .screen(.current), scrub: 6),
         .init("S37", "Weather and water, posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted), scrub: 6),
+        .init("S38", "Current, scrubbed back", .largePhone, .screen(.current), scrub: -6),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -209,6 +210,7 @@ struct Picture {
         .init("P15", "Water page, unhealthy air, 45 mm", .watch45, .watchPage(1), Sample(air: .unhealthy)),
         .init("P16", "Water page, scrubbed ahead, 45 mm", .watch45, .watchPage(1), scrub: 6),
         .init("P17", "Water page, offline, 45 mm", .watch45, .watchPage(1), Sample(data: .offline)),
+        .init("P18", "Current page, scrubbed back, 45 mm", .watch45, .watchPage(0), scrub: -6),
 
         // Watch complications
         .init("C1", "Wide, building ebb, 45 mm", .watch45, .complication(.wide)),
@@ -285,7 +287,7 @@ struct Picture {
     var states: [String] {
         var s = sample.data == .none ? [] : [sample.current.rawValue, sample.water.rawValue, sample.beach.rawValue, sample.air.rawValue]
         if sample.data != .online { s.append(sample.data.rawValue) }
-        s.append(scrub == 0 ? "Now" : "Scrubbed ahead")
+        s.append(scrub == 0 ? "Now" : scrub > 0 ? "Scrubbed ahead" : "Scrubbed back")
         switch drawing {
         case .home(_, let look), .complication(_, let look): s.append(look.rawValue)
         case .watchPage(_, true): s.append(Look.alwaysOn.rawValue)

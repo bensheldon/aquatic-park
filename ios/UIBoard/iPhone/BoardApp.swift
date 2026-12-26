@@ -57,6 +57,9 @@ struct BoardApp: App {
         let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
         Schedules.save(s == .noSchedules ? [] : [swim(p), evening])
+        // The files with the conditions of the listed swims that are too far ahead for v1/latest.json.
+        let swims = ScheduleOccurrence.list(Schedules.load(), now: FixedClock.now, days: ScheduleView.listDays)
+        let days = p.sample.data == .online ? DayFeed.needed(for: swims.map(\.start), latest: p.sample.feeds).map { "\($0).json" } : []
         let store = DashboardStore()
         let app = DashboardView(store: store)
         switch s {
@@ -69,18 +72,21 @@ struct BoardApp: App {
                 ConditionsSummaryView(store: store, now: FixedClock.now, part: .dial, picked: time)
             })
         case .newSchedule:
-            await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) {
+            await studio.photograph(p.id, settle: 1.5, needs: days, app.sheet(isPresented: .constant(true)) {
                 ScheduleEditor(session: Schedule(start: ScheduleView.defaultStart()), isNew: true, onSave: { _ in }, onDelete: { _ in })
             })
         case .editSchedule:
-            await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) {
+            await studio.photograph(p.id, settle: 1.5, needs: days, app.sheet(isPresented: .constant(true)) {
                 ScheduleEditor(session: swim(p), isNew: false, onSave: { _ in }, onDelete: { _ in })
             })
         case .sources:
             await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) { SourcesView(store: store) })
-        case .bay, .schedule:
-            // They fetch the stations, and the days further ahead.
+        case .bay:
+            // It fetches the stations.
             await studio.photograph(p.id, settle: 1.5, app)
+        case .schedule:
+            // It fetches the days further ahead, one after another.
+            await studio.photograph(p.id, settle: 1.5, needs: days, app)
         default:
             await studio.photograph(p.id, app)
         }

@@ -38,18 +38,37 @@ import WidgetKit
     }
 
     /// Shows the real app, and waits while `bin/ui-board` takes the simulator's screenshot.
-    func photograph(_ id: String, settle: Double = 0.7, _ view: some View) async {
+    /// `needs`: the API's files that the screen shows, such as "2026-06-22.json", to wait for first.
+    func photograph(_ id: String, settle: Double = 0.7, needs: [String] = [], _ view: some View) async {
         // Empty first, so nothing carries over from the last one, such as an open sheet.
         stage = nil
         try? await Task.sleep(for: .seconds(0.3))
         count += 1
         stage = AnyView(view)
         try? await Task.sleep(for: .seconds(settle))
+        guard await loaded(needs) else {
+            try! Data("\(id) never asked for all of \(needs.joined(separator: ", ")).".utf8).write(to: out.appendingPathComponent("error"), options: .atomic)
+            return
+        }
         let ready = out.appendingPathComponent("\(Self.file(id)).ready")
         // Which simulator, and the time for its status bar.
         let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "HH:mm"
         try! Data("\(device) \(clock.string(from: FixedClock.now))".utf8).write(to: ready, options: .atomic)
         while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
+    }
+
+    /// Waits until the app has every file, and then hasn't asked for another for a moment, so what
+    /// they hold is on the screen. False if that takes over 30 seconds.
+    private func loaded(_ needs: [String]) async -> Bool {
+        if needs.isEmpty { return true }
+        var count = -1
+        for _ in 0..<40 {
+            let answered = SampleServer.answered
+            if answered.count == count, Set(needs).isSubset(of: answered) { return true }
+            count = answered.count
+            try? await Task.sleep(for: .seconds(0.75))
+        }
+        return false
     }
 
     func save(_ id: String, _ view: some View, scale: CGFloat) {
