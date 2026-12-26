@@ -49,13 +49,15 @@ final class DashboardStore {
     private var aheadDays: [String: ParsedFeeds] = [:]
     private var loadingAhead: String?
 
+    private let session: URLSession
 
-    private let session: URLSession = {
+    /// Tests pass a session with a stub server.
+    init(session: URLSession? = nil) {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 20
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: c)
-    }()
+        self.session = session ?? URLSession(configuration: c)
+    }
 
     /// What the tab bar shows after the user taps the selected tab again.
     enum UserRefresh { case idle, loading, offline }
@@ -126,8 +128,8 @@ final class DashboardStore {
 
     /// Loads the next day once the charts scroll within 12 hours of where the data ends, so they
     /// can keep scrolling ahead, a day at a time, up to the days the API publishes.
-    func loadAhead(scrolledTo t: Date) {
-        guard let day = DayFeed.nextDay(scrolledTo: t, dataEnd: current.last?.t, now: AppClock.now()),
+    func loadAhead(scrolledTo t: Date, now: Date = AppClock.now()) {
+        guard let day = DayFeed.nextDay(scrolledTo: t, dataEnd: current.last?.t, now: now),
               loadingAhead == nil, aheadDays[day] == nil else { return }
         loadingAhead = day
         Task {
@@ -158,7 +160,7 @@ final class DashboardStore {
     var feeds: ParsedFeeds {
         var f = ParsedFeeds()
         f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
-        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.airQuality = airQuality
+        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.skyCover = skyCover; f.airQuality = airQuality
         f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
         f.citySample = citySample; f.citySamples = citySamples; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
         return f

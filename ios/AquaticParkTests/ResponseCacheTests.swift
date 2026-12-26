@@ -58,14 +58,18 @@ final class ResponseCacheTests: XCTestCase {
     }
 }
 
-/// Answers every request with one canned response, and remembers the last request.
+/// Answers every request with one canned response, and remembers the last request. Files listed in `files`
+/// get their own answer.
 final class StubServer: URLProtocol {
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var body = Data()
     nonisolated(unsafe) static var headers: [String: String] = [:]
     nonisolated(unsafe) static var lastRequest: URLRequest?
 
-    static func reset() { status = 200; body = Data(); headers = [:]; lastRequest = nil }
+    /// What to answer for a file, such as "2026-12-24.json", instead of the canned response.
+    nonisolated(unsafe) static var files: [String: Data] = [:]
+
+    static func reset() { status = 200; body = Data(); headers = [:]; lastRequest = nil; files = [:] }
     static func respond(_ status: Int, body: String = "", headers: [String: String] = [:]) {
         self.status = status; self.body = Data(body.utf8); self.headers = headers
     }
@@ -74,9 +78,10 @@ final class StubServer: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.lastRequest = request
-        let resp = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: Self.headers)!
+        let file = Self.files[request.url!.lastPathComponent]
+        let resp = HTTPURLResponse(url: request.url!, statusCode: file == nil ? Self.status : 200, httpVersion: "HTTP/1.1", headerFields: Self.headers)!
         client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocol(self, didLoad: file ?? Self.body)
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
