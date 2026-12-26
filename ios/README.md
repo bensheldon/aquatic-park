@@ -54,7 +54,7 @@ Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C 
 | `AquaticParkWatchWidgets/` | The watch's complications |
 | `AquaticParkWatchShared/` | Views that the watch app and its complications both draw |
 | `AquaticPark/Sources/DashboardStore.swift` | Fetches the feeds in parallel |
-| `AquaticPark/Sources/Charts.swift` | Tide, current, and weather charts (SwiftUI `Canvas`) |
+| `AquaticPark/Sources/Charts.swift` | The weather chart (SwiftUI `Canvas`) |
 | `AquaticPark/Sources/WaterCard.swift` | Water temperature and quality |
 | `AquaticPark/Sources/WebcamView.swift` | Live embed and still fallback |
 | `AquaticParkTests/` | Parser unit tests |

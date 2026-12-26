@@ -5,7 +5,7 @@ import SwiftUI
 ///   moves it natively, so it can't lag the finger.
 /// - `CurrentOverlay`: what depends on the selected time (the marker, the dot, the peaks' labels, the
 ///   speed scale along the top), drawn over it. It's small and cheap.
-/// Both lay out across the width the same way as `CurrentChart`.
+/// Both lay out across the width with `CurrentLayout`.
 enum CurrentLayout {
     static let gutter: CGFloat = 34, room: CGFloat = 36
     /// Space above the track for the speed scale.
@@ -209,7 +209,6 @@ struct TideTrack: View, Equatable {
     }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        // The same insets as TideChart.
         let top: CGFloat = 18, bottom = size.height - 20
         // An axis over the track's whole width, so x(t) = x0 + hours × pph.
         let end = start.addingTimeInterval(Double((size.width - x0) / pph) * 3600)
