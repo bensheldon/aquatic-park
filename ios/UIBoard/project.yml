@@ -22,9 +22,8 @@ targets:
     sources:
       - Shared
       - iPhone
-      - ../AquaticPark/Sources
-      - ../AquaticPark/Components
-      - ../AquaticPark/Resources
+      - path: ../AquaticPark
+        excludes: [Info.plist, "*.entitlements"]
       - path: ../AquaticParkWidgets
         excludes: [Info.plist, "*.entitlements"]
       - ../Shared

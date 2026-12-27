@@ -1,5 +1,5 @@
 // The written summary of conditions, for the website. It reads the same v1/latest.json as the app,
-// and follows the app's rules (ios/AquaticPark/Sources/ConditionsSummary.swift). If you change the
+// and follows the app's rules (ios/AquaticPark/Live/ConditionsSummary.swift). If you change the
 // wording in one, change it in the other.
 //
 // Usage: <div data-conditions-summary></div> <script type="module" src="summary.js"></script>
