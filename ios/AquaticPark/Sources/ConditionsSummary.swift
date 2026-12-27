@@ -297,9 +297,16 @@ struct ConditionsSummaryView: View {
     private var dialBar: some View {
         let time = picked ?? now
         return dial(time: time, traveling: Scrub.isTraveling(time, now: now))
-            // The same spacing as the Bay tab's time strip.
-            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+            // The hours are under the box.
+            .box(top: 8, bottom: -TimeDial.underBox, coversCorners: true)
+            // The dial is as far from the tab bar as the Bay tab's.
+            .padding(.horizontal, BoxStyle.margin).padding(.top, 8 + BoxStyle.gap).padding(.bottom, 8)
             .background(Color.black)
+            // Where the text is cut off as it scrolls, it ends in a box's rounded corners too.
+            .overlay(alignment: .top) {
+                BoxCorners(part: .bottom).fill(.black).frame(height: BoxStyle.radius)
+                    .padding(.horizontal, BoxStyle.margin).offset(y: -BoxStyle.radius).allowsHitTesting(false)
+            }
             // Not from `picked`: that's also nil when the dial coasts past now.
             .onChange(of: backToNow) { jumpToNow() }
             // Keep the dial on now as the clock moves.
@@ -330,8 +337,8 @@ struct ConditionsSummaryView: View {
         }
         .font(.system(size: 15))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+        .padding(BoxStyle.padding)
+        .box()
         .accessibilityIdentifier("conditionsSummary")
     }
 

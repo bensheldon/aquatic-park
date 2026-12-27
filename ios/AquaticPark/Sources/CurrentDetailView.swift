@@ -12,16 +12,20 @@ struct CurrentDetailView: View {
     let scrub: Scrub
     /// Which panel sits under the current; chosen by the tab bar.
     let panel: Panel
+    /// iOS keeps the other tabs' views running. Only the one on screen may set the shared time: another's
+    /// clock would put it back to now while the user scrolls.
+    let isShown: Bool
 
     /// The time shown. Derived from whichever scroll view is moving.
     /// This screen's own copy of the time, so hidden tabs don't redraw on every frame while another
     /// tab scrubs. It's written through to the shared Scrub, and picked up from it on appear.
     @State private var localTime: Date
 
-    init(store: DashboardStore, scrub: Scrub, panel: Panel) {
+    init(store: DashboardStore, scrub: Scrub, panel: Panel, isShown: Bool) {
         self.store = store
         self.scrub = scrub
         self.panel = panel
+        self.isShown = isShown
         // Start from the shared time. The charts' onAppear runs before this view's, so starting
         // from now would overwrite a time that the user had selected.
         _localTime = State(initialValue: scrub.timeToShow)
@@ -29,7 +33,7 @@ struct CurrentDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     private var time: Date {
         get { localTime }
-        nonmutating set { localTime = newValue; scrub.select(newValue) }
+        nonmutating set { localTime = newValue; if isShown { scrub.select(newValue) } }
     }
     @State private var currentScroll = ScrollPosition()
     /// Where each scroll view actually is. What's drawn over a track (labels, dot) follows its own
@@ -56,6 +60,15 @@ struct CurrentDetailView: View {
         nonmutating set { scrub.returnTo = newValue }
     }
 
+    /// The day the user tapped, while the days up to it load.
+    @State private var pickedDay: Date?
+    @State private var picking: Task<Void, Never>?
+    /// Where to go on that day, once it has loaded.
+    @State private var arrival: Date?
+    /// How far each scroll view can scroll.
+    @State private var currentEnd: CGFloat = 0
+    @State private var tideEnd: CGFloat = 0
+
     /// Hours visible in each chart, centered on the selected time.
     static let spanHours = 24.0
 
@@ -64,44 +77,20 @@ struct CurrentDetailView: View {
     private var traveling: Bool { !scrub.followsNow && Scrub.isTraveling(time, now: AppClock.now()) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header(time)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { toggleNow() }
-            if panel == .conditions {
-                // In a GeometryReader, which is never taller than the room it has: content taller than the
-                // screen centers itself, which pushed the date and time up into the title on a small iPhone.
-                GeometryReader { geo in
-                    VStack(alignment: .leading, spacing: 12) {
-                        // The values at the selected time, one per line, then the chart.
-                        conditionsReadout
-                        // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
-                        // every tab with a sideways scroll. Up to 290 points, shrinking to fit.
-                        Spacer(minLength: 0)
-                        timePanel
-                            .frame(minHeight: 120, maxHeight: 290)
-                            .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
-                    }
-                    .frame(height: geo.size.height, alignment: .top)
-                }
-            } else {
-                GeometryReader { geo in
-                    VStack(alignment: .leading, spacing: 12) { currentAndPanel(panelHeight: CurrentLayout.panelHeight(available: geo.size.height)) }
-                }
-            }
+        VStack(spacing: 0) {
+            DayPicker(today: PickerDays.day(of: AppClock.now()), selected: pickedDay ?? PickerDays.day(of: time), loading: pickedDay != nil,
+                      available: availableDays, pick: pick)
+                .equatable()
+            charts
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(panel == .tide ? "Current and tide" : "Weather and water")
-        .navigationBarTitleDisplayMode(.inline)
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
         // until we're back at now.
         .animation(.easeInOut(duration: 0.25), value: traveling)
         .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
         // Follow the clock while parked at now.
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in
-            if !traveling && !scrolling && !jumping { scroll(to: AppClock.now(), animated: false) }
+            if isShown, !traveling, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
         }
         // New data moves the scrollable range; keep showing the same time.
         .onChange(of: store.current.first?.t) { resync() }
@@ -111,6 +100,8 @@ struct CurrentDetailView: View {
             let t = scrub.timeToShow
             if abs(localTime.timeIntervalSince(t)) > 1 { scroll(to: t, animated: false); localTime = t }
         }
+        // Another tab shows the same time, so it mustn't jump from here.
+        .onDisappear { cancelPick() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, scrub.followsNow, !scrolling, !jumping { scroll(to: AppClock.now(), animated: false) }
         }
@@ -118,16 +109,62 @@ struct CurrentDetailView: View {
             // The water and weather screen sits behind two tabs.
             let mine: [Tab] = panel == .tide ? [.current] : [.water, .weather]
             guard let t = scrub.reselectedTab, mine.contains(t) else { return }
+            cancelPick()
             // Re-tapping the selected tab means "back to now" (scroll-to-top is turned off).
             if traveling { jumpToNow() }
         }
         .sensoryFeedback(.selection, trigger: jumping ? -1 : Int(time.timeIntervalSince1970 / 3600))
     }
 
+    /// The readout and the charts, under the day picker.
+    private var charts: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // The top of the first box. The current chart or the values below draw the rest of it.
+            header(time)
+                .padding(.horizontal, BoxStyle.padding)
+                .box(.top, top: 2, bottom: 12)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { toggleNow() }
+            if panel == .conditions {
+                // In a GeometryReader, which is never taller than the room it has: content taller than the
+                // screen centers itself, which pushed the date and time up into the title on a small iPhone.
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: 12) {
+                        // The values at the selected time, one per line, then the chart.
+                        conditionsReadout
+                            .padding(.horizontal, BoxStyle.padding)
+                            // Room for the box's bottom corners when there's no data.
+                            .frame(maxWidth: .infinity, minHeight: 12, alignment: .top)
+                            // The chart shrinks to fit, never the values.
+                            .fixedSize(horizontal: false, vertical: true)
+                            // At least 24 points above the chart: 8 in each box and the gap between them.
+                            .box(.bottom, top: 1, bottom: 8)
+                        // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
+                        // every tab with a sideways scroll. Up to 290 points, shrinking to fit.
+                        Spacer(minLength: 0)
+                        timePanel
+                            .frame(minHeight: 120, maxHeight: 290)
+                            .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+                            // The hours are under the box.
+                            .box(top: BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
+                    }
+                    .frame(height: geo.size.height, alignment: .top)
+                }
+            } else {
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: 12) { currentAndPanel(panelHeight: CurrentLayout.panelHeight(available: geo.size.height)) }
+                }
+            }
+        }
+        .padding(.horizontal, BoxStyle.margin)
+        .padding(.bottom, 8)
+    }
+
     /// The current chart, with the tide panel under it.
     @ViewBuilder private func currentAndPanel(panelHeight: CGFloat) -> some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
+                .box(.bottom, top: 1, coversCorners: true)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     SectionLabel("Tide · Pier 41")
@@ -135,12 +172,15 @@ struct CurrentDetailView: View {
                     panelReadout
                 }
                 .frame(height: 22)
+                .padding(.horizontal, BoxStyle.padding)
                 Group {
                     timePanel.accessibilityLabel("Tide chart. Scroll left or right to change the time.")
                 }
                 .frame(height: panelHeight)
                 .clipped()
             }
+            // Fills all but a gap of the 12 points under the current's box. The hours are under the box.
+            .box(top: 12 - BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
     }
 
     /// The water and weather values at the selected time, one per line: the water first, then the air.
@@ -288,6 +328,7 @@ struct CurrentDetailView: View {
                     time = date(offset: y, pph: pph)
                     tideScroll.scrollTo(x: offset(time, pph: tidePPH))
                 }
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height - $0.containerSize.height }) { _, end in currentEnd = end; arrive() }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .current) }
                 .frame(height: viewport)
                 .clipped()
@@ -359,6 +400,7 @@ struct CurrentDetailView: View {
                     time = date(offset: x, pph: pph)
                     if currentPPH > 0 { currentScroll.scrollTo(y: offset(time, pph: currentPPH)) }
                 }
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.width - $0.containerSize.width }) { _, end in tideEnd = end; arrive() }
                 .onScrollPhaseChange { _, phase in phaseChanged(phase, driver: .tide) }
             }
             .onAppear { tidePPH = pph; resync() }
@@ -379,6 +421,7 @@ struct CurrentDetailView: View {
             driver = d
             returnTo = nil
             jumping = false
+            cancelPick()
         }
         // Only the user's own scrolling counts; .animating also fires for layout-time scrollTo calls,
         // which made the app open away from now.
@@ -442,6 +485,7 @@ struct CurrentDetailView: View {
 
     /// Double tap: jump to now; double tap again (without scrolling in between) to go back.
     private func toggleNow() {
+        cancelPick()
         if let back = returnTo {
             returnTo = nil
             stop()
@@ -452,10 +496,55 @@ struct CurrentDetailView: View {
     }
 
     private func jumpToNow() {
+        cancelPick()
         guard traveling else { return }
         returnTo = time
         stop()
         scroll(to: AppClock.now(), animated: true)
+    }
+
+    // MARK: - Day picker
+
+    /// The days that have data at this time of day. The weather's forecast ends long before the tide's.
+    private var availableDays: ClosedRange<Date>? {
+        guard let start = store.current.first?.t else { return nil }
+        let today = PickerDays.day(of: AppClock.now())
+        if panel == .tide { return PickerDays.available(at: time, today: today, dataStart: start, dataEnd: nil) }
+        guard let first = store.tempF.first?.t, let last = store.tempF.last?.t else { return nil }
+        return PickerDays.available(at: time, today: today, dataStart: max(start, first), dataEnd: last)
+    }
+
+    /// Goes to the same time on another day, once the days up to it have loaded. If they can't load, the
+    /// charts stay where they are.
+    private func pick(_ day: Date) {
+        cancelPick()
+        stop()
+        returnTo = nil
+        guard day != PickerDays.day(of: time) else { return }
+        let t = PickerDays.time(on: day, sameTimeAs: time)
+        if t <= bounds.upperBound { scroll(to: t, animated: false); return }
+        pickedDay = day
+        picking = Task {
+            let loaded = await store.load(through: t)
+            guard !Task.isCancelled else { return }
+            if loaded { arrival = t; arrive() } else { pickedDay = nil }
+        }
+    }
+
+    /// Finishes the jump to a day that has loaded, once the scroll views have grown enough to reach it.
+    /// Before that, they would stop at the end of the old data while the date said otherwise.
+    private func arrive() {
+        func reaches(_ t: Date, end: CGFloat, pph: CGFloat) -> Bool { pph == 0 || end >= offset(t, pph: pph) - 1 }
+        guard let t = arrival, t <= bounds.upperBound, reaches(t, end: currentEnd, pph: currentPPH), reaches(t, end: tideEnd, pph: tidePPH) else { return }
+        cancelPick()
+        scroll(to: t, animated: false)
+    }
+
+    private func cancelPick() {
+        picking?.cancel()
+        picking = nil
+        arrival = nil
+        if pickedDay != nil { pickedDay = nil }
     }
 
     /// Ends any momentum first, so the charts stay where they're about to be moved.
@@ -477,10 +566,13 @@ struct CurrentDetailView: View {
             }
             .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
             // The time's top level with the top of the current's speed.
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 0) {
                 Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
+                    // Never a second line, which would move the chart: "12:10 AM" beside "building flood" just
+                    // fits on a small iPhone.
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
-                Spacer()
+                Spacer(minLength: 4)
                 // The water and weather tab leaves the current to the Current tab.
                 if panel != .conditions {
                     // The tab bar's arrow, tilted for where the current is in its cycle at the selected time.

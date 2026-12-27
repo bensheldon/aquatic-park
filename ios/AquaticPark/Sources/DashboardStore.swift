@@ -49,13 +49,15 @@ final class DashboardStore {
     private var aheadDays: [String: ParsedFeeds] = [:]
     private var loadingAhead: String?
 
+    private let session: URLSession
 
-    private let session: URLSession = {
+    /// Tests pass a session with a stub server.
+    init(session: URLSession? = nil) {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 20
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: c)
-    }()
+        self.session = session ?? URLSession(configuration: c)
+    }
 
     /// What the tab bar shows after the user taps the selected tab again.
     enum UserRefresh { case idle, loading, offline }
@@ -95,6 +97,12 @@ final class DashboardStore {
 
         var parsed: ParsedFeeds
         if let url = Self.apiURL { parsed = await fetchAPI(url) } else { parsed = ParsedFeeds(); parsed.failed = ["api"] }
+        // Fresh data, so the days loaded ahead are fetched again too (each is a 304 if unchanged). This
+        // comes before any of it is set, so that the charts never lose the day they show.
+        if !aheadDays.isEmpty, !parsed.failed.contains("api") {
+            let fresh = await DayFeed.load(aheadDays.keys.sorted(), session: session)
+            aheadDays.merge(fresh) { $1 }
+        }
 
         func set<T: Equatable>(_ kp: ReferenceWritableKeyPath<DashboardStore, T>, _ v: T?) {
             if let v, self[keyPath: kp] != v { self[keyPath: kp] = v }
@@ -112,11 +120,7 @@ final class DashboardStore {
         if self.failed != parsed.failed { self.failed = parsed.failed }
         set(\.sources, parsed.sources)
         if updatedAt != parsed.updatedAt { updatedAt = parsed.updatedAt }
-        // Fresh data, so the days scrolled ahead are fetched again (each is a 304 if unchanged).
-        if !aheadDays.isEmpty {
-            aheadDays = await DayFeed.load(aheadDays.keys.sorted(), session: session)
-            apply(DayFeed.extend(feeds, with: aheadDays))
-        }
+        if !aheadDays.isEmpty { apply(DayFeed.extend(feeds, with: aheadDays)) }
         // The widgets read the copy the app just saved. Reloads asked for while the app is open
         // don't count against the widgets' daily budget.
         if !apiUnreachable { WidgetCenter.shared.reloadAllTimelines() }
@@ -126,17 +130,32 @@ final class DashboardStore {
 
     /// Loads the next day once the charts scroll within 12 hours of where the data ends, so they
     /// can keep scrolling ahead, a day at a time, up to the days the API publishes.
-    func loadAhead(scrolledTo t: Date) {
-        guard let day = DayFeed.nextDay(scrolledTo: t, dataEnd: current.last?.t, now: AppClock.now()),
+    func loadAhead(scrolledTo t: Date, now: Date = AppClock.now()) {
+        guard let day = DayFeed.nextDay(scrolledTo: t, dataEnd: current.last?.t, now: now),
               loadingAhead == nil, aheadDays[day] == nil else { return }
         loadingAhead = day
         Task {
             defer { loadingAhead = nil }
-            let loaded = await DayFeed.load([day], session: session)
-            guard let f = loaded[day], f.current?.isEmpty == false else { return }
-            aheadDays[day] = f
-            apply(DayFeed.extend(feeds, with: [day: f]))
+            add(await DayFeed.load([day], session: session))
         }
+    }
+
+    /// Loads every day between the end of the data and `t`, for a jump to `t`. False if any of them can't
+    /// be loaded, and then nothing changes, so the charts never have a gap.
+    func load(through t: Date) async -> Bool {
+        guard let end = current.last?.t else { return false }
+        let days = DayFeed.days(from: end, through: t)
+        let loaded = await DayFeed.load(days, session: session)
+        guard !Task.isCancelled, days.allSatisfy({ loaded[$0]?.current?.isEmpty == false }) else { return false }
+        add(loaded)
+        return current.last.map { $0.t >= t } ?? false
+    }
+
+    private func add(_ days: [String: ParsedFeeds]) {
+        let usable = days.filter { $0.value.current?.isEmpty == false }
+        guard !usable.isEmpty else { return }
+        aheadDays.merge(usable) { $1 }
+        apply(DayFeed.extend(feeds, with: aheadDays))
     }
 
     /// Sets the series that day files extend.
@@ -158,7 +177,7 @@ final class DashboardStore {
     var feeds: ParsedFeeds {
         var f = ParsedFeeds()
         f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
-        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.airQuality = airQuality
+        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.skyCover = skyCover; f.airQuality = airQuality
         f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
         f.citySample = citySample; f.citySamples = citySamples; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
         return f

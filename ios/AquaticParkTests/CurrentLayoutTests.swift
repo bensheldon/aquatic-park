@@ -28,6 +28,17 @@ final class CurrentLayoutTests: XCTestCase {
         XCTAssertFalse(CurrentLayout.lineCrosses(labelsAt: 130, lineY: 108))
     }
 
+    func testATimeLabelKeepsClearOfTheChartAndAPeaksLabels() {
+        func x(_ width: CGFloat, peak: CGPoint) -> CGFloat { CurrentLayout.timeLabelX(width: width, y: 100, ebbPeaks: [peak]) }
+        let far = CGPoint(x: 72, y: 200)
+        // In line with the box's text, but a wide one, such as "Wed", ends before the chart's lines.
+        XCTAssertEqual(x(14, peak: far), BoxStyle.padding)
+        XCTAssertLessThan(x(24, peak: far) + 24, CurrentLayout.gutter)
+        // Beside a strong ebb's labels, it moves toward the box's edge, but never past it.
+        XCTAssertEqual(x(14, peak: CGPoint(x: 78, y: 110)), 9)
+        XCTAssertEqual(x(24, peak: CGPoint(x: 72, y: 100)), 0)
+    }
+
     func testTheTideCurveLeavesRoomForItsLabels() {
         let t = Date(timeIntervalSince1970: 0)
         // The tide panel on a small iPhone, and on the others.

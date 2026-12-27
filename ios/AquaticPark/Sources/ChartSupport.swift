@@ -264,7 +264,7 @@ extension View {
         }
         let font = UIFont.systemFont(ofSize: size, weight: uiWeight)
         let text = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: UIColor(color)])
-        let dark = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: UIColor.black.withAlphaComponent(0.75)])
+        let dark = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: BoxStyle.uiColor.withAlphaComponent(0.75)])
         let textSize = text.size()
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false

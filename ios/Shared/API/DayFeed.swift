@@ -71,22 +71,35 @@ enum DayFeed {
         return next < last + 86400 ? date(of: next) : nil
     }
 
-    /// Fetches the days (sending the saved ETag, so an unchanged day costs a 304), falling back to
-    /// the saved copy.
-    static func load(_ dates: [String], session: URLSession = .shared) async -> [String: ParsedFeeds] {
-        var out: [String: ParsedFeeds] = [:]
-        for date in dates {
-            guard let url = url(date) else { continue }
-            let key = url.absoluteString
-            var r = URLRequest(url: url)
-            r.setValue(API.userAgent, forHTTPHeaderField: "User-Agent")
-            if let resp = await ResponseCache.conditionalGet(r, session: session), let f = try? ParsedFeeds(api: resp.data) {
-                ResponseCache.store(key, resp.data, validators: resp.validators)
-                out[date] = f
-            } else if let d = ResponseCache.lastGood(key), let f = try? ParsedFeeds(api: d) {
-                out[date] = f
-            }
+    /// The days to fetch so the data reaches from `end`, where it ends now, to `t`.
+    static func days(from end: Date, through t: Date) -> [String] {
+        let cal = Schedule.calendar
+        // The day that holds the hour after the data ends.
+        var day = cal.startOfDay(for: end + 3600), days: [String] = []
+        while end < t, day <= t, let next = cal.date(byAdding: .day, value: 1, to: day) {
+            days.append(date(of: day)); day = next
         }
-        return out
+        return days
+    }
+
+    /// Fetches the days at the same time (sending the saved ETag, so an unchanged day costs a 304),
+    /// falling back to the saved copies. A day that has neither is left out.
+    static func load(_ dates: [String], session: URLSession = .shared) async -> [String: ParsedFeeds] {
+        await withTaskGroup(of: (String, ParsedFeeds?).self) { group in
+            for date in dates { group.addTask { (date, await load(date, session: session)) } }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+    }
+
+    private static func load(_ date: String, session: URLSession) async -> ParsedFeeds? {
+        guard let url = url(date) else { return nil }
+        let key = url.absoluteString
+        var r = URLRequest(url: url)
+        r.setValue(API.userAgent, forHTTPHeaderField: "User-Agent")
+        if let resp = await ResponseCache.conditionalGet(r, session: session), let f = try? ParsedFeeds(api: resp.data) {
+            ResponseCache.store(key, resp.data, validators: resp.validators)
+            return f
+        }
+        return ResponseCache.lastGood(key).flatMap { try? ParsedFeeds(api: $0) }
     }
 }

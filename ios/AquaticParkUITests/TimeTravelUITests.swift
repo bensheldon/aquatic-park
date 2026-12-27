@@ -99,6 +99,60 @@ final class TimeTravelUITests: XCTestCase {
         }
     }
 
+    /// The day picker's button for a day, from its number of days after today.
+    private func day(_ n: Int) -> XCUIElement {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.timeZone = cal.timeZone; f.dateFormat = "EEEE, MMMM d"
+        return app.buttons[f.string(from: cal.date(byAdding: .day, value: n, to: Date())!)]
+    }
+
+    private func assertSelected(_ n: Int, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day(n))
+        XCTAssertEqual(XCTWaiter().wait(for: [selected], timeout: 15), .completed, message, file: file, line: line)
+    }
+
+    private func pick(_ n: Int, _ tab: String) {
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: day(n))
+        wait(for: [enabled], timeout: 15)
+        day(n).tap()
+        XCTAssertTrue(backToNow.waitForExistence(timeout: 15), tab)
+        assertSelected(n, "\(tab): day \(n)")
+        XCTAssertFalse(day(0).isSelected, tab)
+    }
+
+    func testTappingADayGoesThere() {
+        for tab in ["current", "water"] {
+            launch(["-startTab", tab, "-clockRate", "1"])
+            assertSelected(0, "\(tab): opens on today")
+            // The days up to this one have to load first.
+            pick(5, tab)
+            // The chart itself went there too, not only the date: a small scroll starts from that day.
+            // It scrolls toward noon, so that it stays on the same day.
+            let later = Calendar.current.component(.hour, from: Date()) < 12
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: tab == "water" ? 0.75 : 0.5)), by = later ? -30.0 : 30
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: by, dy: by)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            assertSelected(5, "\(tab): still on that day after a small scroll")
+            pick(1, tab)
+            backToNow.tap()
+            assertSelected(0, "\(tab): Back to now")
+            app.terminate()
+        }
+    }
+
+    func testTappingADayStopsACoastingChart() throws {
+        launch(["-clockRate", "1"])
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: day(1))
+        wait(for: [enabled], timeout: 15)
+        let frame = day(1).frame, tap = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        func point(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        try withoutWaitingForScrolling {
+            point(0.55).press(forDuration: 0, thenDragTo: point(0.35), withVelocity: .fast, thenHoldForDuration: 0)
+            tap.tap()
+        }
+        sleep(3) // longer than a chart coasts
+        assertSelected(1, "stays on the day")
+    }
+
     /// XCUITest waits for scrolling to stop before each tap, so it can't tap a coasting chart. This
     /// turns on its own private switches that skip the wait. If an Xcode update removes them, the test fails.
     private func withoutWaitingForScrolling(_ body: () -> Void) throws {

@@ -27,7 +27,7 @@ struct WebcamView: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(BoxStyle.shape())
         .overlay(alignment: .topTrailing) {
             Button {
                 if liveFailed { liveFailed = false; live = true } else { live.toggle() }

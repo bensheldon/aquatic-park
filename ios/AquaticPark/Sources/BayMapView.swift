@@ -31,7 +31,8 @@ struct BayMapView: View {
         center: CLLocationCoordinate2D(latitude: 37.80, longitude: -122.40),
         span: UserDefaults.standard.bool(forKey: "bayZoom")
             ? MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-            : MKCoordinateSpan(latitudeDelta: 0.42, longitudeDelta: 0.42)))
+            // As wide as fits in the map's box at the scale that showed 0.42° across the whole screen.
+            : MKCoordinateSpan(latitudeDelta: 0.42, longitudeDelta: 0.387)))
 
     private var readings: [(BayStation, BayCurrent)] {
         store.stations.compactMap { s in store.current(for: s, at: arrowTime).map { (s, $0) } }
@@ -58,6 +59,8 @@ struct BayMapView: View {
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .top) { legend.padding(.top, 8) }
                 .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
+                .clipShape(BoxStyle.shape())
+                .padding(.horizontal, BoxStyle.margin)
                 if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
                 timeStrip
             }
@@ -121,9 +124,9 @@ struct BayMapView: View {
             Text(s.live ? "NOAA PORTS current meter \(s.id)" : "NOAA prediction station \(s.id)\(s.bin.map { ", bin \($0)" } ?? "")")
                 .font(.system(size: 11)).foregroundStyle(Palette.secondary)
         }
-        .padding(12)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal, 12).padding(.top, 8)
+        .padding(BoxStyle.padding)
+        .box()
+        .padding(.horizontal, BoxStyle.margin).padding(.top, BoxStyle.gap)
         .background(Color.black)
     }
 
@@ -149,6 +152,7 @@ struct BayMapView: View {
                     .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                 Spacer()
             }
+            .padding(.horizontal, BoxStyle.padding)
             GeometryReader { geo in
                 // Whole points: SwiftUI can report sizes that differ by rounding errors between
                 // layouts, and a change here moves the scroll view, which stops a fling.
@@ -179,7 +183,9 @@ struct BayMapView: View {
             }
             .frame(height: 52)
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        // The hours are under the box.
+        .box(top: 7, bottom: -TimeDial.underBox, coversCorners: true)
+        .padding(.horizontal, BoxStyle.margin).padding(.top, 7 + BoxStyle.gap).padding(.bottom, 8)
         .background(Color.black)
         .sensoryFeedback(.selection, trigger: Int(now.timeIntervalSince1970 / 3600))
     }
@@ -258,6 +264,8 @@ struct TimeDial: View {
     let marker: Date
     let range: ClosedRange<Date>
     var markerColor: Color = .white
+    /// The part of its height that's under its box: the hours.
+    static let underBox: CGFloat = 15
 
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 

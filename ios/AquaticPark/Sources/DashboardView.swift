@@ -103,10 +103,10 @@ struct DashboardView: View {
                         .withRenderingMode(.alwaysTemplate)))
                 }
             }
-            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .tide) }
+            CurrentDetailView(store: store, scrub: scrub, panel: .tide, isShown: tab == .current)
                 .tabItem { Label { Text(title(.current, preview.current)) } icon: { icon(.current, Image(uiImage: preview.currentIcon(selected: tab == .current))) } }
                 .tag(Tab.current)
-            NavigationStack { CurrentDetailView(store: store, scrub: scrub, panel: .conditions) }
+            CurrentDetailView(store: store, scrub: scrub, panel: .conditions, isShown: tab == .water)
             .tag(Tab.water)
             .tabItem { Label { Text(title(.water, preview.glance)) } icon: { icon(.water, Image(uiImage: preview.airAndWaterIcon)) } }
             // Prototype: currents at every NOAA station in the bay.
@@ -197,7 +197,7 @@ struct DashboardView: View {
                         // "Updated …" is about now, so it goes during time travel, like the tab bar.
                         if !traveling { footer }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, 8)
                 }
                 .refreshable { await store.refresh() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }
