@@ -1,6 +1,6 @@
 {
   "source": "nws-hourly",
-  "lastSuccess": "2026-12-27T14:56:06Z",
+  "lastSuccess": "2026-12-27T15:56:12Z",
   "lastError": {
     "at": "2026-12-25T00:02:24Z",
     "message": "503 from api.weather.gov"
