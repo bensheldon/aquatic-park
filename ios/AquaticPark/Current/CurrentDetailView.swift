@@ -120,7 +120,7 @@ struct CurrentDetailView: View {
     private var charts: some View {
         VStack(alignment: .leading, spacing: 12) {
             // The top of the first box. The current chart or the values below draw the rest of it.
-            header(time)
+            SelectedTimeHeader(store: store, time: time, now: AppClock.now(), showsCurrent: panel != .conditions)
                 .padding(.horizontal, BoxStyle.padding)
                 .box(.top, top: 2, bottom: 12)
                 .contentShape(Rectangle())
@@ -131,7 +131,7 @@ struct CurrentDetailView: View {
                 GeometryReader { geo in
                     VStack(alignment: .leading, spacing: 12) {
                         // The values at the selected time, one per line, then the chart.
-                        conditionsReadout
+                        ConditionsReadout(store: store, time: time, now: AppClock.now(), fahrenheit: fahrenheit)
                             .padding(.horizontal, BoxStyle.padding)
                             // Room for the box's bottom corners when there's no data.
                             .frame(maxWidth: .infinity, minHeight: 12, alignment: .top)
@@ -181,119 +181,6 @@ struct CurrentDetailView: View {
             }
             // Fills all but a gap of the 12 points under the current's box. The hours are under the box.
             .box(top: 12 - BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
-    }
-
-    /// The water and weather values at the selected time, one per line: the water first, then the air.
-    private var conditionsReadout: some View {
-        let hour = store.hours.last(where: { $0.t <= time })
-        // Left out where the data doesn't reach, so "Forecast" is never said of a time with no forecast.
-        let water = Temperature.at(time, in: store.waterTempHistory, grace: 3 * 3600)
-        let air = Temperature.at(time, in: store.tempF)
-        let ahead = Scrub.isAhead(time, now: AppClock.now())
-        let rain = store.rainPct.isEmpty ? nil : Parsers.interp(store.rainPct, at: time)
-        let wind = store.windMph.isEmpty ? nil : Parsers.knots(Parsers.interp(store.windMph, at: time))
-        // NWS gives the direction the wind blows FROM.
-        let dir = hour?.wind.split(separator: " ").first.map(String.init) ?? ""
-        let aqi = airQuality(time)
-        return VStack(alignment: .leading, spacing: 5) {
-            if let hour {
-                HStack(spacing: 6) {
-                    Text("Weather").foregroundStyle(Palette.secondary)
-                    Spacer()
-                    Image(systemName: symbol(for: hour.sky, at: time)).symbolRenderingMode(.multicolor)
-                    Text(hour.sky).fontWeight(.semibold).foregroundStyle(Palette.primary)
-                }
-            }
-            if let air { row("Air temperature", Text(Temperature.text(air, fahrenheit: fahrenheit, ahead: ahead)), Palette.tempLabel) }
-            if let wind {
-                HStack(spacing: 4) {
-                    Text("Wind").foregroundStyle(Palette.secondary)
-                    Spacer()
-                    // "5 kt NNW ↘": the speed, where it comes from, and an arrow for where it blows.
-                    Text("\(wind) kt \(dir)".trimmingCharacters(in: .whitespaces)).fontWeight(.semibold).monospacedDigit()
-                    if let from = Parsers.compassDegrees(dir) {
-                        Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).rotationEffect(.degrees(from + 180))
-                    }
-                }
-                .foregroundStyle(Palette.wind)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Wind from \(dir) at \(wind) knots")
-            }
-            if let rain { row("Rain", Text("\(Int(rain.rounded()))% chance"), Palette.rainLabel) }
-            if let clouds = store.skyCover.isEmpty ? nil : Parsers.interp(store.skyCover, at: time) {
-                row("Cloud cover", Text("\(Int(clouds.rounded()))%"), Palette.primary)
-            }
-            if let aqi {
-                let category = AirQualityCategory(aqi: aqi)
-                row("Air quality", Text("\(QualitySymbol.image(QualitySymbol.air)) AQI \(Int(aqi.rounded())) · \(category.name)")
-                    .accessibilityLabel("AQI \(Int(aqi.rounded())), \(category.name)"), Palette.aqi(category))
-            }
-            if let water {
-                row("Water temperature", Text(Temperature.text(water, digits: 1, fahrenheit: fahrenheit, ahead: ahead)), Palette.waterTemp)
-                    .padding(.top, 10)
-            }
-            qualityRows
-        }
-        .font(.system(size: 15))
-    }
-
-    /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
-    /// old it was then.
-    @ViewBuilder private var qualityRows: some View {
-        let beach = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: AppClock.now()), warning = beach.warning
-        // A sample that passed is only green while the city says the beach is safe.
-        let passed = beach.safe ? Palette.green : Palette.primary
-        let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
-        let surfrider: (value: Double, date: String, color: Color)? = {
-            guard let s = store.surfrider, let v = s.value, let date = s.date,
-                  QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
-            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed)
-        }()
-        if let warning {
-            // "Unsafe: sewage discharge", with "as of today" on the line below, like the sample's.
-            HStack(alignment: .firstTextBaseline) {
-                Text("Beach warning").foregroundStyle(Palette.secondary)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(warning.name).fontWeight(.semibold).foregroundStyle(warning.color)
-                    if let asOf = BeachStatus.asOf(beach.days) { Text(asOf).font(.system(size: 13)).foregroundStyle(Palette.secondary) }
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(beach.sentence ?? warning.sentence)
-        }
-        // Dates are yyyy-MM-dd, so they compare as text.
-        if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
-            sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true, icon: warning == nil)
-        } else if let city {
-            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true, icon: warning == nil)
-        }
-    }
-
-    /// `first`: only the first sample's line says "Water quality". `icon`: left out during a beach
-    /// warning, whose own line comes first.
-    private func sampleRow(_ label: String, value: String, date: String, color: Color, first: Bool, icon: Bool) -> some View {
-        // "<10" is below what the test can measure: "under 10".
-        let shown = value.hasPrefix("<") ? "under " + value.dropFirst().trimmingCharacters(in: .whitespaces) : value
-        let ago = Parsers.sampledAgo(date, now: time)?.replacingOccurrences(of: "Sampled ", with: "") ?? ""
-        // "Water quality    < 10 MPN", with "5d ago · SFPUC" on the line below.
-        return HStack(alignment: .firstTextBaseline) {
-            Text(first ? "Water quality" : "").foregroundStyle(Palette.secondary)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 1) {
-                (icon ? Text("\(QualitySymbol.image(QualitySymbol.water)) \(shown) MPN") : Text("\(shown) MPN"))
-                    .accessibilityLabel("\(shown) MPN").fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
-                Text("\(ago) · \(label)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
-            }
-        }
-    }
-
-    private func row(_ label: String, _ value: Text, _ color: Color) -> some View {
-        HStack {
-            Text(label).foregroundStyle(Palette.secondary)
-            Spacer()
-            value.fontWeight(.semibold).monospacedDigit().foregroundStyle(color)
-        }
     }
 
     // MARK: - Charts over scroll views
@@ -554,68 +441,11 @@ struct CurrentDetailView: View {
         tideStopper.stop()
     }
 
-    private func header(_ selected: Date) -> some View {
-        let v = Parsers.interp(store.current, at: selected)
-        let slack = abs(v) < 0.05
-        let color = slack ? Color.white : v >= 0 ? Palette.flood : Palette.ebb
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(Self.dayFormatter.string(from: selected))
-                Spacer()
-                if panel != .conditions { SectionLabel("Current · Alcatraz SW") }
-            }
-            .font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.secondary)
-            // The time's top level with the top of the current's speed.
-            HStack(alignment: .top, spacing: 0) {
-                Text(Self.timeFormatter.string(from: selected)).font(.system(size: 34, weight: .bold)).monospacedDigit()
-                    // Never a second line, which would move the chart: "12:10 AM" beside "building flood" just
-                    // fits on a small iPhone.
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(Scrub.isTraveling(selected, now: AppClock.now()) ? Palette.travel : Palette.primary)
-                Spacer(minLength: 4)
-                // The water and weather tab leaves the current to the Current tab.
-                if panel != .conditions {
-                    // The tab bar's arrow, tilted for where the current is in its cycle at the selected time.
-                    // Any current at all shows its direction, even at slack. Only 0.0 kt has no head.
-                    let dir = abs(v) < 0.05 ? 0 : (v >= 0 ? 1 : -1)
-                    let tilt = dir == 0 ? 0 : CurrentTilt.degrees(at: selected, events: store.currentEvents)
-                    // The speed over "building flood", "max ebb" or "dying ebb", together no taller than the time.
-                    let kind = CurrentTilt.kindAfterSpeed(v, at: selected, events: store.currentEvents)
-                    // The arrow centered beside the two lines.
-                    HStack(alignment: .center, spacing: 12) {
-                        Image(uiImage: TabPreview.cachedArrow(direction: dir, color: color, size: 34, tilt: tilt,
-                                                               length: CurrentTilt.length(speed: v, at: selected, events: store.currentEvents)))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(String(format: "%.1f kt", abs(v))).font(.system(size: 22, weight: .bold)).monospacedDigit()
-                            Text(kind).font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(color)
-                    }
-                }
-            }
-        }
-        .padding(.top, 4)
-    }
-
     /// Fixed knot scale over all loaded data, so the chart doesn't rescale while scrubbing.
     private var maxKt: Int { max(1, Int(ceil(store.current.map { abs($0.v) }.max() ?? 0))) }
-
-    /// The AQI at a time, if the forecast covers it.
-    private func airQuality(_ t: Date) -> Double? {
-        guard let first = store.airQuality.first, let last = store.airQuality.last, t >= first.t, t <= last.t else { return nil }
-        return Parsers.interp(store.airQuality, at: t)
-    }
 
     private func tideFeet(_ selected: Date) -> Double? {
         guard let first = store.tide.first, let last = store.tide.last, selected >= first.t, selected <= last.t else { return nil }
         return Parsers.interp(store.tide, at: selected)
     }
-
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEEE, MMM d"; return f
-    }()
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter(); f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
-    }()
 }
