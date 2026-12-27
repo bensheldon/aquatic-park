@@ -6,7 +6,7 @@ info:
     Static JSON for the Aquatic Park iOS app, rebuilt hourly and published to GitHub Pages.
     Within v1, fields may be added but not renamed, removed or retyped; a breaking change needs v2.
     A section is left out when its source failed (see `failed`), so the app treats every section as optional.
-    Fields marked required are the ones the app reads (ios/AquaticPark/Sources/Parsers.swift, BayCurrents.swift).
+    Fields marked required are the ones the app reads (ios/Shared/API/Parsers.swift, ios/AquaticPark/Bay/BayParsers.swift).
 servers:
   - url: https://bensheldon.github.io/aquatic-park
 paths:

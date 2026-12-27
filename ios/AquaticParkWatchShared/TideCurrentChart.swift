@@ -1,9 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-/// The smallest text on the watch: Apple's minimum for watchOS.
-let smallestText: CGFloat = 12
-
 /// The tide's curve with the current as bristles on it, for the wide complication and the watch app.
 ///
 /// A bristle goes up from the curve for flood and down for ebb, longer where the current is faster.
@@ -79,19 +76,5 @@ struct TideCurrentChart: View {
 
     private func dot(_ ctx: GraphicsContext, _ p: CGPoint, radius r: CGFloat, color: Color) {
         ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), with: .color(color))
-    }
-}
-
-/// The current's wavy arrow, as on the iPhone. A tinted face colors it.
-struct CurrentArrow: View {
-    let glance: Glance
-    let size: CGFloat
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
-    var body: some View {
-        let full = renderingMode == .fullColor
-        let img = WavyArrow.image(direction: glance.direction, color: UIColor(full ? glance.currentColor : .white),
-                                  size: size, tilt: glance.tilt, length: glance.length)
-        Image(uiImage: full ? img : img.withRenderingMode(.alwaysTemplate)).widgetAccentable().accessibilityHidden(true)
     }
 }
