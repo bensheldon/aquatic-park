@@ -55,13 +55,11 @@ final class ChartLogicTests: XCTestCase {
     }
 
     func testSunTimesForAquaticPark() {
-        // Dec 13, 2026 in SF: sunrise ~7:17 AM, sunset ~4:52 PM, nautical dawn ~6:12 AM (PST).
-        let day = sfTime("2026-12-13 00:00")
-        let c = Sun.crossings(from: day, to: day.addingTimeInterval(86400))
-        func at(_ k: Sun.Kind) -> Date? { c.first { $0.kind == k }?.t }
-        XCTAssertEqual(at(.sunrise)!.timeIntervalSince(sfTime("2026-12-13 07:17")), 0, accuracy: 300)
-        XCTAssertEqual(at(.sunset)!.timeIntervalSince(sfTime("2026-12-13 16:52")), 0, accuracy: 300)
-        XCTAssertEqual(at(.nauticalDawn)!.timeIntervalSince(sfTime("2026-12-13 06:12")), 0, accuracy: 300)
+        // Dec 13, 2026 in SF: sunrise ~7:17 AM, sunset ~4:52 PM, nautical dawn ~6:12 AM (PST). The sun rises and
+        // sets at -0.833° (refraction and its radius), and nautical dawn is at -12°. Within 1°, about 5 minutes.
+        XCTAssertEqual(Sun.altitude(at: sfTime("2026-12-13 07:17")), -0.833, accuracy: 1)
+        XCTAssertEqual(Sun.altitude(at: sfTime("2026-12-13 16:52")), -0.833, accuracy: 1)
+        XCTAssertEqual(Sun.altitude(at: sfTime("2026-12-13 06:12")), -12, accuracy: 1)
         XCTAssertGreaterThan(Sun.altitude(at: sfTime("2026-12-13 12:00")), 25)
         XCTAssertLessThan(Sun.altitude(at: sfTime("2026-12-13 00:00")), -50)
     }

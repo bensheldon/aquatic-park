@@ -74,12 +74,8 @@ final class ConditionsSummaryTests: XCTestCase {
         store.waterTempF = 59
         store.hours = [HourForecast(t: at(19, 10), temp: 50, wind: "W 7", sky: "Sunny")]
         let f = TabPreview(store: store, now: at(19, 11), fahrenheit: true), c = TabPreview(store: store, now: at(19, 11), fahrenheit: false)
-        XCTAssertEqual(f.water, "59°F")
-        XCTAssertEqual(c.water, "15°C")
-        XCTAssertEqual(f.weather, "50°F · 7 kt →")
-        XCTAssertEqual(c.weather, "10°C · 7 kt →")
-        XCTAssertEqual(f.conditions, "59°F · 7 kt", "the water and weather tab: water temperature and wind")
-        XCTAssertEqual(c.conditions, "15°C · 7 kt")
+        XCTAssertEqual(f.glance, "7 kt · 59°F", "the water and weather tab: the wind and the water temperature")
+        XCTAssertEqual(c.glance, "7 kt · 15°C")
     }
 
     func testWaterTemperatureStopsThreeHoursAfterTheDataEnds() {

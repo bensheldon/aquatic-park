@@ -26,16 +26,6 @@ enum WaterQuality {
         }
     }
 
-    /// Tab bar icon: a circle whose top ~30% is cut by a wavy water line, in the quality color.
-    /// Drawn as `.alwaysOriginal` so the tab bar doesn't tint it. Unknown is an outline.
-    @MainActor var tabIcon: UIImage {
-        if let cached = Self.iconCache[self] { return cached }
-        let img = Self.waterIcon(color: uiColor, filled: self != .unknown)
-        Self.iconCache[self] = img
-        return img
-    }
-    @MainActor private static var iconCache: [WaterQuality: UIImage] = [:]
-
     /// Tab bar icon for air and water: a circle split by the icon wave through its middle, the wave
     /// cut out. The top half is the air quality's color, the bottom half the water quality's. Gray
     /// where there's no data.
@@ -84,35 +74,4 @@ enum WaterQuality {
         return img
     }
     @MainActor private static var airWaterCache: [String: UIImage] = [:]
-
-    static func waterIcon(color: UIColor, filled: Bool, size: CGFloat = 25) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.opaque = false
-        let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { _ in
-            let inset: CGFloat = 1.5
-            let rect = CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset)
-            let r = rect.width / 2, c = CGPoint(x: rect.midX, y: rect.midY)
-            // Water surface a third of the way down: 3.5 shallow waves (four small crests).
-            let base = rect.minY + rect.height * 0.33
-            let half = sqrt(max(0, r * r - (base - c.y) * (base - c.y)))
-            let wave = UIBezierPath()
-            let steps = 60
-            for k in 0...steps {
-                let f = CGFloat(k) / CGFloat(steps)
-                // Centered on a crest, like before: offset measured from the middle of the line.
-                let p = CGPoint(x: c.x - half + 2 * half * f, y: base + IconWave.offset((f - 0.5) * 2 * half, size: size))
-                if k == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
-            }
-            // Line art in the quality color: the circle's outline and the wavy water line.
-            color.setStroke()
-            let circle = UIBezierPath(ovalIn: rect)
-            circle.lineWidth = IconWave.lineWidth
-            circle.stroke()
-            wave.lineWidth = IconWave.lineWidth
-            wave.lineCapStyle = .round
-            wave.stroke()
-            _ = filled
-        }
-        return img.withRenderingMode(.alwaysOriginal)
-    }
 }

@@ -20,28 +20,4 @@ enum Sun {
         let alt = asin(sin(lat * rad) * sin(dec) + cos(lat * rad) * cos(dec) * cos(ha))
         return alt / rad
     }
-
-    enum Kind: String { case sunrise, sunset, nauticalDawn, nauticalDusk }
-    struct Crossing: Equatable { var t: Date; var kind: Kind }
-
-    /// Sunrise/sunset (-0.833°, allowing for refraction and the sun's radius) and nautical
-    /// dawn/dusk (-12°) between `from` and `to`.
-    static func crossings(from: Date, to: Date) -> [Crossing] {
-        let thresholds: [(Double, Kind, Kind)] = [(-0.833, .sunrise, .sunset), (-12, .nauticalDawn, .nauticalDusk)]
-        var out: [Crossing] = []
-        let step: TimeInterval = 120
-        var t = from
-        var prev = altitude(at: t)
-        while t < to {
-            let next = t + step
-            let a = altitude(at: next)
-            for (h, up, down) in thresholds where (prev - h) * (a - h) < 0 {
-                let f = (h - prev) / (a - prev)
-                out.append(Crossing(t: t + step * f, kind: a > prev ? up : down))
-            }
-            prev = a
-            t = next
-        }
-        return out
-    }
 }

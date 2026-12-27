@@ -315,47 +315,6 @@ struct DashboardView: View {
         WaterQuality(beach: BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: now, now: now), city: store.citySample, surfrider: store.surfrider)
     }
 
-    /// "54° · 6d": the icon's color already says the quality, so the label spends its room on
-    /// how old the city's (weekly) sample is.
-    var water: String {
-        let age = sampleAge.map { $0 == 0 ? "today" : "\($0)d" }
-        let parts = [store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) }, age].compactMap { $0 }
-        return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
-    }
-
-    /// Days since the city's latest sample (falling back to Surfrider's).
-    private var sampleAge: Int? {
-        guard let ymd = store.citySample?.date ?? store.surfrider?.date,
-              let text = Parsers.sampledAgo(ymd, now: now) else { return nil }
-        if text == "Sampled today" { return 0 }
-        return Int(text.filter(\.isNumber))
-    }
-
-    /// "59°F · 5 kt": the water temperature and the wind, for the water and weather tab.
-    var conditions: String {
-        let parts = [store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) },
-                     hour.flatMap { $0.wind.split(separator: " ").last.map { "\($0) kt" } }].compactMap { $0 }
-        return parts.isEmpty ? "Water" : parts.joined(separator: " · ")
-    }
-
-    /// The nearest of eight arrows for a direction in degrees (0 is north, up).
-    static func arrow(toward degrees: Double) -> String {
-        let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
-        let d = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        return arrows[Int((d + 22.5) / 45) % 8]
-    }
-
-    /// "58°F · 10 kt ↘": the air temperature and the wind, with an arrow for where it blows.
-    var weather: String {
-        guard let h = hour else { return "Weather" }
-        let parts = h.wind.split(separator: " ").map(String.init)
-        let kt = parts.last ?? ""
-        // An arrow pointing where the wind blows to (NWS gives where it comes from), as on the chart.
-        let dir = parts.count > 1 ? Parsers.compassDegrees(parts[0]).map { " " + Self.arrow(toward: $0 + 180) } ?? "" : ""
-        let temp = Temperature.degrees(Double(h.temp), fahrenheit: fahrenheit)
-        return kt.isEmpty ? temp : "\(temp) · \(kt) kt\(dir)"
-    }
-
     var weatherSymbol: String { hour.map { symbol(for: $0.sky, at: $0.t) } ?? "cloud.sun" }
 
     private var hour: HourForecast? { store.hours.last(where: { $0.t <= now }) ?? store.hours.first }
