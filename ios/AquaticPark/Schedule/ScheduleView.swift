@@ -6,8 +6,9 @@ struct ScheduleView: View {
     @Bindable var schedules: ScheduleStore
     let fahrenheit: Bool
     @State private var editing: Schedule?
-    /// Swims whose Live Activity the user dismissed (see `ScheduleActivityLog`).
-    @State private var dismissed: Set<String> = []
+    @Environment(\.scenePhase) private var scenePhase
+    /// Which swims' Live Activities are up, to know which the user cleared.
+    @State private var lockScreen = ScheduleActivities.Snapshot()
     /// Day files for schedules beyond v1/latest.json, by date (see `DayFeed`).
     @State private var days: [String: ParsedFeeds] = [:]
 
@@ -37,10 +38,13 @@ struct ScheduleView: View {
             let needed = neededDays
             if !needed.isEmpty { days = await DayFeed.load(needed) }
         }
-        // Checked when the tab appears and as the clock ticks, since a dismissal happens outside the app.
-        .onAppear { dismissed = ScheduleActivities.dismissedSwims() }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in dismissed = ScheduleActivities.dismissedSwims() }
-        .onChange(of: schedules.sessions) { Task { await ScheduleActivities.sync(feeds: store.feeds, sessions: schedules.sessions) } }
+        // Checked when the tab or the app appears and as the clock ticks, since the user clears one outside the app.
+        .onAppear { lockScreen = ScheduleActivities.snapshot() }
+        .onChange(of: scenePhase) { lockScreen = ScheduleActivities.snapshot() }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in lockScreen = ScheduleActivities.snapshot() }
+        .onChange(of: schedules.sessions) {
+            Task { await ScheduleActivities.sync(feeds: store.feeds); lockScreen = ScheduleActivities.snapshot() }
+        }
     }
 
     private func upcoming(now: Date) -> [ScheduleOccurrence] {
@@ -59,19 +63,23 @@ struct ScheduleView: View {
                 Button("Add schedule") { editing = Schedule(start: Self.defaultStart()) }.buttonStyle(.borderedProminent)
             }
         } else {
-            let upcoming = upcoming(now: now)
+            // A swim that has started stays at the top while its own Live Activity should be showing,
+            // so "Show on lock screen" has a place.
+            let running = lockScreen.running(schedules.sessions, now: now), cleared = lockScreen.cleared(schedules.sessions, now: now)
             List {
                 // A box for each swim, with its schedule and conditions. Tapping one edits its session.
-                ForEach(upcoming) { o in
+                ForEach(running + upcoming(now: now)) { o in
+                    // Once it starts, the conditions now, as its Live Activity shows.
+                    let time = max(o.start, now)
                     Section {
                         Button { editing = o.session } label: {
-                            ScheduleRow(occurrence: o, glance: Glance(at: o.start, feeds: DayFeed.feeds(at: o.start, latest: store.feeds, days: days), now: now), now: now, fahrenheit: fahrenheit)
+                            ScheduleRow(occurrence: o, glance: Glance(at: time, feeds: DayFeed.feeds(at: time, latest: store.feeds, days: days), now: now), now: now, fahrenheit: fahrenheit)
                         }
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { schedules.delete(o.session.id) } }
-                        // A dismissed Live Activity stays dismissed until the user asks for it again.
-                        if dismissed.contains(o.id) {
+                        // A cleared Live Activity stays away until the user asks for it again.
+                        if cleared.contains(o.id) {
                             Button {
-                                Task { await ScheduleActivities.show(o.id, feeds: store.feeds); dismissed = ScheduleActivities.dismissedSwims() }
+                                Task { await ScheduleActivities.show(o.id, feeds: store.feeds); lockScreen = ScheduleActivities.snapshot() }
                             } label: {
                                 Label("Show on lock screen", systemImage: "lock.rectangle.on.rectangle")
                             }

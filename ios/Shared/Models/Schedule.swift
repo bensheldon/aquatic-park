@@ -3,6 +3,9 @@ import Foundation
 /// A swim the user plans: once on a date, or every week on some weekdays, at a time of day in
 /// San Francisco. The app and the widget extension both use it.
 struct Schedule: Codable, Identifiable, Equatable, Hashable {
+    /// What a schedule without a label is called: the label's placeholder, and its Live Activity's name.
+    static let defaultName = "Swim"
+
     var id = UUID()
     var label = ""
     /// The time of day (in San Francisco) of every swim. A swim that doesn't repeat also takes its

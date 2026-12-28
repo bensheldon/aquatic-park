@@ -21,7 +21,7 @@ struct ScheduleEditor: View {
             Form {
                 Section {
                     LabeledContent("Label") {
-                        TextField("Schedule", text: $session.label).multilineTextAlignment(.trailing)
+                        TextField(Schedule.defaultName, text: $session.label).multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("label")
                     }
                     DatePicker("Time", selection: $session.start, displayedComponents: .hourAndMinute)
@@ -91,7 +91,7 @@ struct ScheduleEditor: View {
                         .accessibilityIdentifier("addHoursBefore")
                     }
                 } header: {
-                    Text("Live Activity")
+                    Text("Live Activities")
                 } footer: {
                     Text(SchedulePlanner.explanation(session))
                 }

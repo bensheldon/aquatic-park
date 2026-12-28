@@ -25,7 +25,7 @@ struct ScheduleLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text([a.label.isEmpty ? "Schedule" : a.label, h.subtitle].compactMap { $0 }.joined(separator: " · "))
+                    Text([a.label.isEmpty ? Schedule.defaultName : a.label, h.subtitle].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
