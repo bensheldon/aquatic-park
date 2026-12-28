@@ -1,5 +1,7 @@
-{"series":"hourly","t":"2027-01-01T00:00:00Z","temp":57,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T04:06:35Z"}
-{"series":"hourly","t":"2027-01-01T01:00:00Z","temp":57,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T04:06:35Z"}
-{"series":"hourly","t":"2027-01-01T02:00:00Z","temp":57,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T04:06:35Z"}
-{"series":"hourly","t":"2027-01-01T03:00:00Z","temp":56,"windDir":"S","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T04:06:35Z"}
-{"series":"hourly","t":"2027-01-01T04:00:00Z","temp":56,"windDir":"S","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T04:06:35Z"}
+{"series":"hourly","t":"2027-01-01T00:00:00Z","temp":57,"windDir":"S","windMph":28,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T01:00:00Z","temp":57,"windDir":"S","windMph":28,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T02:00:00Z","temp":57,"windDir":"S","windMph":28,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T03:00:00Z","temp":57,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T04:00:00Z","temp":57,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T05:00:00Z","temp":56,"windDir":"SSW","windMph":26,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
+{"series":"hourly","t":"2027-01-01T06:00:00Z","temp":56,"windDir":"S","windMph":25,"sky":"Light Rain","kind":"forecast","issued":"2026-12-28T06:26:35Z"}
