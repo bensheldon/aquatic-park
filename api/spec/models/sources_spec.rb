@@ -59,6 +59,80 @@ RSpec.describe Sources do
       expect(described_class.summary).to eq("fetchedAt" => "2026-12-09T00:00:00Z", "errors" => { "nws-grid" => "503" })
     end
 
+    describe "when a water test was taken and reported" do
+      let(:seen) { Time.utc(2026, 12, 23, 7, 56) }
+
+      def city(date, value, created = nil) = JSON.generate([{ "sample_date" => "#{date}T00:00:00.000", "data" => value, ":created_at" => created }.compact])
+
+      def surfrider(date, value, time: "12:30")
+        site = { "key" => Sources::Fetch::BEACH, "date" => date, "time" => time, "value" => value, "over" => false, "caution" => false, "stale" => false }
+        JSON.generate("limit" => 104, "caution" => 36, "sites" => [site.compact])
+      end
+
+      def stored(source) = described_class.read(source, from: Time.utc(2026, 1, 1))["samples"].index_by { _1["t"] }
+
+      it "stores when DataSF added a city result" do
+        described_class.record("datasf-entero", city("2026-12-21", "52", "2026-12-23T07:04:17.431Z"), seen)
+        expect(stored("datasf-entero")["2026-12-21"]).to eq("t" => "2026-12-21", "value" => "52", "over" => false, "kind" => "measured",
+                                                             "addedAt" => "2026-12-23T07:04:17Z")
+      end
+
+      it "stores when a city result was first seen only if DataSF gives no time for it" do
+        described_class.record("datasf-entero", city("2026-12-14", "<10"), seen - 1.hour)
+        described_class.record("datasf-entero", city("2026-12-21", "52"), seen)
+        expect(stored("datasf-entero")["2026-12-21"]).to include("firstSeenAt" => "2026-12-23T07:56:00Z", "notSeenAt" => "2026-12-23T06:56:00Z")
+      end
+
+      it "stores when a Surfrider result was sampled and first seen, and the last fetch without it" do
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), Time.utc(2026, 12, 27, 21, 55, 59))
+        described_class.record("bwtf-surfrider", surfrider("2026-12-26", 384.0), Time.utc(2026, 12, 27, 22, 55, 55))
+        expect(stored("bwtf-surfrider")["2026-12-26"]).to include("t" => "2026-12-26", "sampledAt" => "2026-12-26T20:30:00Z",
+                                                                  "firstSeenAt" => "2026-12-27T22:55:55Z",
+                                                                  "notSeenAt" => "2026-12-27T21:55:59Z")
+      end
+
+      it "leaves the report time out on a source's first fetch, when results were already there" do
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), seen)
+        expect(stored("bwtf-surfrider")["2026-12-24"].keys).not_to include("firstSeenAt", "notSeenAt")
+      end
+
+      it "keeps the first report time when the result is fetched again" do
+        described_class.record("datasf-entero", city("2026-12-21", "52", "2026-12-23T07:04:17.431Z"), seen)
+        first = stored("datasf-entero")
+        described_class.record("datasf-entero", city("2026-12-21", "52", "2026-12-25T07:04:17.431Z"), seen + 3.days)
+        described_class.record("datasf-entero", city("2026-12-21", "52"), seen + 4.days)
+        expect(stored("datasf-entero")).to eq first
+      end
+
+      it "doesn't guess a report time for a stored result that has none" do
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), seen)
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), seen + 1.hour)
+        expect(stored("bwtf-surfrider")["2026-12-24"]).not_to have_key("firstSeenAt")
+      end
+
+      it "keeps the report time of a corrected result, and stores when the correction was seen" do
+        described_class.record("datasf-entero", city("2026-12-21", "52", "2026-12-23T07:04:17.431Z"), seen)
+        described_class.record("datasf-entero", city("2026-12-21", "520", "2026-12-24T07:04:17.431Z"), seen + 1.day)
+        described_class.record("datasf-entero", city("2026-12-21", "520", "2026-12-24T07:04:17.431Z"), seen + 2.days)
+        expect(stored("datasf-entero")["2026-12-21"]).to include("value" => "520", "over" => true, "addedAt" => "2026-12-23T07:04:17Z",
+                                                                  "correctedAt" => "2026-12-24T07:56:00Z")
+      end
+
+      it "keeps the time sampled when the source stops giving it" do
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), seen)
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0, time: nil), seen + 1.hour)
+        expect(stored("bwtf-surfrider")["2026-12-24"]).to include("sampledAt" => "2026-12-24T20:30:00Z")
+      end
+
+      it "doesn't change what v1/latest.json shows" do
+        described_class.record("datasf-entero", city("2026-12-21", "52", "2026-12-23T07:04:17.431Z"), seen)
+        described_class.record("bwtf-surfrider", surfrider("2026-12-24", 10.0), seen)
+        quality = LatestPayload.build["quality"]
+        expect(quality["citySamples"]).to eq [{ "date" => "2026-12-21", "value" => "52", "over" => false }]
+        expect(quality["surfrider"].keys).to contain_exactly("value", "date", "over", "caution", "stale", "limit", "cautionAt")
+      end
+    end
+
     it "merges the Bay map's events station by station" do
       a = ->(t, v) { { "t" => t, "station" => "A", "v" => v, "kind" => "prediction" } }
       b = ->(t, v) { { "t" => t, "station" => "B", "v" => v, "kind" => "prediction" } }

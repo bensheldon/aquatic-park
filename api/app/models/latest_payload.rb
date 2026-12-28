@@ -10,6 +10,7 @@ class LatestPayload
   FUTURE = 3.days
   # Water quality is sampled about weekly; the app shows the last few samples.
   QUALITY_PAST = 120.days
+  CITY_SAMPLES = 10
   QUALITY_SOURCES = %w[datasf-entero bwtf-replay bwtf-surfrider].freeze
 
   # `series` and `summary` default to what's stored (see Sources).
@@ -89,7 +90,7 @@ class LatestPayload
 
   # Water quality is dated samples; the newest come first, as before.
   def quality
-    samples = Array(@series.dig("datasf-entero", "samples")).reverse.first(10).map { |p| { "date" => p["t"], "value" => p["value"], "over" => p["over"] } }
+    samples = Array(@series.dig("datasf-entero", "samples")).reverse.first(CITY_SAMPLES).map { |p| { "date" => p["t"], "value" => p["value"], "over" => p["over"] } }
     status = Array(@series.dig("bwtf-replay", "status")).last&.then { |p| { "date" => p["t"], "status" => p["status"] } }
     sr = Array(@series.dig("bwtf-surfrider", "samples")).last
     surfrider = sr && { "value" => sr["value"], "date" => sr["t"], "over" => sr["over"], "caution" => sr["caution"],
