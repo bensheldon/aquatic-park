@@ -205,16 +205,243 @@ final class ScheduleTests: XCTestCase {
         log.requested(first.request, now: now)
         let (early, late) = (first.request[0].id, first.request[1].id)
         // The 6 am one is dismissed; the 2 pm one is still waiting.
-        XCTAssertEqual(log.dismissed(live: [late], now: now), [early])
-        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: now, existing: [late], requested: log.ids).request.count, 0)
+        XCTAssertEqual(cleared([s], now, [late], log), [early])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: now, existing: [late], log: log).request.count, 0)
         // Once the 2 pm one takes over, the 6 am one no longer counts as dismissed.
-        XCTAssertEqual(log.dismissed(live: [late], now: sf(2026, 12, 23, 14, 1)), [])
+        XCTAssertEqual(cleared([s], sf(2026, 12, 23, 14, 1), [late], log), [])
         // "Show on lock screen" brings back the dismissed one, starting now.
-        log.forget(occurrence: first.request[0].occurrence.id)
-        let again = SchedulePlanner.plan(sessions: [s], now: now, existing: [late], requested: log.ids)
+        log.forget([early])
+        let again = SchedulePlanner.plan(sessions: [s], now: now, existing: [late], log: log)
         XCTAssertEqual(again.request.map(\.id), [early])
         XCTAssertNil(again.request[0].startAt)
         XCTAssertEqual(ScheduleActivityLog.occurrence(of: early), first.request[0].occurrence.id)
+    }
+
+    // MARK: - Clearing, ending and bringing back
+
+    private func cleared(_ sessions: [Schedule], _ now: Date, _ listed: [String], _ log: ScheduleActivityLog) -> [String] {
+        SchedulePlanner.cleared(sessions: sessions, now: now, listed: Set(listed), log: log).map(\.id)
+    }
+    private func endEarly(_ sessions: [Schedule], _ now: Date, _ existing: [String], _ log: ScheduleActivityLog = ScheduleActivityLog()) -> [String] {
+        SchedulePlanner.toEndEarly(sessions: sessions, now: now, existing: existing, log: log).map(\.id)
+    }
+    /// Everything the schedules want at `now`, all asked for, with the log of it.
+    private func requested(_ sessions: [Schedule], _ now: Date) -> (ids: [String], log: ScheduleActivityLog) {
+        let plan = SchedulePlanner.plan(sessions: sessions, now: now, existing: [])
+        var log = ScheduleActivityLog(); log.requested(plan.request, now: now)
+        return (ids(plan), log)
+    }
+    private func at(_ h: Int, _ m: Int = 0) -> Date { sf(2026, 12, 23, h, m) }
+
+    func testThePreparatoryOneIsEndedEarlyInTheLastHalfHourBeforeTheStart() {
+        let s = Schedule(start: at(16), hoursBefore: [2, 10])
+        let (all, _) = requested([s], sf(2026, 12, 22, 21)), prep = all[1], own = all[2]
+        XCTAssertEqual(endEarly([s], at(15, 29), [prep, own]), [])
+        XCTAssertEqual(endEarly([s], at(15, 30), [prep, own]), [prep])
+        XCTAssertEqual(endEarly([s], at(15, 59), [prep, own]), [prep])
+        // After the start, it's ended at once instead, and the swim's own stays.
+        XCTAssertEqual(endEarly([s], at(16), [prep, own]), [])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(16), existing: [prep, own]).end, [prep])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(16), existing: [prep, own]).over, [])
+        // It's already gone from the list of live ones: not ended twice.
+        XCTAssertEqual(endEarly([s], at(15, 45), [own]), [])
+    }
+
+    func testThePreparatoryOneStaysIfTheSwimsOwnIsntScheduled() {
+        let s = Schedule(start: at(16)), (all, _) = requested([s], at(14, 30))
+        XCTAssertEqual(endEarly([s], at(15, 45), [all[0]]), [])
+    }
+
+    func testWithAtStartOffThePreparatoryOneStillEndsAtTheStart() {
+        let s = Schedule(start: at(16), atStart: false), (all, log) = requested([s], at(14, 30))
+        XCTAssertEqual(all.count, 1)
+        XCTAssertEqual(endEarly([s], at(15, 45), all), all)
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(16, 1), existing: all).end, all)
+        // Nothing should show after the start, so there's no row and no button.
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: at(16, 1), log: log), [])
+        XCTAssertEqual(cleared([s], at(16, 1), [], log), [])
+    }
+
+    func testOneTheAppEndedEarlyIsntClearedOrAskedForAgain() {
+        let s = Schedule(start: at(16)); var (all, log) = requested([s], at(14, 30))
+        log.endedEarly.insert(all[0])
+        for listed in [[all[0], all[1]], [all[1]]] {
+            XCTAssertEqual(cleared([s], at(15, 50), listed, log), [])
+            XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(15, 50), existing: [all[1]], ended: listed.filter { $0 == all[0] }, log: log),
+                           .init(request: [], end: []))
+        }
+        XCTAssertEqual(cleared([s], at(16, 1), [all[1]], log), [])
+    }
+
+    func testAnEarlyEndedCardGoesWhenItsSwimIsDeletedOrChanged() {
+        var s = Schedule(start: at(16)); var (all, log) = requested([s], at(14, 30))
+        log.endedEarly.insert(all[0])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [], now: at(15, 50), existing: [all[1]], ended: [all[0]], log: log).end.sorted(), all.sorted())
+        s.start = at(17)
+        let moved = SchedulePlanner.plan(sessions: [s], now: at(15, 50), existing: [all[1]], ended: [all[0]], log: log)
+        XCTAssertEqual(moved.end.sorted(), all.sorted())
+        XCTAssertEqual(moved.request.map(\.occurrence.start), [at(17), at(17)])
+    }
+
+    func testAPreparatoryOneThatIOSEndedGoesWhenTheNextAppears() {
+        // 10 hours before (6 am) ends after 8 hours, at 2 pm, but iOS leaves it on the lock screen.
+        let s = Schedule(start: at(16), hoursBefore: [10]); let (all, log) = requested([s], at(6, 30))
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(15), existing: [all[1]], ended: [all[0]], log: log).end, [])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(16), existing: [all[1]], ended: [all[0]], log: log).end, [all[0]])
+    }
+
+    func testAStaleOneIsUpdatedNotReplacedAndDoesntCountAsCleared() {
+        // iOS marks the one at the start stale at 5 pm. It's still in the list.
+        let s = Schedule(start: at(16)); let (all, log) = requested([s], at(14, 30)), own = all[1]
+        XCTAssertEqual(cleared([s], at(18), [own], log), [])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(18), existing: [own], log: log), .init(request: [], end: []))
+        // Over at midnight, whatever its state. iOS decides how long that one stays.
+        let over = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 24, 0, 1), existing: [own], log: log)
+        XCTAssertEqual([over.end, Array(over.over)], [[own], [own]])
+    }
+
+    func testOneThatHasntAppearedYetIsntClearedAndIsAskedForAgain() {
+        let s = Schedule(start: at(16)); let (all, log) = requested([s], at(9))
+        XCTAssertEqual(cleared([s], at(9, 30), [], log), [])
+        XCTAssertEqual(ids(SchedulePlanner.plan(sessions: [s], now: at(9, 30), existing: [], log: log)), all)
+    }
+
+    func testOnePushedOutByTheLimitComesBack() {
+        let daily = Schedule(start: sf(2026, 1, 1, 16), weekdays: Set(1...7)), now = at(9)
+        var (all, log) = requested([daily], now)
+        XCTAssertEqual(all.count, SchedulePlanner.limit)
+        // A sooner swim takes the last two places.
+        let extra = Schedule(start: at(13))
+        let pushed = SchedulePlanner.plan(sessions: [daily, extra], now: now, existing: all, log: log)
+        XCTAssertEqual(pushed.end, Array(all.suffix(2)))
+        log.forget(pushed.end)
+        log.requested(pushed.request, now: now)
+        // With the sooner swim deleted, they come back, and they never counted as cleared.
+        XCTAssertEqual(ids(SchedulePlanner.plan(sessions: [daily], now: now, existing: Array(all.prefix(2)), log: log)), Array(all.suffix(2)))
+        XCTAssertEqual(cleared([daily], sf(2026, 12, 24, 15), [], log), [])
+    }
+
+    func testAnEditThatsUndoneBringsItsLiveActivityBack() {
+        let s = Schedule(start: at(16)), now = at(14, 30); var edited = s; edited.label = "Lunch"
+        var (old, log) = requested([s], now)
+        let change = SchedulePlanner.plan(sessions: [edited], now: now, existing: old, log: log)
+        XCTAssertEqual(change.end, old)
+        log.forget(change.end); log.requested(change.request, now: now)
+        let undo = SchedulePlanner.plan(sessions: [s], now: now, existing: ids(change), log: log)
+        XCTAssertEqual(undo.end, ids(change))
+        XCTAssertEqual(ids(undo), old)
+        XCTAssertEqual(cleared([s], now, ids(change), log), [])
+    }
+
+    func testARunningSwimAndTheNextSwimsPreparationDontAffectEachOther() {
+        // 4 pm has started, and 6 pm's preparation appeared at 4 pm.
+        let first = Schedule(label: "First", start: at(16)), next = Schedule(label: "Next", start: at(18)), both = [first, next]
+        let (all, log) = requested(both, at(13)), now = at(16, 30)
+        let own = all.first { $0.contains("First") && $0.hasSuffix("start") }!, prep = all.first { $0.contains("Next") && $0.hasSuffix("h2") }!
+        let rest = all.filter { !$0.contains("First") || $0 == own }
+        XCTAssertEqual(SchedulePlanner.plan(sessions: both, now: now, existing: rest, log: log), .init(request: [], end: []))
+        // Clearing one leaves the other, and only its own swim has the button.
+        XCTAssertEqual(cleared(both, now, rest.filter { $0 != own }, log), [own])
+        XCTAssertEqual(cleared(both, now, rest.filter { $0 != prep }, log), [prep])
+        XCTAssertEqual(cleared(both, now, rest.filter { $0 != prep && $0 != own }, log).sorted(), [own, prep].sorted())
+        // The button asks for that one only.
+        var tapped = log; tapped.forget([own])
+        XCTAssertEqual(ids(SchedulePlanner.plan(sessions: both, now: now, existing: rest.filter { $0 != own && $0 != prep }, log: tapped)), [own])
+        // The next swim's is ended early on its own.
+        XCTAssertEqual(endEarly(both, at(17, 45), rest, log), [prep])
+    }
+
+    func testTwoSchedulesAtTheSameTimeEachHaveTheirOwn() {
+        let a = Schedule(label: "A", start: at(16)), b = Schedule(label: "B", start: at(16))
+        let (all, log) = requested([a, b], at(14, 30))
+        XCTAssertEqual(all.count, 4)
+        XCTAssertEqual(Set(endEarly([a, b], at(15, 45), all, log)), Set(all.filter { $0.hasSuffix("h2") }))
+        XCTAssertEqual(SchedulePlanner.running(sessions: [a, b], now: at(17), log: log).map(\.session.label).sorted(), ["A", "B"])
+        let aOwn = all.first { $0.contains("|A|start") }!
+        XCTAssertEqual(cleared([a, b], at(17), all.filter { $0 != aOwn }, log), [aOwn])
+    }
+
+    func testRepeatingSwimsClearOneDayAtATime() {
+        // Daily, and weekly on Wednesdays (Dec 23, 2026).
+        for days in [Set(1...7), [4]] {
+            let s = Schedule(start: sf(2026, 1, 1, 16), weekdays: days); var (all, log) = requested([s], at(14, 30))
+            let own = all[1]
+            XCTAssertEqual(cleared([s], at(17), all.filter { $0 != own }, log), [own])
+            XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: at(17), log: log).map(\.start), [at(16)])
+            // The next swim still gets its own.
+            log.prune(now: sf(2026, 12, 29, 9))
+            let next = SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 29, 9), existing: [], log: log)
+            XCTAssertTrue(next.request.contains { $0.occurrence.start == sf(2026, 12, 30, 16) && $0.hours == 0 })
+        }
+    }
+
+    func testAnEntryEightOrMoreHoursBeforeEndsBeforeTheStart() {
+        // 10 hours before is 6 am: iOS ends it at 2 pm, so nothing is left to end early or to bring back.
+        let s = Schedule(start: at(16), hoursBefore: [10]); let (all, log) = requested([s], sf(2026, 12, 22, 21))
+        XCTAssertEqual(cleared([s], at(13, 59), [all[1]], log), [all[0]])
+        XCTAssertEqual(cleared([s], at(14), [all[1]], log), [])
+        XCTAssertEqual(endEarly([s], at(15, 45), all, log), [])
+        // 8 hours before lasts exactly until the start.
+        let eight = Schedule(start: at(16), hoursBefore: [8]), (both, _) = requested([eight], at(7))
+        XCTAssertEqual(endEarly([eight], at(15, 45), both), [both[0]])
+    }
+
+    func testALateOneHasEightHoursFromWhenItAppeared() {
+        // The app was first opened at noon, so 6 am's appeared then and can last until the start.
+        let s = Schedule(start: at(16), hoursBefore: [10]); let (all, log) = requested([s], at(12))
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(15), existing: all, log: log).end, [])
+        XCTAssertEqual(cleared([s], at(15), [all[1]], log), [all[0]])
+        XCTAssertEqual(endEarly([s], at(15, 45), all, log), [all[0]])
+        // Brought back at 11 pm, the one at the start stays until 7 am, and so does its row.
+        var late = log; let own = all[1]
+        late.forget([own])
+        late.requested(SchedulePlanner.plan(sessions: [s], now: at(23), existing: [], log: late).request, now: at(23))
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 24, 6), existing: [own], log: late).end, [])
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: sf(2026, 12, 24, 6), log: late).count, 1)
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: sf(2026, 12, 24, 7), existing: [own], log: late).end, [own])
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: sf(2026, 12, 24, 7), log: late), [])
+    }
+
+    func testAStartedSwimIsListedUntilItsOwnLiveActivitysTimeIsUp() {
+        let s = Schedule(start: at(16)); let log = ScheduleActivityLog()
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: at(16), log: log), [], "still in the list of coming swims")
+        XCTAssertEqual(ScheduleOccurrence.list([s], now: at(16)).count, 1)
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: at(16, 1), log: log).map(\.start), [at(16)])
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: at(23, 59), log: log).count, 1)
+        XCTAssertEqual(SchedulePlanner.running(sessions: [s], now: sf(2026, 12, 24), log: log), [])
+        XCTAssertEqual(ScheduleRow.when(at(16), now: at(16, 1)), "Started 4:00\u{00A0}pm")
+        XCTAssertEqual(ScheduleRow.when(at(16), now: at(16)), "Today 4:00\u{00A0}pm")
+    }
+
+    func testALogSavedByAnEarlierBuildLoadsWithoutOfferingTheButton() throws {
+        let s = Schedule(start: at(16)); let (all, log) = requested([s], at(14, 30)), own = all[1]
+        let ends = log.ends.map { "\"\($0.key)\":\($0.value.timeIntervalSinceReferenceDate)" }.joined(separator: ",")
+        var old = try JSONDecoder().decode(ScheduleActivityLog.self, from: Data("{\"ends\":{\(ends)}}".utf8))
+        XCTAssertEqual(old.ends, log.ends)
+        // Earlier builds didn't save which ones the app ended itself, so a missing one may not have been
+        // cleared. It isn't asked for again either.
+        XCTAssertEqual(cleared([s], at(17), [], old), [])
+        XCTAssertEqual(SchedulePlanner.plan(sessions: [s], now: at(17), existing: [], log: old).request, [])
+        // Once the app finds it in iOS's list, clearing it counts.
+        old.found(own, appears: at(16))
+        XCTAssertEqual(cleared([s], at(17), [], old), [own])
+        // Saved again, nothing is lost.
+        old.endedEarly = [all[0]]
+        XCTAssertEqual(try JSONDecoder().decode(ScheduleActivityLog.self, from: JSONEncoder().encode(old)), old)
+    }
+
+    func testAnOpenAppChecksWhenALiveActivityShouldAppearOrEnd() {
+        let s = Schedule(start: at(16))
+        func changes(_ h: Int, _ m: Int) -> Bool { SchedulePlanner.changes(sessions: [s], from: at(h, m) - 60, to: at(h, m), log: ScheduleActivityLog()) }
+        XCTAssertEqual([changes(14, 0), changes(15, 30), changes(16, 0)], [true, true, true])
+        XCTAssertEqual([changes(13, 59), changes(14, 1), changes(15, 31), changes(16, 1)], [false, false, false, false])
+    }
+
+    func testTheNextRefreshIsAimedAtTheLastHalfHourBeforeTheStart() {
+        let s = Schedule(start: at(16), atStart: false)
+        func interval(_ h: Int, _ m: Int) -> TimeInterval { SchedulePlanner.refreshInterval(sessions: [s], now: at(h, m)) }
+        XCTAssertEqual([interval(14, 0), interval(14, 50), interval(15, 25)], [3600, 40 * 60, 5 * 60])
+        XCTAssertEqual([interval(15, 40), interval(16, 0)], [15 * 60, 3600], "then every 15 minutes until the start")
     }
 
     func testSessionsSavedByBuilds32And33KeepTheirTimes() throws {
@@ -263,7 +490,8 @@ final class ScheduleTests: XCTestCase {
         // Dismissing the start one keeps the others, and "Show on lock screen" brings it back.
         var log = ScheduleActivityLog()
         log.requested(both, now: now)
-        XCTAssertEqual(log.dismissed(live: [both[0].id], now: sf(2026, 12, 23, 17)), [both[1].id])
+        let swim = Schedule(id: both[0].occurrence.session.id, start: sf(2026, 12, 23, 16))
+        XCTAssertEqual(cleared([swim], sf(2026, 12, 23, 17), [both[0].id], log), [both[1].id])
         // Saved earlier, the start is on.
         let json = #"{"id":"6F1C2B9E-3A4D-4E5F-8A7B-1C2D3E4F5A6B","label":"","start":0,"weekdays":[],"hoursBefore":[2]}"#
         XCTAssertTrue(try JSONDecoder().decode(Schedule.self, from: Data(json.utf8)).atStart)

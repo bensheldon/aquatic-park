@@ -50,13 +50,21 @@ struct BoardApp: App {
     private static func swim(_ p: Picture) -> Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, label: p.swimName,
                                        start: FixedClock.now + 17.0 / 6 * 3600 - 10.5 * 3600 + 86400, weekdays: p.swimDays, hoursBefore: [2, 10], nowHours: [2]) }
     private static var evening: Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, label: "", start: FixedClock.now + 17.0 / 6 * 3600) }
+    /// It started 40 minutes ago.
+    private static var started: Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, label: "Lunch swim", start: FixedClock.now - 40 * 60, hoursBefore: []) }
 
     private static func screen(_ s: Screen, _ p: Picture, _ studio: Studio) async {
         let d = UserDefaults.standard
         d.set(p.scrub, forKey: "scrubHours")
-        let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
+        let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .startedSwim, .clearedSwim, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
-        Schedules.save(s == .noSchedules ? [] : [swim(p), evening])
+        let hasStarted = s == .startedSwim || s == .clearedSwim
+        Schedules.save(s == .noSchedules ? [] : [swim(p), evening] + (hasStarted ? [started] : []))
+        // The board has no Live Activities, so one that the app asked for looks cleared.
+        ScheduleActivities.allowed = { hasStarted }
+        var log = ScheduleActivityLog()
+        if s == .clearedSwim { log.requested(SchedulePlanner.alerts(ScheduleOccurrence(session: started, start: started.start)), now: FixedClock.now) }
+        log.save()
         // The files with the conditions of the listed swims that are too far ahead for v1/latest.json.
         let swims = ScheduleOccurrence.list(Schedules.load(), now: FixedClock.now, days: ScheduleView.listDays)
         let days = p.sample.data == .online ? DayFeed.needed(for: swims.map(\.start), latest: p.sample.feeds).map { "\($0).json" } : []
@@ -90,7 +98,7 @@ struct BoardApp: App {
         case .bay:
             // It fetches the stations.
             await studio.photograph(p.id, settle: 1.5, app)
-        case .schedule:
+        case .schedule, .startedSwim, .clearedSwim:
             // It fetches the days further ahead.
             await studio.photograph(p.id, settle: 1.5, needs: days, app)
         default:

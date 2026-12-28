@@ -10,6 +10,25 @@ A native SwiftUI app with five tabs (Live, Current, Weather and water, Bay, Sche
 
 The feeds are the same ones the Portal photo frame uses ([`meta-portal/docs/data-feeds.md`](../meta-portal/docs/data-feeds.md) describes them). None needs a key. The app fetches everything on launch, every hour while it's open, when it comes back after more than an hour, and on pull-to-refresh. Charts redraw every minute. If a feed fails, the rest still show, and the footer lists what's missing. Requests send a generic `User-Agent` (`AquaticParkSwim/1.0 (iOS)`), which api.weather.gov asks for.
 
+## Schedules
+
+A schedule is a time you plan to swim: once on a date, or every week on the days you pick.
+
+**Schedule tab.** You see each swim in the next 7 days, soonest first, with its forecast. One-time swims further ahead are listed too. Tap a swim to edit its schedule. Swipe to delete the schedule. A swim that has started stays at the top until its Live Activity's time is up.
+
+**Lock screen.** You choose when Live Activities appear:
+
+- **Hours before:** 1 to 24 hours before the start. Add as many as you like. The app sets up the next 4 across all your swims, and later ones when you open it. Each shows either the forecast for the start ("Scheduled") or the latest conditions ("Now").
+- **At start:** the latest conditions, from the start of the swim.
+
+Each lasts up to 8 hours. An "hours before" one goes away when the next one appears. iOS can't always do that while the app is closed, so the old one may stay until the app next runs.
+
+**Clearing.** Swipe a Live Activity off the lock screen and it stays away. The swim's later ones still appear, and so do other swims'.
+
+**Show on lock screen.** This button appears under a swim only when its Live Activity should be showing now and you cleared it. Tap it to bring the Live Activity back.
+
+**Overlapping swims.** If one swim is still going when the next one's Live Activity appears, you see both. Each has its own button.
+
 ## Build
 
 The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and isn't checked in.

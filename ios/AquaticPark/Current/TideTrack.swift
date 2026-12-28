@@ -22,6 +22,8 @@ struct TideTrack: View, Equatable {
         ctx.timeGrid(axis, top: top, bottom: bottom, labelY: bottom + 4) { $0 % 6 == 0 }
         guard curve.count >= 2 else { return }
         let scale = TideScale(curve: curve, height: size.height)
+        // 0 ft, behind the curve.
+        ctx.hLine(y: scale.y(0), left: 0, right: size.width, color: Palette.divider)
 
         var line = Path(), area = Path()
         var lastX: CGFloat = 0

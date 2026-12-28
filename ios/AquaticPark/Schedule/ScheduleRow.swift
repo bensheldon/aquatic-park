@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One coming swim: when, then the conditions predicted for its start.
+/// One swim: when, then the conditions predicted for its start, or those now once it has started.
 struct ScheduleRow: View {
     let occurrence: ScheduleOccurrence
     let glance: Glance
@@ -10,7 +10,7 @@ struct ScheduleRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Self.day(occurrence.start, now: now) + " " + Glance.clock(occurrence.start)).font(.headline).foregroundStyle(Palette.primary)
+                Text(Self.when(occurrence.start, now: now)).font(.headline).foregroundStyle(Palette.primary)
                     // Wraps rather than being cut off beside a long label.
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -56,6 +56,11 @@ struct ScheduleRow: View {
             Spacer(minLength: 0)
             if let next = glance.nextText { Text(next).font(font).foregroundStyle(Palette.secondary) }
         }
+    }
+
+    /// "Today 4:00 pm", or "Started 4:00 pm" after it starts, as its Live Activity says.
+    static func when(_ start: Date, now: Date) -> String {
+        (start < now ? "Started" : day(start, now: now)) + " " + Glance.clock(start)
     }
 
     /// "Today", "Tomorrow", or "Thu, Dec 24".

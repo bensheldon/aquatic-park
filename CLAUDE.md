@@ -8,7 +8,7 @@ Organize each app the way a conventional app of its kind is organized, so that a
 
 Use the platform's own tools and patterns. Don't add layers, packages or scripts that an app this size doesn't need.
 
-How the app behaves is written in its code and tests, not in a separate document. Name each test after the behavior it checks. If the reason for something isn't obvious, say why in a comment beside it. Fix a bug by first writing a test that fails. Ask before you change behavior that a test checks.
+How the app behaves is written in its code and tests, not in a separate document. The exception is Schedules, described in `ios/README.md`: keep that section true. Name each test after the behavior it checks. If the reason for something isn't obvious, say why in a comment beside it. Fix a bug by first writing a test that fails. Ask before you change behavior that a test checks.
 
 ## Check your work
 

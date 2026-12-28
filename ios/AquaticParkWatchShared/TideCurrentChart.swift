@@ -6,6 +6,9 @@ import WidgetKit
 /// A bristle goes up from the curve for flood and down for ebb, longer where the current is faster.
 /// On a color face, flood is blue and ebb is green, as in the app, and the tide is white. Many faces
 /// tint everything one color instead, so up and down must be enough to tell flood from ebb.
+///
+/// The line at 0 ft is dotted, because the bristles start from the tide's curve: a solid line could look
+/// like the current's slack.
 struct TideCurrentChart: View {
     let window: TideCurrentWindow
     /// The watch app is showing another time than now, so the marker is amber, as on the iPhone.
@@ -17,8 +20,9 @@ struct TideCurrentChart: View {
     private var tinted: Bool { renderingMode != .fullColor }
 
     var body: some View {
-        // Two layers: a tinted face draws the first in its accent color and the second in white.
+        // A tinted face draws the bristles in its accent color and the rest in white.
         ZStack {
+            Canvas { ctx, size in zero(ctx, Layout(window, size)) }
             Canvas { ctx, size in bristles(ctx, Layout(window, size)) }.widgetAccentable()
             Canvas { ctx, size in tide(ctx, Layout(window, size)) }
         }
@@ -47,6 +51,13 @@ struct TideCurrentChart: View {
         func y(_ tide: Double) -> CGFloat { bottom - CGFloat((tide - lo) / (hi - lo)) * (bottom - top) }
         var curve: Path { Path { $0.addLines(w.samples.map { CGPoint(x: x($0.t), y: y($0.tide)) }) } }
         var marker: CGPoint { CGPoint(x: x(w.time), y: y(w.tide(at: w.time))) }
+    }
+
+    private func zero(_ ctx: GraphicsContext, _ l: Layout) {
+        guard window.samples.count > 1 else { return }
+        let y = l.y(0)
+        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: l.size.width, y: y)) },
+                   with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
     }
 
     private func bristles(_ ctx: GraphicsContext, _ l: Layout) {

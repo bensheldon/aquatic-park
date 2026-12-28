@@ -1,25 +1,42 @@
 import Foundation
 
-/// The Live Activities the app has asked for, by id, with when each one's time is up. One that's
-/// gone before then was dismissed by the user, so the app doesn't ask for it again until the user
-/// taps "Show on lock screen". Saved in the App Group.
+/// The Live Activities the app has asked for, by id. iOS doesn't say when the user clears one: it's
+/// just gone. So the app remembers what it asked for, and forgets those it ends itself. One that's
+/// gone before its time was cleared by the user, and the app doesn't ask for it again until the user
+/// taps "Show on lock screen" (see `SchedulePlanner.cleared`). Saved in the App Group.
 struct ScheduleActivityLog: Codable, Equatable {
+    /// When each one's time is up. After that it's forgotten.
     var ends: [String: Date] = [:]
+    /// When each one appeared, or will. Builds before this one didn't save it.
+    var appeared: [String: Date] = [:]
+    /// Those the app ended early, which stay on the lock screen until the start.
+    var endedEarly: Set<String> = []
 
     var ids: Set<String> { Set(ends.keys) }
 
+    init() {}
+    private enum CodingKeys: String, CodingKey { case ends, appeared, endedEarly }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ends = try c.decode([String: Date].self, forKey: .ends)
+        // Not in logs saved by earlier builds.
+        appeared = try c.decodeIfPresent([String: Date].self, forKey: .appeared) ?? [:]
+        endedEarly = try c.decodeIfPresent(Set<String>.self, forKey: .endedEarly) ?? []
+    }
+
     mutating func requested(_ alerts: [ScheduleAlert], now: Date) {
-        for a in alerts { ends[a.id] = a.endAt }
+        for a in alerts { ends[a.id] = a.endAt; appeared[a.id] = a.startAt ?? now; endedEarly.remove(a.id) }
     }
 
-    /// The ids asked for, still within their time, that aren't showing or waiting to show.
-    func dismissed(live: Set<String>, now: Date) -> Set<String> {
-        Set(ends.filter { $0.value > now && !live.contains($0.key) }.keys)
+    /// One that iOS lists was certainly asked for, so this fills in what an earlier build didn't save.
+    mutating func found(_ id: String, appears: Date) {
+        if appeared[id] == nil { appeared[id] = appears }
+        if ends[id] == nil { ends[id] = appears + TimeInterval(SchedulePlanner.totalHours * 3600) }
     }
 
-    /// Forgets a swim's Live Activities, so they're asked for again.
-    mutating func forget(occurrence: String) {
-        ends = ends.filter { !$0.key.hasPrefix(occurrence + "|") }
+    /// Forgets Live Activities, so they can be asked for again.
+    mutating func forget(_ ids: some Sequence<String>) {
+        for id in ids { ends[id] = nil; appeared[id] = nil; endedEarly.remove(id) }
     }
 
     /// The swim (`ScheduleOccurrence.id`) an id belongs to.
@@ -27,7 +44,7 @@ struct ScheduleActivityLog: Codable, Equatable {
         id.range(of: "|", options: .backwards).map { String(id[..<$0.lowerBound]) } ?? id
     }
 
-    mutating func prune(now: Date) { ends = ends.filter { $0.value > now } }
+    mutating func prune(now: Date) { forget(ends.filter { $0.value <= now }.map(\.key)) }
 
     // Kept from earlier builds, so their record of Live Activities carries over.
     static let key = "swimActivityLog"

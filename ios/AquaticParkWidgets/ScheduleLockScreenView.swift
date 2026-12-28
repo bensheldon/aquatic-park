@@ -11,7 +11,7 @@ struct ScheduleLockScreenView: View {
                 ScheduleArrow(state: state, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
                     // A long name wraps to a second line rather than being cut off.
-                    Text(attributes.label.isEmpty ? "Schedule" : attributes.label).font(.headline).foregroundStyle(Palette.primary)
+                    Text(attributes.label.isEmpty ? Schedule.defaultName : attributes.label).font(.headline).foregroundStyle(Palette.primary)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     // "Starts 11:00 pm" when the time on the right is the conditions' time.
                     if let sub = h.subtitle {
