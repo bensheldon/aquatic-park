@@ -133,8 +133,8 @@ struct Picture {
         .init("S43", "Schedule, a swim has started", .largePhone, .screen(.startedSwim)),
         .init("S44", "Schedule, a swim has started, its Live Activity cleared", .largePhone, .screen(.clearedSwim)),
         .init("S45", "Schedule, a swim has started, its Live Activity cleared, small iPhone", .smallPhone, .screen(.clearedSwim)),
-        .init("S46", "Current, low tide below 0 ft", .largePhone, .screen(.current), Sample(lowTide: -1.4)),
-        .init("S47", "Current, low tide below 0 ft, small iPhone", .smallPhone, .screen(.current), Sample(lowTide: -1.4)),
+        .init("S46", "Current, low tide below 0 ft", .largePhone, .screen(.current), Sample(lowTides: [-1.4, 2.4])),
+        .init("S47", "Current, low tide below 0 ft, small iPhone", .smallPhone, .screen(.current), Sample(lowTides: [-1.4, 2.4])),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -164,6 +164,11 @@ struct Picture {
         .init("W25", "Medium widget, tinted", .largePhone, .home(.medium, .tinted)),
         .init("W26", "Medium widget, small iPhone", .smallPhone, .home(.medium)),
         .init("W27", "Medium widget, small iPhone, sewage discharge", .smallPhone, .home(.medium), Sample(beach: .discharge)),
+        .init("W28", "Small widget, low tide below 0 ft", .largePhone, .home(.small), Sample(lowTides: [2.4, -1.4])),
+        .init("W29", "Small widget, small iPhone, low tide below 0 ft", .smallPhone, .home(.small), Sample(lowTides: [2.4, -1.4])),
+        .init("W30", "Medium widget, low tide below 0 ft", .largePhone, .home(.medium), Sample(lowTides: [2.4, -1.4])),
+        .init("W31", "Medium widget, small iPhone, low tide below 0 ft", .smallPhone, .home(.medium), Sample(lowTides: [2.4, -1.4])),
+        .init("W32", "Medium widget, tinted, low tide below 0 ft", .largePhone, .home(.medium, .tinted), Sample(lowTides: [2.4, -1.4])),
 
         // Lock screen widgets
         .init("L1", "Circular, building ebb", .largePhone, .lock(.circular)),
