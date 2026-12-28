@@ -15,6 +15,8 @@ struct Sample: Equatable {
     var air = Air.good
     var data = Data.online
     var waterTemp = 58.6
+    /// The low tides, in feet. They take turns.
+    var lowTides = [0.3, 2.4]
 
     /// When the saved copy is from, while offline.
     static var savedAt: Date { FixedClock.now - 5 * 3600 }
@@ -53,7 +55,7 @@ struct Sample: Equatable {
         // High tide about an hour before the slack that the ebb follows.
         let tides = events.enumerated().filter { $0.element.type == "slack" }.map { i, e in
             let high = i + 1 < events.count && events[i + 1].type == "ebb", big = (i / 4) % 2 == 0
-            return (t: e.t - 3600, type: high ? "H" : "L", v: high ? (big ? 5.8 : 4.7) : (big ? 0.3 : 2.4))
+            return (t: e.t - 3600, type: high ? "H" : "L", v: high ? (big ? 5.8 : 4.7) : lowTides[big ? 0 : 1])
         }
         let clock = Calendar(identifier: .gregorian).dateComponents(in: sfTimeZone, from: now)
         let pastHour = Double(clock.minute! * 60 + clock.second!) / 3600, sinceTwoTen = Double(clock.hour!) + pastHour - 14 - 1.0 / 6

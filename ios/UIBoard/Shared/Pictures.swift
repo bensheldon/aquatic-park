@@ -133,6 +133,8 @@ struct Picture {
         .init("S43", "Schedule, a swim has started", .largePhone, .screen(.startedSwim)),
         .init("S44", "Schedule, a swim has started, its Live Activity cleared", .largePhone, .screen(.clearedSwim)),
         .init("S45", "Schedule, a swim has started, its Live Activity cleared, small iPhone", .smallPhone, .screen(.clearedSwim)),
+        .init("S46", "Current, low tide below 0 ft", .largePhone, .screen(.current), Sample(lowTides: [-1.4, 2.4])),
+        .init("S47", "Current, low tide below 0 ft, small iPhone", .smallPhone, .screen(.current), Sample(lowTides: [-1.4, 2.4])),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -162,6 +164,11 @@ struct Picture {
         .init("W25", "Medium widget, tinted", .largePhone, .home(.medium, .tinted)),
         .init("W26", "Medium widget, small iPhone", .smallPhone, .home(.medium)),
         .init("W27", "Medium widget, small iPhone, sewage discharge", .smallPhone, .home(.medium), Sample(beach: .discharge)),
+        .init("W28", "Small widget, low tide below 0 ft", .largePhone, .home(.small), Sample(lowTides: [2.4, -1.4])),
+        .init("W29", "Small widget, small iPhone, low tide below 0 ft", .smallPhone, .home(.small), Sample(lowTides: [2.4, -1.4])),
+        .init("W30", "Medium widget, low tide below 0 ft", .largePhone, .home(.medium), Sample(lowTides: [2.4, -1.4])),
+        .init("W31", "Medium widget, small iPhone, low tide below 0 ft", .smallPhone, .home(.medium), Sample(lowTides: [2.4, -1.4])),
+        .init("W32", "Medium widget, tinted, low tide below 0 ft", .largePhone, .home(.medium, .tinted), Sample(lowTides: [2.4, -1.4])),
 
         // Lock screen widgets
         .init("L1", "Circular, building ebb", .largePhone, .lock(.circular)),
@@ -218,6 +225,9 @@ struct Picture {
         .init("P16", "Water page, scrubbed ahead, 45 mm", .watch45, .watchPage(1), scrub: 6),
         .init("P17", "Water page, offline, 45 mm", .watch45, .watchPage(1), Sample(data: .offline)),
         .init("P18", "Current page, scrubbed back, 45 mm", .watch45, .watchPage(0), scrub: -6),
+        .init("P19", "Current page, low tide below 0 ft, 45 mm", .watch45, .watchPage(0), Sample(lowTides: [2.4, -1.4])),
+        .init("P20", "Current page, low tide below 0 ft, 40 mm", .watch40, .watchPage(0), Sample(lowTides: [2.4, -1.4])),
+        .init("P21", "Current page, always-on, low tide below 0 ft, 45 mm", .watch45, .watchPage(0, alwaysOn: true), Sample(lowTides: [2.4, -1.4])),
 
         // Watch complications
         .init("C1", "Wide, building ebb, 45 mm", .watch45, .complication(.wide)),
@@ -251,6 +261,10 @@ struct Picture {
         .init("C29", "Water and air, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .alwaysOn), Sample(beach: .discharge)),
         .init("C30", "Water and air, tinted, always-on, sewage discharge, 45 mm", .watch45, .complication(.waterAir, .tintedAlwaysOn), Sample(beach: .discharge)),
         .init("C31", "Wide, no data, 40 mm", .watch40, .complication(.wide), Sample(data: .none)),
+        .init("C32", "Wide, low tide below 0 ft, 45 mm", .watch45, .complication(.wide), Sample(lowTides: [2.4, -1.4])),
+        .init("C33", "Wide, low tide below 0 ft, 40 mm", .watch40, .complication(.wide), Sample(lowTides: [2.4, -1.4])),
+        .init("C34", "Wide, tinted, low tide below 0 ft, 45 mm", .watch45, .complication(.wide, .tinted), Sample(lowTides: [2.4, -1.4])),
+        .init("C35", "Wide, always-on, low tide below 0 ft, 45 mm", .watch45, .complication(.wide, .alwaysOn), Sample(lowTides: [2.4, -1.4])),
     ]
 
     /// The App Store's screenshots, for `bin/ui-board --app-store`. They aren't on the board. The ID is
