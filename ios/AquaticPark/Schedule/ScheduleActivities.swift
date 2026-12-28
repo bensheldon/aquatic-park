@@ -119,7 +119,7 @@ import Foundation
             let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay,
                                                     current: alert.current, appears: alert.startAt ?? now)
             let initial = content(o.start, alert.startAt ?? now, alert.current)
-            let name = o.session.label.isEmpty ? "Schedule" : o.session.label
+            let name = o.session.label.isEmpty ? Schedule.defaultName : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
             let alertConfig = alert.hours == 0
