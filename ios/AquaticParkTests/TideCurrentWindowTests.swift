@@ -49,6 +49,23 @@ final class TideCurrentWindowTests: XCTestCase {
         }
     }
 
+    func testZeroFeetShowsWhetherTheLowIsAboveOrBelowIt() {
+        for low in [-1.9, 0.5, 2.6] {
+            var f = feeds
+            f.tideHiLo = f.tideHiLo!.map { Event(t: $0.t, type: $0.type, v: $0.type == "L" ? low : 6) }
+            f.tide = Parsers.curveFromHiLo(f.tideHiLo!)
+            // The chart's height on a small watch, and on a larger one.
+            for height in [20.0, 34], h in stride(from: 0.0, to: 24, by: 0.5) {
+                let w = TideCurrentWindow(at: at(h), feeds: f)
+                let (top, bottom, _) = w.fit(height: height, gap: 4)
+                let lo = w.samples.map(\.tide).min()!, hi = w.samples.map(\.tide).max()!
+                XCTAssertGreaterThan(bottom - top, 0, "the tide still rises and falls, with a low of \(low) at \(h) h")
+                let zero = bottom + lo / (hi - lo) * (bottom - top)
+                XCTAssertTrue((0.5...height - 0.5).contains(zero), "\(zero) of \(height), with a low of \(low) at \(h) h")
+            }
+        }
+    }
+
     func testTheNextSlackAndMaxComeInOrderAndNeverRepeatNow() {
         func next(_ h: Double) -> [Date] { WatchMoment(at: at(h), feeds: feeds).upcoming.map(\.t) }
         XCTAssertEqual(next(0), [at(1), at(4)], "slack, then max ebb")

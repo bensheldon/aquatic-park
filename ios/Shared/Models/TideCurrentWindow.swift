@@ -70,7 +70,7 @@ struct TideCurrentWindow: Equatable {
 
     /// Where the highest and lowest tide go in a chart `height` tall, and how long the fastest
     /// current's bristle is. The tide goes as far up and down as it can while every bristle stays
-    /// inside. In a short chart the bristles get shorter, so the tide doesn't look flat. `gap` is
+    /// inside and 0 ft shows. In a short chart the bristles get shorter, so the tide doesn't look flat. `gap` is
     /// the space from the tide line to a bristle's start, with its round end.
     func fit(height: Double, gap: Double) -> (top: Double, bottom: Double, longest: Double) {
         var part = 0.34, best = fit(height: height, longest: part * height, gap: gap)
@@ -83,11 +83,13 @@ struct TideCurrentWindow: Equatable {
 
     private func fit(height: Double, longest: Double, gap: Double) -> (top: Double, bottom: Double) {
         guard let lo = samples.map(\.tide).min(), let hi = samples.map(\.tide).max(), hi > lo else { return (height / 2, height / 2) }
-        let room = samples.map { s in
+        var room = samples.map { s in
             let v = current.isEmpty ? 0 : Parsers.interp(current, at: s.t) / fastest * longest
             // Without a bristle on a side, there's still the marker's dot.
             return (down: (hi - s.tide) / (hi - lo), above: max(v, 0) + gap, below: max(-v, 0) + gap)
         }
+        // The line at 0 ft, which can be above or below all of the curve.
+        room.append((down: hi / (hi - lo), above: 1, below: 1))
         var range = height, top = height / 2
         while range > 0 {
             top = room.map { $0.above - $0.down * range }.max() ?? 0
