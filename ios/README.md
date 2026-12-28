@@ -14,11 +14,11 @@ The feeds are the same ones the Portal photo frame uses ([`meta-portal/docs/data
 
 A schedule is a time you plan to swim: once on a date, or every week on the days you pick.
 
-**Schedule tab.** You see each swim in the next 7 days, soonest first, with its forecast. One-time swims further ahead are listed too. Tap a swim to edit its schedule. Swipe to delete the schedule. A swim that has started stays at the top for as long as its Live Activity lasts.
+**Schedule tab.** You see each swim in the next 7 days, soonest first, with its forecast. One-time swims further ahead are listed too. Tap a swim to edit its schedule. Swipe to delete the schedule. A swim that has started stays at the top until its Live Activity's time is up.
 
 **Lock screen.** You choose when Live Activities appear:
 
-- **Hours before:** 1 to 24 hours before the start. Add as many as you like. Each shows either the forecast for the start ("Scheduled") or the latest conditions ("Now").
+- **Hours before:** 1 to 24 hours before the start. Add as many as you like. The app sets up the next 4 across all your swims, and later ones when you open it. Each shows either the forecast for the start ("Scheduled") or the latest conditions ("Now").
 - **At start:** the latest conditions, from the start of the swim.
 
 Each lasts up to 8 hours. An "hours before" one goes away when the next one appears. iOS can't always do that while the app is closed, so the old one may stay until the app next runs.
