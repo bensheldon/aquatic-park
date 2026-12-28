@@ -1,0 +1,5 @@
+{"series":"samples","t":"2022-08-01","value":"10","over":false,"kind":"measured"}
+{"series":"samples","t":"2022-08-08","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2022-08-15","value":"10","over":false,"kind":"measured"}
+{"series":"samples","t":"2022-08-22","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2022-08-29","value":"10","over":false,"kind":"measured"}

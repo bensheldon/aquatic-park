@@ -1,0 +1,2 @@
+{"series":"samples","t":"2026-05-14","sampledAt":"2026-05-14T21:00:00Z","value":10.0,"over":false,"caution":false,"stale":true,"limit":104,"cautionAt":36,"kind":"measured","publishedAt":"2026-05-16T03:02:39Z"}
+{"series":"samples","t":"2026-05-28","sampledAt":"2026-05-28T19:15:00Z","value":10.0,"over":false,"caution":false,"stale":true,"limit":104,"cautionAt":36,"kind":"measured","publishedAt":"2026-05-30T00:35:20Z"}

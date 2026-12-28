@@ -1,0 +1,9 @@
+{"series":"samples","t":"2023-01-01","value":"142","over":true,"kind":"measured"}
+{"series":"samples","t":"2023-01-03","value":"74","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-09","value":"169","over":true,"kind":"measured"}
+{"series":"samples","t":"2023-01-12","value":"31","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-14","value":"31","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-16","value":"75","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-17","value":"31","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-23","value":"10","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-01-30","value":"10","over":false,"kind":"measured"}

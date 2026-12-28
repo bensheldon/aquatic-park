@@ -1,4 +1,8 @@
-{"series":"samples","t":"2026-11-19","value":"62","over":false,"kind":"measured"}
-{"series":"samples","t":"2026-11-20","value":"63","over":false,"kind":"measured"}
-{"series":"samples","t":"2026-11-23","value":"52","over":false,"kind":"measured"}
-{"series":"samples","t":"2026-11-30","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2026-11-02","value":"<10","over":false,"kind":"measured","addedAt":"2026-11-04T07:06:22Z"}
+{"series":"samples","t":"2026-11-09","value":"31","over":false,"kind":"measured","addedAt":"2026-11-11T07:03:45Z"}
+{"series":"samples","t":"2026-11-16","value":"<10","over":false,"kind":"measured","addedAt":"2026-11-18T07:06:31Z"}
+{"series":"samples","t":"2026-11-18","value":"336","over":true,"kind":"measured","addedAt":"2026-11-20T07:04:53Z"}
+{"series":"samples","t":"2026-11-19","value":"62","over":false,"kind":"measured","addedAt":"2026-11-21T07:13:53Z"}
+{"series":"samples","t":"2026-11-20","value":"63","over":false,"kind":"measured","addedAt":"2026-11-22T07:04:44Z"}
+{"series":"samples","t":"2026-11-23","value":"52","over":false,"kind":"measured","addedAt":"2026-11-25T07:04:12Z"}
+{"series":"samples","t":"2026-11-30","value":"<10","over":false,"kind":"measured","addedAt":"2026-12-02T07:05:32Z"}

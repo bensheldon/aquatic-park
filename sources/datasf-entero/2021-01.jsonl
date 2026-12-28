@@ -1,0 +1,6 @@
+{"series":"samples","t":"2021-01-04","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2021-01-11","value":"41","over":false,"kind":"measured"}
+{"series":"samples","t":"2021-01-19","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2021-01-25","value":"74","over":false,"kind":"measured"}
+{"series":"samples","t":"2021-01-27","value":"171","over":true,"kind":"measured"}
+{"series":"samples","t":"2021-01-28","value":"30","over":false,"kind":"measured"}

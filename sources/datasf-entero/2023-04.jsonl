@@ -1,0 +1,4 @@
+{"series":"samples","t":"2023-04-03","value":"10","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-04-10","value":"10","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-04-17","value":"<10","over":false,"kind":"measured"}
+{"series":"samples","t":"2023-04-24","value":"<10","over":false,"kind":"measured"}
