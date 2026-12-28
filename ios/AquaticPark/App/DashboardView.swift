@@ -49,8 +49,16 @@ struct DashboardView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, Refresh.onActive(now: Date(), updatedAt: store.updatedAt, offline: store.offline) {
-                Task { await store.refresh() }
+            guard phase == .active else { return }
+            Task {
+                // Even without new data, a swim's Live Activity may be due to end.
+                await ScheduleActivities.sync(feeds: store.feeds)
+                if Refresh.onActive(now: Date(), updatedAt: store.updatedAt, offline: store.offline) { await store.refresh() }
+            }
+        }
+        .onChange(of: now) { before, now in
+            if SchedulePlanner.changes(sessions: schedules.sessions, from: before, to: now, log: .load()) {
+                Task { await ScheduleActivities.sync(feeds: store.feeds) }
             }
         }
     }

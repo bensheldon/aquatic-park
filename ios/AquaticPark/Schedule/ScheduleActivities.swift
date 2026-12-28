@@ -3,20 +3,53 @@ import BackgroundTasks
 import Foundation
 
 /// Requests, updates and ends the swims' Live Activities, following `SchedulePlanner`. Each one is
-/// scheduled ahead with its start time, so it appears even if the app isn't open then.
+/// scheduled ahead with its start time, so it appears even if the app isn't open then. iOS can't
+/// schedule its end, so the app ends it when it runs, or a little early (see `SchedulePlanner.earlyEnd`).
 /// There's no push server, so the app updates their conditions when it gets new data. Nothing else
 /// can: reloading a widget's timeline doesn't run the app or touch Live Activities.
 @MainActor enum ScheduleActivities {
-    /// Runs on launch, when the sessions change, after each refresh and in a background refresh.
-    static func sync(feeds: ParsedFeeds, sessions: [Schedule] = Schedules.load(), now: Date = AppClock.now()) async {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let activities = Activity<SwimActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .pending }
+    private typealias SwimActivity = Activity<SwimActivityAttributes>
+
+    /// Whether the user allows Live Activities. The UI board, which has none, says yes.
+    static var allowed: () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    /// The last run asked for. Each waits for the one before it, so two never ask for the same Live
+    /// Activity or save over each other's log.
+    private static var last: Task<Void, Never>?
+
+    /// Runs when the app opens or comes back, when the schedules change, after each refresh, in a
+    /// background refresh, and, while the app is open, when a Live Activity should appear or end.
+    static func sync(feeds: ParsedFeeds) async { await enqueue(feeds: feeds, show: nil) }
+
+    /// "Show on lock screen": asks again for the swim's Live Activity that should be showing now.
+    static func show(_ occurrenceID: String, feeds: ParsedFeeds) async { await enqueue(feeds: feeds, show: occurrenceID) }
+
+    private static func enqueue(feeds: ParsedFeeds, show: String?) async {
+        let before = last
+        let run = Task { await before?.value; await self.run(feeds: feeds, show: show) }
+        last = run
+        await run.value
+    }
+
+    private static func run(feeds given: ParsedFeeds, show: String?) async {
+        let sessions = Schedules.load(), now = AppClock.now()
         var log = ScheduleActivityLog.load()
+        guard allowed() else {
+            // iOS removed them all, not the user one by one, so none counts as cleared.
+            log = ScheduleActivityLog(); log.save()
+            return
+        }
+        defer { scheduleRefresh() }
         log.prune(now: now)
-        let plan = SchedulePlanner.plan(sessions: sessions, now: now, existing: activities.map(\.attributes.occurrenceID), requested: log.ids)
-        // Swims beyond v1/latest.json get their day file.
-        let starts = activities.map(\.attributes.start) + plan.request.map(\.occurrence.start)
-        let days = await DayFeed.load(DayFeed.needed(for: starts, latest: feeds))
+        if let show {
+            let cleared = SchedulePlanner.cleared(sessions: sessions, now: now, listed: listedIDs(), log: log)
+            log.forget(cleared.filter { $0.occurrence.id == show }.map(\.id))
+        }
+
+        // Before the first refresh, the store is still empty.
+        let feeds = given.current?.isEmpty ?? true ? LatestFeed.saved() : given
+        let hasData = !(feeds.current?.isEmpty ?? true)
+        var days: [String: ParsedFeeds] = [:]
         let fahrenheit = Temperature.fahrenheit(saved: AppGroup.defaults.string(forKey: Temperature.key) ?? "")
         // Before the swim, the conditions predicted for its start; after it starts, the latest. With
         // no push server, the latest only arrive when the app runs (a refresh or background refresh).
@@ -27,22 +60,65 @@ import Foundation
             let f = DayFeed.feeds(at: t, latest: feeds, days: days)
             return ActivityContent(state: ScheduleConditions(Glance(at: t, feeds: f, now: now), fahrenheit: fahrenheit, statusDate: f.cityStatusDate), staleDate: live ? t + 3600 : start)
         }
-
-        for activity in activities where plan.end.contains(activity.attributes.occurrenceID) {
-            // A swim that's over stays on the lock screen a while, as iOS decides. A deleted or
-            // changed one goes at once.
-            await activity.end(nil, dismissalPolicy: activity.attributes.start <= now ? .default : .immediate)
+        // Ends preparatory ones that are close to the start, but keeps them on the lock screen until then.
+        func endEarly() async {
+            let showing = SwimActivity.activities.filter { isLive($0) }
+            for alert in SchedulePlanner.toEndEarly(sessions: sessions, now: now, existing: showing.map(\.attributes.occurrenceID), log: log) {
+                // Ending one that's still waiting would cancel it.
+                for activity in showing where activity.attributes.occurrenceID == alert.id && activity.activityState != .pending {
+                    log.endedEarly.insert(alert.id); log.save()
+                    let a = activity.attributes
+                    await activity.end(hasData ? content(a.start, appears: a.appears ?? a.start, current: a.current ?? false) : nil,
+                                       dismissalPolicy: .after(a.start))
+                }
+            }
         }
-        for activity in activities where !plan.end.contains(activity.attributes.occurrenceID) {
+
+        // Live ones first, so if there are two of one, a live one stays. Earlier builds could ask twice.
+        var activities: [SwimActivity] = []
+        for activity in SwimActivity.activities.filter({ isLive($0) }) + SwimActivity.activities.filter({ $0.activityState == .ended }) {
+            if activities.contains(where: { $0.attributes.occurrenceID == activity.attributes.occurrenceID }) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            } else {
+                activities.append(activity)
+            }
+        }
+        let live = activities.filter { isLive($0) }
+        for activity in live { log.found(activity.attributes.occurrenceID, appears: activity.attributes.appears ?? now) }
+        let plan = SchedulePlanner.plan(sessions: sessions, now: now, existing: live.map(\.attributes.occurrenceID),
+                                        ended: activities.filter { !isLive($0) }.map(\.attributes.occurrenceID), log: log)
+
+        // What ends comes first, before anything that waits for the network.
+        log.forget(plan.end)
+        log.save()
+        for activity in activities where plan.end.contains(activity.attributes.occurrenceID) {
+            // A swim that's over stays on the lock screen a while, as iOS decides. One that's deleted,
+            // changed or handed over goes at once.
+            await activity.end(nil, dismissalPolicy: plan.over.contains(activity.attributes.occurrenceID) ? .default : .immediate)
+        }
+        await endEarly()
+
+        // Swims beyond v1/latest.json get their day file.
+        let kept = live.filter { !plan.end.contains($0.attributes.occurrenceID) && !log.endedEarly.contains($0.attributes.occurrenceID) }
+        days = await DayFeed.load(DayFeed.needed(for: kept.map(\.attributes.start) + plan.request.map(\.occurrence.start), latest: feeds))
+        for activity in kept where hasData {
             let a = activity.attributes
             let new = content(a.start, appears: a.appears ?? a.start, current: a.current ?? false)
             if new.state != activity.content.state { await activity.update(new) }
         }
-        for alert in plan.request {
+        request(plan.request, now: now, log: &log, content: content)
+        log.save()
+        // Again, for those whose swim's own was only just scheduled.
+        await endEarly()
+    }
+
+    private static func request(_ alerts: [ScheduleAlert], now: Date, log: inout ScheduleActivityLog,
+                                content: (Date, Date, Bool) -> ActivityContent<ScheduleConditions>) {
+        for alert in alerts {
             let o = alert.occurrence
             let attributes = SwimActivityAttributes(occurrenceID: alert.id, label: o.session.label, start: o.start, prep: alert.otherDay,
                                                     current: alert.current, appears: alert.startAt ?? now)
-            let initial = content(o.start, appears: alert.startAt ?? now, current: alert.current)
+            let initial = content(o.start, alert.startAt ?? now, alert.current)
             let name = o.session.label.isEmpty ? "Schedule" : o.session.label
             let hours = alert.hours == 1 ? "1 hour" : "\(alert.hours) hours"
             let when = alert.otherDay ? "\(SwimActivityAttributes.day(o.start)) at \(Glance.clock(o.start))" : "at \(Glance.clock(o.start))"
@@ -51,11 +127,11 @@ import Foundation
                 : AlertConfiguration(title: "Starts in \(hours)", body: "\(name) \(when)", sound: .default)
             do {
                 if let startAt = alert.startAt {
-                    _ = try Activity.request(attributes: attributes, content: initial, pushType: nil,
-                                             style: .standard, alertConfiguration: alertConfig,
-                                             start: startAt)
+                    _ = try SwimActivity.request(attributes: attributes, content: initial, pushType: nil,
+                                                 style: .standard, alertConfiguration: alertConfig,
+                                                 start: startAt)
                 } else {
-                    _ = try Activity.request(attributes: attributes, content: initial, pushType: nil)
+                    _ = try SwimActivity.request(attributes: attributes, content: initial, pushType: nil)
                 }
                 log.requested([alert], now: now)
             } catch let error as ActivityAuthorizationError where error == .targetMaximumExceeded || error == .globalMaximumExceeded {
@@ -65,24 +141,30 @@ import Foundation
                 print("Schedule Live Activity not requested: \(error)")
             }
         }
-        log.save()
     }
 
-    /// The swims (by `ScheduleOccurrence.id`) whose Live Activity the user dismissed before its time
-    /// was up, so the Swims tab can offer "Show on lock screen".
-    static func dismissedSwims(now: Date = AppClock.now()) -> Set<String> {
-        let live = Set(Activity<SwimActivityAttributes>.activities
-            .filter { $0.activityState == .active || $0.activityState == .pending }.map(\.attributes.occurrenceID))
-        return Set(ScheduleActivityLog.load().dismissed(live: live, now: now).map(ScheduleActivityLog.occurrence(of:)))
-    }
+    /// On screen or waiting to be. A stale one is still on screen: only its numbers are old.
+    private static func isLive(_ a: SwimActivity) -> Bool { [.active, .pending, .stale].contains(a.activityState) }
 
-    /// "Show on lock screen": asks for a dismissed swim's Live Activity again.
-    static func show(_ occurrenceID: String, feeds: ParsedFeeds) async {
-        var log = ScheduleActivityLog.load()
-        log.forget(occurrence: occurrenceID)
-        log.save()
-        await sync(feeds: feeds)
+    /// The ids iOS lists, in any state.
+    private static func listedIDs() -> Set<String> { Set(SwimActivity.activities.map(\.attributes.occurrenceID)) }
+
+    /// What the Schedule tab needs to know about the lock screen, as of when it last looked.
+    struct Snapshot {
+        var allowed = false
+        var listed: Set<String> = []
+        var log = ScheduleActivityLog()
+
+        /// The swims at the top of the list: started, with their own Live Activity still due.
+        func running(_ sessions: [Schedule], now: Date) -> [ScheduleOccurrence] {
+            allowed ? SchedulePlanner.running(sessions: sessions, now: now, log: log) : []
+        }
+        /// The swims (by `ScheduleOccurrence.id`) that offer "Show on lock screen".
+        func cleared(_ sessions: [Schedule], now: Date) -> Set<String> {
+            allowed ? Set(SchedulePlanner.cleared(sessions: sessions, now: now, listed: listed, log: log).map(\.occurrence.id)) : []
+        }
     }
+    static func snapshot() -> Snapshot { Snapshot(allowed: allowed(), listed: listedIDs(), log: .load()) }
 
     // MARK: - Background refresh
 
@@ -91,8 +173,8 @@ import Foundation
     nonisolated static let refreshTask = "com.bensheldon.aquaticpark.swims"
 
     /// Asks iOS for the next background refresh, while there are schedules: in 15 minutes while
-    /// a Live Activity shows current conditions, otherwise an hour (see
-    /// `SchedulePlanner.refreshInterval`). That's the earliest it may run; iOS decides when it
+    /// a Live Activity shows current conditions, otherwise an hour, or when one can be ended early
+    /// (see `SchedulePlanner.refreshInterval`). That's the earliest it may run; iOS decides when it
     /// really does, and may wait much longer.
     nonisolated static func scheduleRefresh() {
         let sessions = Schedules.load()

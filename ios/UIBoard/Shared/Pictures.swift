@@ -11,7 +11,7 @@ enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
 
-enum Screen { case live, liveSummary, current, water, bay, schedule, noSchedules, newSchedule, editSchedule, sources, loadingDay }
+enum Screen { case live, liveSummary, current, water, bay, schedule, startedSwim, clearedSwim, noSchedules, newSchedule, editSchedule, sources, loadingDay }
 enum HomeSize { case small, medium }
 enum LockSize { case circular, rectangular, inline }
 enum ActivityShape { case lockScreen, compact, expanded, minimal }
@@ -130,6 +130,9 @@ struct Picture {
         .init("S40", "Weather and water, another day, small iPhone", .smallPhone, .screen(.water), scrub: 48),
         .init("S41", "Day picker, a day loading", .largePhone, .screen(.loadingDay)),
         .init("S42", "Day picker, a day loading, small iPhone", .smallPhone, .screen(.loadingDay)),
+        .init("S43", "Schedule, a swim has started", .largePhone, .screen(.startedSwim)),
+        .init("S44", "Schedule, a swim has started, its Live Activity cleared", .largePhone, .screen(.clearedSwim)),
+        .init("S45", "Schedule, a swim has started, its Live Activity cleared, small iPhone", .smallPhone, .screen(.clearedSwim)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
