@@ -35,7 +35,7 @@ RSpec.describe Sources::WaterTestBackfill do
     commit("bwtf-surfrider", "2026-12-20T21:56:00Z", [point("2026-12-10", 10.0)])
     commit("bwtf-surfrider", "2026-12-20T22:56:00Z", [point("2026-12-10", 10.0), point("2026-12-19", 20.0)])
     run([])
-    expect(stored("bwtf-surfrider")).to eq("2026-12-10" => point("2026-12-10", 10.0),
+    expect(stored("bwtf-surfrider").slice("2026-12-10", "2026-12-19")).to eq("2026-12-10" => point("2026-12-10", 10.0),
                                            "2026-12-19" => point("2026-12-19", 20.0).merge("firstSeenAt" => "2026-12-20T22:56:00Z",
                                                                                           "notSeenAt" => "2026-12-20T21:56:00Z"))
   end
@@ -76,23 +76,31 @@ RSpec.describe Sources::WaterTestBackfill do
     expect(stored("bwtf-surfrider")["2026-12-10"]).to eq point("2026-12-10", 100.0).merge("correctedAt" => "2026-12-20T21:56:00Z")
   end
 
-  it "adds the city's older results, but reports the ones that v1/latest.json would show and the days with two values" do
+  it "adds the city's older results, except on days with two values" do
     commit("datasf-entero", "2026-12-20T00:56:00Z", [point("2026-12-14", "<10")])
-    before = LatestPayload.build["quality"]
-    result = run([row("2026-11-18", "336", "2026-11-20T07:04:00Z"), row("2026-01-05", "31", "2026-01-07T07:03:49Z"),
-                  row("2024-02-20", "20", nil), row("2024-02-20", "355", nil)])
-    expect(stored("datasf-entero").keys).to eq %w[2026-01-05 2026-12-14]
-    expect(stored("datasf-entero")["2026-01-05"]).to include("value" => "31", "addedAt" => "2026-01-07T07:03:49Z")
-    expect(result).to include(published: ["2026-11-18"], conflicting: ["2024-02-20"])
-    expect(LatestPayload.build["quality"]).to eq before
+    result = run([row("2026-11-18", "336", "2026-11-20T07:04:00Z"), row("2024-02-20", "20", nil), row("2024-02-20", "355", nil)])
+    expect(stored("datasf-entero").keys).to eq %w[2026-11-18 2026-12-14]
+    expect(stored("datasf-entero")["2026-11-18"]).to include("value" => "336", "over" => true, "addedAt" => "2026-11-20T07:04:00Z")
+    expect(result[:conflicting]).to eq ["2024-02-20"]
+  end
+
+  it "adds Surfrider's older results with their own times, without saying we saw them, and keeps the latest one" do
+    commit("bwtf-surfrider", "2026-12-27T22:55:55Z", [point("2026-12-26", 384.0)])
+    before = LatestPayload.build["quality"]["surfrider"]
+    run([])
+    expect(stored("bwtf-surfrider").size).to eq 29
+    expect(stored("bwtf-surfrider")["2026-11-18"]).to eq("t" => "2026-11-18", "sampledAt" => "2026-11-19T00:00:00Z", "value" => 246.0, "over" => true,
+                                                         "caution" => false, "stale" => true, "limit" => 104, "cautionAt" => 36, "kind" => "measured",
+                                                         "publishedAt" => "2026-11-20T02:16:36Z")
+    expect(LatestPayload.build["quality"]["surfrider"]).to eq before
   end
 
   it "changes nothing in a dry run, or when it runs again" do
     commit("datasf-entero", "2026-12-20T00:56:00Z", [point("2026-12-14", "<10")])
     rows = [row("2026-12-14", "<10", "2026-12-16T07:04:58Z"), row("2026-01-05", "31", "2026-01-07T07:03:49Z")]
-    expect(run(rows, apply: false)[:changes].size).to eq 2
+    expect(run(rows, apply: false)[:changes].size).to eq 2 + described_class::SURFRIDER.size
     expect(stored("datasf-entero")).to eq("2026-12-14" => point("2026-12-14", "<10"))
-    expect(run(rows)[:changes].size).to eq 2
+    expect(run(rows)[:changes].size).to eq 2 + described_class::SURFRIDER.size
     expect(run(rows)[:changes]).to eq []
   end
 

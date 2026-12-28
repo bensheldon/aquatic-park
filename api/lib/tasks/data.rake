@@ -41,7 +41,7 @@ namespace :data do
     puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"
   end
 
-  desc "Fill in when water tests were taken and reported, and add the city's older results. A dry run unless APPLY=1 " \
+  desc "Fill in when water tests were taken and reported, and add older results. A dry run unless APPLY=1 " \
        "(needs DATA_PATH to be a clone of the data branch with its whole history)"
   task backfill_water_tests: :environment do
     city = Sources::Fetch.get(Sources::Fetch.datasf_url(50_000))
@@ -51,7 +51,6 @@ namespace :data do
       times = after.reject { |key, value| before && before[key] == value }.except("t", "kind")
       puts "#{before ? "change" : "add   "} #{source} #{after["t"]} #{JSON.generate(times)}"
     end
-    puts "Not added, v1/latest.json would show them: #{result[:published].join(", ")}" if result[:published].any?
     puts "Not added, the city has two values for the day: #{result[:conflicting].join(", ")}" if result[:conflicting].any?
     puts "#{result[:changes].size} changes. #{apply ? "Wrote them to #{Sources.dir}" : "Dry run: nothing was written"}"
   end
