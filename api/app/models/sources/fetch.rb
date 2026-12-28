@@ -17,7 +17,8 @@ module Sources
   NWS_POINT = "https://api.weather.gov/gridpoints/MTR/85,107"
   NWS_OBS = "https://api.weather.gov/stations/SFOC1/observations?limit=100"
   BWTF = "https://bwtf-sf.vercel.app/api/today/"
-  DATASF = "https://data.sf.gov/resource/v3fv-x3ux.json?source=BAY%23211_SL&analyte=ENTERO&$order=sample_date%20DESC&$limit=5"
+  # ":*" adds DataSF's own fields to each row, such as when it was added (":created_at").
+  DATASF = "https://data.sf.gov/resource/v3fv-x3ux.json?$select=:*,*&source=BAY%23211_SL&analyte=ENTERO&$order=sample_date%20DESC"
   STREAM_LOOKUP = "https://serc-live-webcam.ps-07f.workers.dev/embed"
   BEACH = "BAY#211_SL"
   ENTERO_LIMIT = 104
@@ -51,6 +52,8 @@ module Sources
   def noaa_time(s) = iso(Time.strptime("#{s} UTC", "%Y-%m-%d %H:%M %Z"))
   def begin_date(now, hours_back) = (now - hours_back * 3600).utc.strftime("%Y%m%d %H:00").sub(" ", "%20")
   def noaa_url(query) = "#{NOAA}?#{query}&units=english&time_zone=gmt&format=json&application=aquatic_park"
+
+  def datasf_url(limit) = "#{DATASF}&$limit=#{limit}"
 
   # --- Raw fetch ---
 
@@ -96,7 +99,7 @@ module Sources
       "nws-observations" => -> { trim_observations(get(NWS_OBS)) },
       "bwtf-replay" => -> { get("#{BWTF}replay") },
       "bwtf-surfrider" => -> { get("#{BWTF}surfrider") },
-      "datasf-entero" => -> { get(DATASF) },
+      "datasf-entero" => -> { get(datasf_url(5)) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
       "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) },
       "open-meteo-air-quality" => -> { get(AIR_QUALITY) }

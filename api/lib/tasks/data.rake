@@ -41,6 +41,20 @@ namespace :data do
     puts "Merged #{snapshots.size} snapshots into #{Sources.dir}"
   end
 
+  desc "Fill in when water tests were taken and reported, and add older results. A dry run unless APPLY=1 " \
+       "(needs DATA_PATH to be a clone of the data branch with its whole history)"
+  task backfill_water_tests: :environment do
+    city = Sources::Fetch.get(Sources::Fetch.datasf_url(50_000))
+    apply = ENV["APPLY"] == "1"
+    result = Sources::WaterTestBackfill.run(city, Time.current, apply: apply)
+    result[:changes].each do |source, before, after|
+      times = after.reject { |key, value| before && before[key] == value }.except("t", "kind")
+      puts "#{before ? "change" : "add   "} #{source} #{after["t"]} #{JSON.generate(times)}"
+    end
+    puts "Not added, the city has two values for the day: #{result[:conflicting].join(", ")}" if result[:conflicting].any?
+    puts "#{result[:changes].size} changes. #{apply ? "Wrote them to #{Sources.dir}" : "Dry run: nothing was written"}"
+  end
+
   desc "Store the captured test responses (spec/fixtures) in DATA_PATH/sources, for building offline"
   task fake: :environment do
     fixtures = Rails.root.join("spec/fixtures")

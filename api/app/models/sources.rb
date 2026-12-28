@@ -15,6 +15,9 @@
 #         "prediction" a tide or current prediction
 #         "model"      NOAA's bay model
 #
+# A water test's "t" is the day it was sampled. Its other times, such as when the result was reported,
+# are different for each source: see DatasfEntero and BwtfSurfrider.
+#
 # This is the only copy of the data. Nothing is ever dropped. Sources are fetched with
 # Sources::Fetch and turned into points with Sources::Parse. What the app sees is decided
 # separately, in LatestPayload and BayPayload.
@@ -26,7 +29,8 @@
 # - A measurement is never replaced by anything that isn't a measurement.
 # - A newer forecast replaces the stored forecasts over the span it covers, so predicted times
 #   that shift (a high tide at 4:12 becoming 4:13) don't leave stale copies behind.
-# - A newer measurement for the same time replaces the stored one (corrections win).
+# - A newer measurement for the same time replaces the stored one (corrections win). A water test
+#   keeps the report time it was first stored with.
 module Sources
   # How long a source can go without succeeding before `data:check` fails. Every source is
   # fetched hourly; NOAA's bay model only runs every 6 hours.
@@ -50,7 +54,7 @@ module Sources
     unless body.is_a?(Exception)
       begin
         fresh = Parse.parse(source, body, fetched_at)
-        store(source, fresh) if fresh
+        store(source, with_times(source, fresh, fetched_at)) if fresh
       rescue StandardError => e
         body = e
       end
@@ -63,6 +67,20 @@ module Sources
     end
     write(folder(source).join("status.json"), status)
     body
+  end
+
+  # Water test results also store when they were reported, which each source knows differently.
+  def with_times(source, fresh, fetched_at)
+    tests = [DatasfEntero, BwtfSurfrider].find { _1::NAME == source } or return fresh
+    at = Fetch.iso(fetched_at)
+    last_fetch = status(source)["lastSuccess"]&.then { _1 if _1 < at }
+    fresh.transform_values do |samples|
+      samples.map do |sample|
+        file = folder(source).join("#{month_of(sample)}.jsonl")
+        stored = read_month(file)["samples"]&.find { _1["t"] == sample["t"] } if file.exist?
+        tests.with_times(sample, stored, at, last_fetch)
+      end
+    end
   end
 
   def status(source)
@@ -130,9 +148,13 @@ module Sources
         in_month = points.select { month_of(_1) == month }
         stored[key] = merge(stored[key], in_month) if in_month.any?
       end
-      FileUtils.mkdir_p(f.dirname)
-      f.write(stored.sort.flat_map { |key, points| points.map { JSON.generate({ "series" => key }.merge(_1)) + "\n" } }.join)
+      write_month(f, stored)
     end
+  end
+
+  def write_month(file, series)
+    FileUtils.mkdir_p(file.dirname)
+    file.write(series.sort.flat_map { |key, points| points.map { JSON.generate({ "series" => key }.merge(_1)) + "\n" } }.join)
   end
 
   # Series built from raw responses alone, without anything stored (for specs and local builds).

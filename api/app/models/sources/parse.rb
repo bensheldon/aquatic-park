@@ -44,13 +44,8 @@ module Sources
         { "t" => Fetch.iso(Time.parse(pr["timestamp"])), "v" => (c * 9.0 / 5 + 32).round(1) }
       end
       { "temperatureF" => mark(observed, "measured") }
-    when "datasf-entero"
-      samples = JSON.parse(body).map do |r|
-        value = r["data"].to_s
-        { "t" => r["sample_date"].to_s[0, 10], "value" => value,
-          "over" => !value.start_with?("<") && value.delete("^0-9.").to_f > Fetch::ENTERO_LIMIT }
-      end
-      { "samples" => mark(samples, "measured") }
+    when DatasfEntero::NAME
+      DatasfEntero.parse(body, fetched_at)
     when "bwtf-replay"
       days = JSON.parse(body).dig("stations", Fetch::BEACH) || {}
       { "status" => mark(days.map { |date, status| { "t" => date, "status" => status } }, "measured") }
@@ -70,11 +65,8 @@ module Sources
         st["events"].map { |e| e.merge(details) }
       end
       { "events" => mark(events, "prediction", fetched) }
-    when "bwtf-surfrider"
-      sr = JSON.parse(body)
-      site = sr["sites"]&.find { |s| s["key"] == Fetch::BEACH } or return { "samples" => [] }
-      { "samples" => mark([{ "t" => site["date"], "value" => site["value"], "over" => site["over"], "caution" => site["caution"], "stale" => site["stale"],
-                             "limit" => sr["limit"], "cautionAt" => sr["caution"] }], "measured") }
+    when BwtfSurfrider::NAME
+      BwtfSurfrider.parse(body)
     end
   end
 
