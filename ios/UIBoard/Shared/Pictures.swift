@@ -133,6 +133,8 @@ struct Picture {
         .init("S43", "Schedule, a swim has started", .largePhone, .screen(.startedSwim)),
         .init("S44", "Schedule, a swim has started, its Live Activity cleared", .largePhone, .screen(.clearedSwim)),
         .init("S45", "Schedule, a swim has started, its Live Activity cleared, small iPhone", .smallPhone, .screen(.clearedSwim)),
+        .init("S46", "Current, low tide below 0 ft", .largePhone, .screen(.current), Sample(lowTide: -1.4)),
+        .init("S47", "Current, low tide below 0 ft, small iPhone", .smallPhone, .screen(.current), Sample(lowTide: -1.4)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
