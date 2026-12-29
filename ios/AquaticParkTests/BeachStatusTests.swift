@@ -66,7 +66,7 @@ final class BeachStatusTests: XCTestCase {
             var d = ConditionsSummary.Inputs(citySamples: feeds(nil, nil).citySamples ?? [])
             d.cityStatus = s; d.cityStatusDate = date
             XCTAssertEqual(ConditionsSummary(d, at: now).paragraphs.map(plain), ["Water quality is 52 MPN, tested 3 days ago by SFPUC."])
-            XCTAssertEqual(WaterQuality(beach: g.beach, city: g.quality, surfrider: nil), .unknown)
+            XCTAssertEqual(WaterQuality(beach: g.beach, city: feeds(s, date).citySamples?.first, surfrider: nil), .unknown)
         }
         XCTAssertEqual(Glance(at: now, feeds: feeds("safe", "2026-12-24")).qualityColor, Palette.green)
     }

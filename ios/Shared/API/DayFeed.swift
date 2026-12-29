@@ -19,12 +19,12 @@ enum DayFeed {
     }
 
     /// The data for a swim at `t`: `latest` where its current reaches, otherwise the swim's day
-    /// file, with the city's beach status and water quality samples from `latest` (they aren't in day files).
+    /// file, with the city's beach status and the water quality samples from `latest` (they aren't in day files).
     static func feeds(at t: Date, latest: ParsedFeeds, days: [String: ParsedFeeds]) -> ParsedFeeds {
         if let end = latest.current?.last?.t, t <= end { return latest }
         guard var day = days[date(of: t)] else { return latest }
         day.cityStatus = latest.cityStatus; day.cityStatusDate = latest.cityStatusDate
-        day.citySample = latest.citySample; day.citySamples = latest.citySamples
+        day.citySample = latest.citySample; day.citySamples = latest.citySamples; day.surfrider = latest.surfrider
         return day
     }
 

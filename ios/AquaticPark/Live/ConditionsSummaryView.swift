@@ -81,7 +81,7 @@ struct ConditionsSummaryView: View {
             if summary.paragraphs.isEmpty {
                 Text("Waiting for data").foregroundStyle(Palette.secondary)
             }
-            paragraphs(summary.paragraphs)
+            paragraphs(summary)
         }
         .font(.system(size: 15))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,10 +155,10 @@ struct ConditionsSummaryView: View {
         scroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * pph)
     }
 
-    private func paragraphs(_ ps: [String]) -> some View {
+    private func paragraphs(_ summary: ConditionsSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(ps, id: \.self) { p in
-                Text(SummaryStyle.styled(p)).fixedSize(horizontal: false, vertical: true)
+            ForEach(summary.paragraphs, id: \.self) { p in
+                Text(SummaryStyle.styled(p, caution: summary.caution)).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

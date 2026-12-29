@@ -9,7 +9,7 @@ final class WaterAirTests: XCTestCase {
         g.time = ISO8601DateFormatter().date(from: "2026-12-24T20:00:00Z")!
         // The sample's next events are at the real time plus a while, so give them fixed times too: 1:30 and 2:30 pm.
         g.next = Event(t: g.time + 5400, type: "flood", v: 2.1); g.nextTide = Event(t: g.time + 9000, type: "H", v: 5.6)
-        g.quality = sample.map { CitySample(value: value, date: $0, over: over) }
+        g.quality = sample.map { .city(CitySample(value: value, date: $0, over: over)) }
         g.warning = warning; g.aqi = aqi
         return g
     }

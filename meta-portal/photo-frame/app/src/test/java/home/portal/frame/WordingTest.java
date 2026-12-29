@@ -105,10 +105,53 @@ public class WordingTest {
     check("52 MPN", "6d ago · SFPUC", Palette.SECONDARY, Palette.PRIMARY, s);
   }
 
-  @Test public void surfridersSampleShowsOnlyWhenItIsNewer() throws Exception {
+  @Test public void surfridersSampleShowsWhenItIsNewer() throws Exception {
     JSONObject o = new JSONObject(ConditionsTest.fixture());
     o.getJSONObject("quality").getJSONObject("surfrider").put("date", "2026-12-23").put("stale", false).put("caution", true).put("value", 40);
     check("40 MPN", "1d ago · Surfrider", Palette.AMBER, Palette.AMBER, Wording.quality(Conditions.parse(o.toString()), NOW));
+  }
+
+  /** Samples with these values and dates; a null value is a missing sample. The city's status is safe. */
+  private static Wording.Status quality(String city, String cityDate, Double surfrider, String surfriderDate, boolean stale) throws JSONException {
+    JSONObject o = new JSONObject(ConditionsTest.fixture()), q = o.getJSONObject("quality");
+    q.put("citySample", city == null ? JSONObject.NULL : new JSONObject().put("value", city).put("date", cityDate)
+        .put("over", !city.startsWith("<") && Double.parseDouble(city.replace(">", "")) > 104));
+    q.put("surfrider", surfrider == null ? JSONObject.NULL : new JSONObject().put("value", surfrider).put("date", surfriderDate)
+        .put("over", surfrider > 104).put("caution", false).put("stale", stale));
+    return Wording.quality(Conditions.parse(o.toString()), NOW);
+  }
+
+  private static Wording.Status sameDay(String city, double surfrider) throws JSONException {
+    return quality(city, "2026-12-22", surfrider, "2026-12-22", false);
+  }
+
+  @Test public void onTheSameDayTheHigherResultShows() throws Exception {
+    // The real results of December 26, 2026, on another day.
+    check("384 MPN", "2d ago · Surfrider", Palette.RED, Palette.RED, sameDay("20", 384));
+    check("200 MPN", "2d ago · SFPUC", Palette.RED, Palette.RED, sameDay("200", 20));
+    check(">24196 MPN", "2d ago · SFPUC", Palette.RED, Palette.RED, sameDay(">24196", 384));
+    check("100 MPN", "2d ago · Surfrider", Palette.GREEN, Palette.GREEN, sameDay("20.5", 100));
+  }
+
+  @Test public void onTheSameDayEqualResultsShowTheCitys() throws Exception {
+    check("20 MPN", "2d ago · SFPUC", Palette.GREEN, Palette.GREEN, sameDay("20", 20));
+    check("under 10 MPN", "2d ago · SFPUC", Palette.GREEN, Palette.GREEN, sameDay("<10", 10));
+    check("11 MPN", "2d ago · Surfrider", Palette.GREEN, Palette.GREEN, sameDay("<10", 11));
+  }
+
+  @Test public void onDifferentDaysTheNewerSampleShowsWhateverItsResult() throws Exception {
+    check("20 MPN", "1d ago · SFPUC", Palette.GREEN, Palette.GREEN, quality("20", "2026-12-23", 384.0, "2026-12-22", false));
+    check("20 MPN", "1d ago · Surfrider", Palette.GREEN, Palette.GREEN, quality("200", "2026-12-22", 20.0, "2026-12-23", false));
+  }
+
+  @Test public void withOneSourceItsSampleShows() throws Exception {
+    check("20 MPN", "2d ago · SFPUC", Palette.GREEN, Palette.GREEN, quality("20", "2026-12-22", null, null, false));
+    check("384 MPN", "2d ago · Surfrider", Palette.RED, Palette.RED, quality(null, null, 384.0, "2026-12-22", false));
+  }
+
+  @Test public void aStaleSurfriderSampleShowsOnlyWhenItIsNewer() throws Exception {
+    check("20 MPN", "2d ago · SFPUC", Palette.GREEN, Palette.GREEN, quality("20", "2026-12-22", 384.0, "2026-12-22", true));
+    check("384 MPN", "1d ago · Surfrider", Palette.SECONDARY, Palette.SECONDARY, quality("20", "2026-12-22", 384.0, "2026-12-23", true));
   }
 
   @Test public void airQualityHasTheEpasCategoriesAndStopsWhereItsDataDoes() throws Exception {

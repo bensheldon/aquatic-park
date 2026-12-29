@@ -4,7 +4,7 @@ import Foundation
 /// parser reads them. All of it is made up.
 struct Sample: Equatable {
     enum Current: String, CaseIterable { case buildingEbb = "Building ebb", maxFlood = "Max flood", dyingFlood = "Dying flood", buildingFlood = "Building flood", slack = "Slack" }
-    enum Water: String, CaseIterable { case good = "Good water", poor = "Poor water", old = "Old sample", none = "No sample" }
+    enum Water: String, CaseIterable { case good = "Good water", poor = "Poor water", old = "Old sample", sameDay = "Same-day samples", none = "No sample" }
     enum Beach: String, CaseIterable { case safe = "Safe beach", posted = "Posted", discharge = "Sewage discharge", closed = "Closed", none = "No status" }
     enum Air: String, CaseIterable { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
     enum Data: String, CaseIterable { case online = "Online", offline = "Offline", none = "No data" }
@@ -86,6 +86,7 @@ struct Sample: Equatable {
         case .good: [sample("31", 3), sample("<10", 10), sample("20", 17)]
         case .poor: [sample("246", 2, over: true), sample("31", 9), sample("<10", 16)]
         case .old: [sample("31", 16), sample("<10", 23)]
+        case .sameDay: [sample("31", 3), sample("<10", 10), sample("20", 17)]
         case .none: []
         }
         quality["citySamples"] = samples
@@ -94,6 +95,8 @@ struct Sample: Equatable {
         // A sample that old goes with a status that hasn't been updated either.
         if let status { quality["cityStatus"] = ["status": status, "date": Self.day(water == .old ? 9 : 0)] }
         if water == .good || water == .poor { quality["surfrider"] = ["value": 20.0, "date": Self.day(6), "over": false, "caution": false, "stale": false] }
+        // The city's sample from that day passed.
+        if water == .sameDay { quality["surfrider"] = ["value": 262.0, "date": Self.day(3), "over": true, "caution": false, "stale": false] }
         o["quality"] = quality
         return try! JSONSerialization.data(withJSONObject: o)
     }

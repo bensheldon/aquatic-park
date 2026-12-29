@@ -235,13 +235,13 @@ struct ConditionsWidgetView: View {
                     temperature
                 }
             }
-            // The city's latest water quality sample, its icon green when it passed and red when it was over the limit.
+            // The latest water quality sample, its icon green when it passed, amber at Surfrider's caution level and red over the limit.
             // A beach warning takes its place.
             // Without a recent status from the city, the sample's age says how much to trust it.
             if let warning = g.beach.shortText() {
                 quality(warning, color: g.qualityColor, symbol: g.warning?.symbol, spoken: g.beach.sentence)
             } else if let q = g.quality {
-                quality(q.over || g.beach.safe ? "\(q.value) MPN" : g.qualityText ?? "", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
+                quality(q.verdict == .poor || (g.beach.safe && q.verdict != .stale) ? "\(q.value) MPN" : g.qualityText ?? "", color: g.qualityColor, lessThanSize: 7, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
             }
         }
         .font(size.map { .system(size: $0, weight: .medium) } ?? .caption.weight(.medium))

@@ -22,7 +22,8 @@ struct SchedulePart {
 extension Glance {
     /// "Forecast water 58°F · Good · Wind 12 kt NW ↘ · AQI 38", with whatever the data covers. A
     /// beach warning takes the place of "Good" or "Poor". Without a recent status from the city, a
-    /// sample that passed shows its count and age instead of "Good".
+    /// sample that passed shows its count and age instead of "Good", and so does one at Surfrider's
+    /// caution level or a stale one.
     func scheduleText(now: Date, fahrenheit: Bool) -> String {
         scheduleParts(now: now, fahrenheit: fahrenheit).map(\.text).joined(separator: " · ")
     }
@@ -30,13 +31,13 @@ extension Glance {
     func scheduleParts(now: Date, fahrenheit: Bool) -> [SchedulePart] {
         [waterTempF.map { SchedulePart(text: (Scrub.isAhead(time, now: now) ? "Forecast water " : "Water ") + Temperature.degrees($0, fahrenheit: fahrenheit)) },
          beach.listText.map { SchedulePart(text: $0, spoken: beach.sentence) }
-            ?? quality.map { SchedulePart(text: $0.over ? "Poor" : beach.safe ? "Good" : sampleText($0), symbol: QualitySymbol.water, color: qualityColor, spoken: qualitySpoken) },
+            ?? quality.map { SchedulePart(text: $0.verdict == .poor ? "Poor" : isGood ? "Good" : sampleText($0), symbol: QualitySymbol.water, color: qualityColor, spoken: qualitySpoken) },
          windKt.map { SchedulePart(text: "Wind " + [String($0) + " kt", windFrom, windArrow].compactMap { $0 }.joined(separator: " ")) },
          aqi.map { SchedulePart(text: "AQI \($0)", symbol: QualitySymbol.air, color: aqiColor, spoken: aqiSpoken) }].compactMap { $0 }
     }
 
-    /// "52 MPN, 3d ago": the sample without a verdict, when the city hasn't said the beach is safe.
-    private func sampleText(_ q: CitySample) -> String {
+    /// "52 MPN, 3d ago": the sample without a verdict, when it isn't poor and can't be called good.
+    private func sampleText(_ q: QualityBand.Shown) -> String {
         ["\(q.value) MPN", BeachStatus.shortAge(sampleDays)].compactMap { $0 }.joined(separator: ", ")
     }
 

@@ -158,7 +158,7 @@ final class GlanceTests: XCTestCase {
 
     @MainActor func testAirAndWaterQualityHaveTheirIcons() {
         var g = Glance(at: at(0), feeds: ParsedFeeds())
-        g.beach.safe = true; g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = CitySample(value: "<10", date: "2027-01-10", over: false)
+        g.beach.safe = true; g.waterTempF = 58; g.windKt = 12; g.aqi = 63; g.quality = .city(CitySample(value: "<10", date: "2027-01-10", over: false))
         func symbols() -> [String?] { g.scheduleParts(now: at(0), fahrenheit: true).map(\.symbol) }
         XCTAssertEqual(symbols(), [nil, QualitySymbol.water, nil, QualitySymbol.air], "not on the temperature or the wind")
         XCTAssertEqual(g.aqiSpoken, "Air quality index 63, moderate")

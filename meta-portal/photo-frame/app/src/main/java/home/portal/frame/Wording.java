@@ -84,19 +84,39 @@ final class Wording {
   }
 
   /**
-   * The latest water quality sample, the city's or Surfrider's, or null without one. It's only green
+   * The water quality sample to show, the city's or Surfrider's, or null without one. It's only green
    * when the city says the beach is safe: not during a beach warning, or when its status is unknown.
    */
   static Status quality(Conditions c, long now) {
     boolean warned = c.warningAt(now) != null, safe = "safe".equals(c.cityStatusAt(now));
-    // Dates are yyyy-MM-dd, so they compare as text.
-    if (c.surfrider != null && c.surfriderDate != null
-        && (c.citySample == null || c.cityDate == null || c.surfriderDate.compareTo(c.cityDate) > 0)) {
+    if (showsSurfrider(c)) {
       int color = c.surfriderStale ? Palette.SECONDARY : c.surfriderOver ? Palette.RED : c.surfriderCaution ? Palette.AMBER : 0;
       return sample(String.valueOf(Math.round(c.surfrider)), c.surfriderDate, "Surfrider", color, safe, warned, now);
     }
     if (c.citySample == null) return null;
     return sample(c.citySample, c.cityDate, "SFPUC", c.cityOver ? Palette.RED : 0, safe, warned, now);
+  }
+
+  /**
+   * Whether to show Surfrider's sample rather than the city's: the newer one or, from the same day, the
+   * one with the higher result, so a failing result is never hidden. The city's shows when they're equal,
+   * or when Surfrider's is stale. The same rule as QualityBand.shown in the iPhone app.
+   */
+  private static boolean showsSurfrider(Conditions c) {
+    if (c.surfrider == null || c.surfriderDate == null) return false;
+    if (c.citySample == null || c.cityDate == null) return true;
+    // Dates are yyyy-MM-dd, so they compare as text.
+    int newer = c.surfriderDate.compareTo(c.cityDate);
+    return newer > 0 || (newer == 0 && !c.surfriderStale && c.surfrider > count(c.citySample));
+  }
+
+  /** The number in the city's text: 10 for "<10", 24196 for ">24196". */
+  private static double count(String value) {
+    try {
+      return Double.parseDouble(value.replaceAll("[^0-9.]", ""));
+    } catch (NumberFormatException e) {
+      return 0;
+    }
   }
 
   /** `color`: 0 for a sample that passed. */

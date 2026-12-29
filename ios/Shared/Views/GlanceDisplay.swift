@@ -47,7 +47,7 @@ extension Glance {
         g.next = Event(t: now + 5400, type: "flood", v: 2.1)
         g.tide = 4.2; g.tideRising = true; g.nextTide = Event(t: now + 9000, type: "H", v: 5.6)
         g.beach = BeachStatus(days: 0, safe: true)
-        g.quality = CitySample(value: "10", date: "2026-01-01", over: false); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
+        g.quality = .city(CitySample(value: "10", date: "2026-01-01", over: false)); g.waterTempF = 56.5; g.airTempF = 61; g.windKt = 12; g.aqi = 38; g.windFrom = "WNW"
         return g
     }
 
@@ -78,7 +78,7 @@ extension Glance {
     /// passed is green only while the city says the beach is safe.
     var qualityColor: Color? {
         if let warning { return warning.color }
-        return quality.map { $0.over ? Palette.red : beach.safe ? Palette.green : Palette.primary }
+        return quality.map { $0.color(safe: beach.safe) }
     }
 
     /// What VoiceOver says, with any beach warning first.

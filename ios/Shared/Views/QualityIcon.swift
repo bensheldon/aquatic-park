@@ -43,6 +43,13 @@ struct QualityIcon: View {
     }
 }
 
+extension QualityBand.Shown {
+    /// A sample that passed is green only while the city says the beach is safe.
+    func color(safe: Bool) -> Color {
+        switch verdict { case .poor: Palette.red; case .caution: Palette.amber; case .stale: Palette.secondary; case .passed: safe ? Palette.green : Palette.primary }
+    }
+}
+
 extension Glance {
     /// VoiceOver's "Air quality index 38, good".
     var aqiSpoken: String? { aqi.map { "Air quality index \($0), \(AirQualityCategory(aqi: Double($0)).name.lowercased())" } }
@@ -50,6 +57,6 @@ extension Glance {
     /// VoiceOver's "Water quality 52 MPN, good". Without "good" unless the city says the beach is
     /// safe, and nil during a beach warning, which takes its place.
     var qualitySpoken: String? {
-        warning == nil ? quality.map { "Water quality \($0.value.replacingOccurrences(of: "<", with: "under ")) MPN\($0.over ? ", poor" : beach.safe ? ", good" : "")" } : nil
+        warning == nil ? quality.map { "Water quality \($0.value.replacingOccurrences(of: "<", with: "under ")) MPN\($0.verdict == .poor ? ", poor" : isGood ? ", good" : "")" } : nil
     }
 }
