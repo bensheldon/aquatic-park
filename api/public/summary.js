@@ -84,6 +84,7 @@ export function inputs(api) {
     airQuality: toPoints(w.airQuality),
     waterTemp: toPoints(api.waterTemp?.history),
     citySamples: q.citySamples || (q.citySample ? [q.citySample] : []),
+    surfrider: q.surfrider || null,
     cityStatus: q.cityStatus || null,
     fahrenheit: usesFahrenheit(),
   };
@@ -240,16 +241,32 @@ function ago(date, time) {
   return days <= 0 ? "today" : `${days}${NBSP}day${days === 1 ? "" : "s"} ago`;
 }
 
+/** The water quality sample to show: the newer of the city's and Surfrider's or, from the same day, the one with the
+    higher result, so a failing result is never hidden. The city's shows when they're equal, or when Surfrider's is
+    stale. The same rule as QualityBand.shown in the iPhone app. */
+function shownSample(d, time) {
+  // Only samples whose day has started in San Francisco.
+  const today = ymdFmt.format(time), day = (s) => s.date.slice(0, 10), started = (s) => day(s) <= today;
+  const city = d.citySamples.filter(started).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const sr = d.surfrider?.date && typeof d.surfrider.value === "number" && started(d.surfrider) ? d.surfrider : null;
+  const surfrider = sr && { ...sr, value: String(Math.round(sr.value)), source: "Surfrider" };
+  if (!city) return surfrider;
+  const higher = sr && day(sr) === day(city) && !sr.stale && sr.value > count(city.value);
+  return sr && (day(sr) > day(city) || higher) ? surfrider : { ...city, source: "SFPUC" };
+}
+
+/** The number in the city's text: 10 for "<10", 24196 for ">24196". */
+const count = (value) => Number(value.replace(/[^0-9.]/g, "")) || 0;
+
 export function qualityText(d, time, now = time) {
-  // The newest sample whose day has started in San Francisco.
-  const today = ymdFmt.format(time);
-  const s = d.citySamples.filter((s) => s.date.slice(0, 10) <= today).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const s = shownSample(d, time);
   if (!s) return null;
   // "<10" is below what the test can measure: "under 10".
   const value = s.value.startsWith("<") ? `under ${s.value.slice(1).trim()}` : s.value;
-  // A sample that passed is only called good when the city says there's no warning.
-  const quality = s.over ? "poor at " : isSafe(d, time, now) ? "good at " : "";
-  return `Water quality is ${quality}${value}${NBSP}MPN, tested ${ago(s.date, time)} by SFPUC.`;
+  // A sample that passed is only called good when the city says there's no warning. One at Surfrider's caution
+  // level isn't, and a stale one gets no verdict.
+  const quality = s.stale ? "" : s.over ? "poor at " : !s.caution && isSafe(d, time, now) ? "good at " : "";
+  return `Water quality is ${quality}${value}${NBSP}MPN, tested ${ago(s.date, time)} by ${s.source}.`;
 }
 
 const AQI_NAMES = [[51, "good"], [101, "moderate"], [151, "unhealthy for sensitive groups"], [201, "unhealthy"], [301, "very unhealthy"], [Infinity, "hazardous"]];

@@ -37,7 +37,7 @@ struct WaterAir: Equatable {
             water = Half(text: warning.short, color: warning.color, bad: true, warning: true, age: BeachStatus.shortAge(g.beach.days))
         } else if let q = g.quality, let color = g.qualityColor, let days = Parsers.daysAgo(q.date, now: g.time) {
             let age = BeachStatus.shortAge(days)
-            water = days > Self.oldestSample ? Half(age: age) : Half(text: Self.short(q.value), color: color, bad: q.over, age: age)
+            water = days > Self.oldestSample ? Half(age: age) : Half(text: Self.short(q.value), color: color, bad: q.verdict == .poor, age: age)
         }
         if let aqi = g.aqi, let color = g.aqiColor { air = Half(text: "\(aqi)", color: color, bad: aqi > 100) }
     }

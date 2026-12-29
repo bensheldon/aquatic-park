@@ -28,8 +28,8 @@ struct Glance: Equatable {
     var rainChance: Int?
     /// The US Air Quality Index, modeled.
     var aqi: Int?
-    /// The city's water quality sample in effect at `time`.
-    var quality: CitySample?
+    /// The water quality sample in effect at `time`, the city's or Surfrider's (see `QualityBand.shown`).
+    var quality: QualityBand.Shown?
     /// What the city says about the beach at `time`.
     var beach = BeachStatus()
     /// The beach warning in effect at `time`. It shows in place of the quality.
@@ -72,7 +72,7 @@ struct Glance: Equatable {
            time >= first.t, time <= last.t + 3 * 3600 {
             waterTempF = Parsers.interp(history, at: time)
         }
-        quality = QualityBand.sample(f.citySamples ?? (f.citySample.map { [$0] } ?? []), at: time)
+        quality = QualityBand.shown(city: f.citySamples ?? (f.citySample.map { [$0] } ?? []), surfrider: f.surfrider, at: time)
         sampleDays = Parsers.daysAgo(quality?.date, now: min(time, now ?? time))
         beach = BeachStatus(status: f.cityStatus, date: f.cityStatusDate, at: time, now: now ?? time)
         airTempF = covered(f.tempF)
@@ -84,6 +84,9 @@ struct Glance: Equatable {
             sky = hour.sky.isEmpty ? nil : hour.sky
         }
     }
+
+    /// The sample passed and the city says the beach is safe: only then does anything say "good".
+    var isGood: Bool { quality?.verdict == .passed && beach.safe }
 
     /// 1 floods (right), -1 ebbs (left), 0 slack or unknown.
     var direction: Int {
@@ -118,7 +121,7 @@ struct Glance: Equatable {
         return arrows[Int((d + 22.5) / 45) % 8]
     }
 
-    /// "31 MPN · 3d" or "<10 MPN · today": the city sample's enterococcus count and how old it is.
+    /// "31 MPN · 3d" or "<10 MPN · today": the sample's enterococcus count and how old it is.
     var qualityText: String? {
         guard let q = quality else { return nil }
         let age = Parsers.sampledAgo(q.date, now: time).map { $0 == "Sampled today" ? "today" : $0.replacingOccurrences(of: "Sampled ", with: "").replacingOccurrences(of: " ago", with: "") }

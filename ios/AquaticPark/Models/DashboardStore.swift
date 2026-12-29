@@ -179,7 +179,7 @@ final class DashboardStore {
         f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
         f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.skyCover = skyCover; f.airQuality = airQuality
         f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
-        f.citySample = citySample; f.citySamples = citySamples; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
+        f.citySample = citySample; f.citySamples = citySamples; f.surfrider = surfrider; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
         return f
     }
 

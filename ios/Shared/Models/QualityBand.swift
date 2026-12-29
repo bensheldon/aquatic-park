@@ -5,6 +5,10 @@ enum QualityBand {
     /// The one sample to show, with who took it.
     enum Shown: Equatable { case city(CitySample), surfrider(SurfriderSample) }
 
+    /// What a result means. Only `passed` can be called good, and only while the city says the beach is
+    /// safe. `caution` is Surfrider's level under the limit; `stale` is too old for a verdict.
+    enum Verdict { case passed, caution, poor, stale }
+
     /// The newer of the city's and Surfrider's samples at `time` or, from the same day, the one with
     /// the higher result, so a failing result is never hidden. The city's shows when they're equal, or
     /// when Surfrider's is stale. The Portal has the same rule, in `Wording.showsSurfrider`.
@@ -29,5 +33,28 @@ enum QualityBand {
         let f = DateFormatter()
         f.timeZone = sfTimeZone; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         return samples.filter { s in f.date(from: String(s.date.prefix(10))).map { $0 <= time } ?? false }.max { $0.date < $1.date }
+    }
+}
+
+extension QualityBand.Shown {
+    /// As its source gives it, such as "31" or "<10".
+    var value: String {
+        switch self { case .city(let s): s.value; case .surfrider(let s): String(Int((s.value ?? 0).rounded())) }
+    }
+
+    /// yyyy-MM-dd
+    var date: String {
+        switch self { case .city(let s): s.date; case .surfrider(let s): s.date ?? "" }
+    }
+
+    var source: String {
+        switch self { case .city: "SFPUC"; case .surfrider: "Surfrider" }
+    }
+
+    var verdict: QualityBand.Verdict {
+        switch self {
+        case .city(let s): s.over ? .poor : .passed
+        case .surfrider(let s): s.stale ? .stale : s.over ? .poor : s.caution ? .caution : .passed
+        }
     }
 }

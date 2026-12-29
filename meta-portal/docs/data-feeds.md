@@ -17,7 +17,7 @@ Everything the photo frame downloads. No feed needs a key or an account. Times s
 | Air quality | `weather.airQuality` | Open-Meteo's hourly US AQI model. Optional: the line is left out without it. |
 | Chance of rain | `weather.rainChance` | NWS forecast |
 | Beach warning, SFPUC | `quality.cityStatus`, `quality.citySample` | The beach's posted status (Surfrider SF's dashboard) and the city's weekly lab sample (DataSF) |
-| Surfrider | `quality.surfrider` | Blue Water Task Force sample. Shows only when it's newer than the city's. |
+| Surfrider | `quality.surfrider` | Blue Water Task Force sample. Shows only when it's newer than the city's, or from the same day with a higher result. |
 | Webcam stream | `webcam.youtubeId` | SERC's webcam page |
 
 How it's fetched, as in the iPhone app's [`ResponseCache.swift`](../../ios/Shared/API/ResponseCache.swift):

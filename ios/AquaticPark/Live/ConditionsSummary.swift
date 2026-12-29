@@ -15,6 +15,7 @@ struct ConditionsSummary: Equatable {
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
         var citySamples: [CitySample] = []
+        var surfrider: SurfriderSample?
         /// The city's beach status ("safe", "posted" and so on) and its day.
         var cityStatus: String?
         var cityStatusDate: String?
@@ -28,6 +29,8 @@ struct ConditionsSummary: Equatable {
 
     /// One paragraph per topic: a beach warning, current, sky and wind, temperatures, quality. Empty topics are left out.
     var paragraphs: [String]
+    /// The water quality is at Surfrider's caution level, so its number is amber.
+    var caution: Bool
 
     /// Below this speed (shown as 0.0 kt) the current counts as slack, as in the tab bar.
     static let slack = 0.05
@@ -48,6 +51,7 @@ struct ConditionsSummary: Equatable {
             [Self.skyText(d, time), Self.cloudText(d, time)].compactMap { $0 }.joined(separator: " "),
             [Self.qualityText(d, time), Self.aqiText(d, time)].compactMap { $0 }.joined(separator: " "),
         ].compactMap { $0 }.filter { !$0.isEmpty }
+        caution = Self.sample(d, time)?.verdict == .caution
     }
 
     // MARK: - Current
@@ -182,14 +186,18 @@ struct ConditionsSummary: Equatable {
             .map { $0.hasPrefix("1\(nbsp)") ? "1\(nbsp)day ago" : $0 }
     }
 
+    private static func sample(_ d: Inputs, _ time: Date) -> QualityBand.Shown? {
+        QualityBand.shown(city: d.citySamples, surfrider: d.surfrider, at: time)
+    }
+
     static func qualityText(_ d: Inputs, _ time: Date) -> String? {
-        guard let s = QualityBand.sample(d.citySamples, at: time) else { return nil }
+        guard let s = sample(d, time) else { return nil }
         let tested = ago(s.date, time).map { "tested \($0)" } ?? "tested"
         // A sample that passed is only called good while the city says the beach is safe.
-        let quality = s.over ? "poor at " : beach(d, time).safe ? "good at " : ""
+        let quality = s.verdict == .poor ? "poor at " : s.verdict == .passed && beach(d, time).safe ? "good at " : ""
         // "<10" is below what the test can measure: "under 10".
         let value = s.value.hasPrefix("<") ? "under " + s.value.dropFirst().trimmingCharacters(in: .whitespaces) : s.value
-        return "Water quality is \(quality)\(value)\(nbsp)MPN, \(tested) by SFPUC."
+        return "Water quality is \(quality)\(value)\(nbsp)MPN, \(tested) by \(s.source)."
     }
 
     static func aqiText(_ d: Inputs, _ time: Date) -> String? {
@@ -247,6 +255,7 @@ extension ConditionsSummary.Inputs {
         self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct, skyCover: s.skyCover,
                   windMph: s.windMph, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
                   citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples,
+                  surfrider: s.surfrider,
                   cityStatus: s.cityStatus, cityStatusDate: s.cityStatusDate)
     }
 }

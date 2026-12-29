@@ -6,7 +6,8 @@ import SwiftUI
 enum SummaryStyle {
     private static let nb = "\u{00A0}"
 
-    static func styled(_ text: String) -> AttributedString {
+    /// `caution`: the water quality is at Surfrider's caution level.
+    static func styled(_ text: String, caution: Bool = false) -> AttributedString {
         var a = AttributedString(text)
         a.foregroundColor = Palette.secondary
         func paint(_ pattern: String, _ color: (String) -> Color) {
@@ -39,8 +40,8 @@ enum SummaryStyle {
         paint("(rain expected(?: (?:from )?(?:tomorrow|[A-Z][a-z]+day))?|rain(?= until))", { _ in Palette.rainLabel })
         // A beach warning, in its status color.
         for w in BeachWarning.allCases { paint("^(\(w.sentence))(?:, as of [^.]+)?\\.$", { _ in w.color }) }
-        // Water quality: green when good, red when poor, and otherwise plain.
-        paint("Water quality is ((?:under )?[0-9.]+\(nb)MPN)", { _ in Palette.primary })
+        // Water quality: green when good, red when poor, amber at the caution level, and otherwise plain.
+        paint("Water quality is ((?:under )?[0-9.]+\(nb)MPN)", { _ in caution ? Palette.amber : Palette.primary })
         paint("(good at [^,]+MPN)", { _ in Palette.green })
         paint("(poor at [^,]+MPN)", { _ in Palette.red })
         // AQI in its category's color.

@@ -64,8 +64,6 @@ struct ConditionsReadout: View {
     /// was then.
     @ViewBuilder private var qualityRows: some View {
         let beach = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: now), warning = beach.warning
-        // A sample that passed is only green while the city says the beach is safe.
-        let passed = beach.safe ? Palette.green : Palette.primary
         if let warning {
             // "Unsafe: sewage discharge", with "as of today" on the line below, like the sample's.
             HStack(alignment: .firstTextBaseline) {
@@ -79,13 +77,8 @@ struct ConditionsReadout: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(beach.sentence ?? warning.sentence)
         }
-        switch QualityBand.shown(city: store.citySamples.isEmpty ? store.citySample.map { [$0] } ?? [] : store.citySamples, surfrider: store.surfrider, at: time) {
-        case .surfrider(let s):
-            sampleRow("Surfrider", value: "\(Int((s.value ?? 0).rounded()))", date: s.date ?? "",
-                      color: s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed, first: true, icon: warning == nil)
-        case .city(let s):
-            sampleRow("SFPUC", value: s.value, date: s.date, color: s.over ? Palette.red : passed, first: true, icon: warning == nil)
-        case nil: EmptyView()
+        if let sample = QualityBand.shown(city: store.citySamples.isEmpty ? store.citySample.map { [$0] } ?? [] : store.citySamples, surfrider: store.surfrider, at: time) {
+            sampleRow(sample.source, value: sample.value, date: sample.date, color: sample.color(safe: beach.safe), first: true, icon: warning == nil)
         }
     }
 

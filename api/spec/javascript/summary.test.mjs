@@ -147,3 +147,52 @@ test("reads the beach status from the API", () => {
   assert.deepEqual(fromAPI({ quality: { cityStatus } }).cityStatus, cityStatus);
   assert.equal(warningText({ ...inputs(), cityStatus: { status: "posted" } }, at(19, 11)), "Beach warning: Unsafe, \u2018No Swimming\u2019 signs posted.", "a warning without a date still shows");
 });
+
+// The city's 20 MPN of December 26, 2026, with a Surfrider sample, read from the API's JSON.
+const surfrider = (value, { status = "safe", date = "2026-12-26", stale = false, city = "20", time = at(29, 10) } = {}) => {
+  const citySample = city && { value: city, date: "2026-12-26", over: parseFloat(city) > 104 };
+  const d = fromAPI({ quality: {
+    cityStatus: status && { status, date: "2026-12-29" }, citySample, citySamples: citySample ? [citySample] : [],
+    surfrider: value === null ? null : { value, date, over: value > 104, caution: value >= 36 && value <= 104, stale },
+  } });
+  return summary(d, time).map(plain).join(" ");
+};
+
+test("a failing Surfrider sample from the same day as the city's shows", () => {
+  const poor = "Water quality is poor at 384 MPN, tested 3 days ago by Surfrider.";
+  assert.equal(surfrider(384), poor);
+  assert.equal(surfrider(384, { status: null }), poor);
+  assert.equal(surfrider(384, { status: "posted" }), `Beach warning: Unsafe, \u2018No Swimming\u2019 signs posted, as of today. ${poor}`);
+});
+
+test("on the same day the higher result shows, or the city's when they're equal", () => {
+  assert.equal(surfrider(20, { city: "200" }), "Water quality is poor at 200 MPN, tested 3 days ago by SFPUC.");
+  assert.match(surfrider(20), /by SFPUC/);
+  assert.match(surfrider(10, { city: "<10" }), /under 10.*by SFPUC/);
+  assert.match(surfrider(11, { city: "<10" }), /11.*by Surfrider/);
+});
+
+test("on different days the newer sample shows, once its day has started", () => {
+  assert.match(surfrider(384, { date: "2026-12-25" }), /good at 20.*by SFPUC/);
+  assert.match(surfrider(20, { date: "2026-12-27", city: "200" }), /good at 20.*by Surfrider/);
+  assert.match(surfrider(384, { date: "2026-12-27", time: at(26, 10) }), /20 MPN, tested today by SFPUC/);
+});
+
+test("with one source its sample shows", () => {
+  assert.match(surfrider(null), /good at 20.*by SFPUC/);
+  assert.match(surfrider(384, { city: null }), /poor at 384.*by Surfrider/);
+});
+
+test("a Surfrider sample at the caution level is never good", () => {
+  for (const status of ["safe", null]) assert.equal(surfrider(40, { status }), "Water quality is 40 MPN, tested 3 days ago by Surfrider.");
+});
+
+test("a passing Surfrider sample is good only when the city says safe", () => {
+  assert.equal(surfrider(30), "Water quality is good at 30 MPN, tested 3 days ago by Surfrider.");
+  assert.equal(surfrider(30, { status: null }), "Water quality is 30 MPN, tested 3 days ago by Surfrider.");
+});
+
+test("a stale Surfrider sample is never good, and shows only when it's newer", () => {
+  assert.equal(surfrider(30, { date: "2026-12-27", stale: true }), "Water quality is 30 MPN, tested 2 days ago by Surfrider.");
+  assert.match(surfrider(384, { stale: true }), /20 MPN.*by SFPUC/);
+});
