@@ -60,18 +60,12 @@ struct ConditionsReadout: View {
         .font(.system(size: 15))
     }
 
-    /// The most recent water quality sample at the selected time, from SFPUC or Surfrider, and how
-    /// old it was then.
+    /// The water quality sample to show at the selected time (see `QualityBand.shown`), and how old it
+    /// was then.
     @ViewBuilder private var qualityRows: some View {
         let beach = BeachStatus(status: store.cityStatus, date: store.cityStatusDate, at: time, now: now), warning = beach.warning
         // A sample that passed is only green while the city says the beach is safe.
         let passed = beach.safe ? Palette.green : Palette.primary
-        let city = QualityBand.sample(store.citySamples, at: time) ?? (store.citySamples.isEmpty ? store.citySample : nil)
-        let surfrider: (value: Double, date: String, color: Color)? = {
-            guard let s = store.surfrider, let v = s.value, let date = s.date,
-                  QualityBand.sample([CitySample(value: "", date: date, over: s.over)], at: time) != nil else { return nil }
-            return (v, date, s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed)
-        }()
         if let warning {
             // "Unsafe: sewage discharge", with "as of today" on the line below, like the sample's.
             HStack(alignment: .firstTextBaseline) {
@@ -85,11 +79,13 @@ struct ConditionsReadout: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(beach.sentence ?? warning.sentence)
         }
-        // Dates are yyyy-MM-dd, so they compare as text.
-        if let s = surfrider, s.date.prefix(10) > (city?.date.prefix(10) ?? "") {
-            sampleRow("Surfrider", value: "\(Int(s.value.rounded()))", date: s.date, color: s.color, first: true, icon: warning == nil)
-        } else if let city {
-            sampleRow("SFPUC", value: city.value, date: city.date, color: city.over ? Palette.red : passed, first: true, icon: warning == nil)
+        switch QualityBand.shown(city: store.citySamples.isEmpty ? store.citySample.map { [$0] } ?? [] : store.citySamples, surfrider: store.surfrider, at: time) {
+        case .surfrider(let s):
+            sampleRow("Surfrider", value: "\(Int((s.value ?? 0).rounded()))", date: s.date ?? "",
+                      color: s.stale ? Palette.secondary : s.over ? Palette.red : s.caution ? Palette.amber : passed, first: true, icon: warning == nil)
+        case .city(let s):
+            sampleRow("SFPUC", value: s.value, date: s.date, color: s.over ? Palette.red : passed, first: true, icon: warning == nil)
+        case nil: EmptyView()
         }
     }
 
