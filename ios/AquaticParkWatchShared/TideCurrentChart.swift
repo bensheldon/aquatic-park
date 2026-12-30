@@ -56,8 +56,11 @@ struct TideCurrentChart: View {
     private func zero(_ ctx: GraphicsContext, _ l: Layout) {
         guard window.samples.count > 1 else { return }
         let y = l.y(0)
-        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: l.size.width, y: y)) },
-                   with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
+        // Each dot is 1 point, less a hair on each side. A dot that ended exactly between two pixels
+        // was drawn with or without the second one, depending on rounding, so it varied.
+        let hair: CGFloat = 0.01
+        ctx.stroke(Path { $0.move(to: CGPoint(x: hair, y: y)); $0.addLine(to: CGPoint(x: l.size.width, y: y)) },
+                   with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [1 - 2 * hair, 3 + 2 * hair]))
     }
 
     private func bristles(_ ctx: GraphicsContext, _ l: Layout) {
