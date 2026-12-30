@@ -5,6 +5,7 @@ struct DashboardView: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
     let store: DashboardStore
+    let schedules: ScheduleStore
     @Environment(\.scenePhase) private var scenePhase
     /// The app opens on the Live tab. `-startTab current|water|weather|bay` on launch picks another (for tests and screenshots).
     @State private var tab: Tab = {
@@ -23,7 +24,6 @@ struct DashboardView: View {
     /// Shared scrub time: the Current, Water and Weather tabs are the same screen with a
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
-    @State private var schedules = ScheduleStore()
 
     var body: some View {
         tabs(now: now)
@@ -50,12 +50,16 @@ struct DashboardView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            schedules.refresh()
             Task {
                 // Even without new data, a swim's Live Activity may be due to end.
                 await ScheduleActivities.sync(feeds: store.feeds)
                 if Refresh.onActive(now: Date(), updatedAt: store.updatedAt, offline: store.offline) { await store.refresh() }
             }
         }
+        // Here as well as in the Schedule tab, which may not have been opened when a change comes from
+        // another device.
+        .onChange(of: schedules.sessions) { Task { await ScheduleActivities.sync(feeds: store.feeds) } }
         .onChange(of: now) { before, now in
             if SchedulePlanner.changes(sessions: schedules.sessions, from: before, to: now, log: .load()) {
                 Task { await ScheduleActivities.sync(feeds: store.feeds) }

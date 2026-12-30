@@ -1,22 +1,58 @@
 import Foundation
 import Observation
 
-/// The swim sessions the user has planned, saved in the App Group.
+/// The swim sessions the user has planned. They're saved in the App Group, which everything reads, and
+/// kept the same as those in the user's iCloud when it's available.
 @MainActor @Observable final class ScheduleStore {
-    var sessions: [Schedule] = Schedules.pruned(Schedules.load(), now: AppClock.now()) {
-        didSet { Schedules.save(sessions); ScheduleActivities.scheduleRefresh() }
+    private(set) var sessions: [Schedule] = []
+
+    @ObservationIgnored private var sync: ScheduleSync
+    @ObservationIgnored private let cloud: ScheduleCloud?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let now: () -> Date
+
+    /// `cloud`: nil keeps the schedules on this device only.
+    init(cloud: ScheduleCloud?, defaults: UserDefaults = AppGroup.defaults, now: @escaping () -> Date = AppClock.now) {
+        self.cloud = cloud; self.defaults = defaults; self.now = now
+        sync = ScheduleSync.load(defaults)
+        sync.adopt(Schedules.load(defaults))
+        if let cloud {
+            // The app has one store, for as long as it runs, so this is never removed.
+            NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                                                   object: cloud, queue: .main) { [weak self] note in
+                let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+                MainActor.assumeIsolated { self?.cloudChanged(reason: reason) }
+            }
+        }
+        refresh()
     }
 
-    func save(_ s: Schedule) {
-        if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.append(s) }
-        sessions.sort { Self.sortKey($0) < Self.sortKey($1) }
+    func save(_ s: Schedule) { sync.save(s, now: now()); merge() }
+
+    func delete(_ id: Schedule.ID) { sync.delete(id, now: now()); merge() }
+
+    /// Takes in what iCloud has for this app, when the app launches, comes back or refreshes in the background.
+    func refresh() {
+        cloud?.synchronize()
+        merge()
     }
 
-    func delete(_ id: Schedule.ID) { sessions.removeAll { $0.id == id } }
+    func cloudChanged(reason: Int?) {
+        merge(confirmed: reason == NSUbiquitousKeyValueStoreServerChange || reason == NSUbiquitousKeyValueStoreInitialSyncChange)
+    }
 
-    /// By time of day, as the Clock app sorts alarms.
-    private static func sortKey(_ s: Schedule) -> Int {
-        let c = Schedule.calendar.dateComponents([.hour, .minute], from: s.start)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    private func merge(confirmed: Bool = false) {
+        if let cloud {
+            let changes = sync.merge(cloud: cloud.dictionaryRepresentation, confirmed: confirmed, now: now())
+            for (key, data) in changes.set { cloud.set(data, forKey: key) }
+            for key in changes.remove { cloud.removeObject(forKey: key) }
+        }
+        if sync != ScheduleSync.load(defaults) { sync.save(defaults) }
+        let new = sync.schedules(now: now())
+        if new != sessions { sessions = new }
+        // Compared with what's saved, not with `sessions`, which is still empty at launch.
+        guard new != Schedules.load(defaults) else { return }
+        Schedules.save(new, to: defaults)
+        ScheduleActivities.scheduleRefresh()
     }
 }
