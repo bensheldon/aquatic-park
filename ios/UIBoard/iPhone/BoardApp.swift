@@ -58,6 +58,10 @@ struct BoardApp: App {
         d.set(p.scrub, forKey: "scrubHours")
         let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .startedSwim, .clearedSwim, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
+        // The iPhones' pictures have no station open.
+        d.set(p.isWide ? "SAMPLE2" : nil, forKey: "baySelect")
+        BoardFold.onScreen = p.device == .duo ? BoardFold.duo : nil
+        await turn(p.device)
         let hasStarted = s == .startedSwim || s == .clearedSwim
         Schedules.save(s == .noSchedules ? [] : [swim(p), evening] + (hasStarted ? [started] : []))
         // The board has no Live Activities, so one that the app asked for looks cleared.
@@ -106,6 +110,14 @@ struct BoardApp: App {
         }
     }
 
+    /// Rotates an iPad, and waits until its window has turned.
+    private static func turn(_ device: Device) async {
+        guard UIDevice.current.userInterfaceIdiom == .pad, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        let wide = device == .iPadMiniRotated
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: wide ? .landscapeRight : .portrait))
+        for _ in 0..<50 where scene.effectiveGeometry.interfaceOrientation.isLandscape != wide { try? await Task.sleep(for: .seconds(0.1)) }
+    }
+
     // MARK: - Widgets
 
     private static func entry(_ p: Picture) -> ConditionsEntry {
@@ -114,8 +126,9 @@ struct BoardApp: App {
     }
 
     @ViewBuilder private static func home(_ size: HomeSize, _ look: Look, _ p: Picture) -> some View {
-        let small = p.device == .smallPhone, height: CGFloat = small ? 148 : 170
-        let width: CGFloat = size == .small ? height : small ? 321 : 364
+        // iPadOS lays an iPad mini's widgets out at this size, then shows them smaller.
+        let mini = p.device == .iPadMini, small = p.device == .smallPhone || mini, height: CGFloat = mini ? 141 : small ? 148 : 170
+        let width: CGFloat = size == .small ? height : mini ? 305.5 : small ? 321 : 364
         let view = ConditionsWidgetView(entry: entry(p)).padding(16).frame(width: width, height: height)
             .environment(\.widgetFamily, size == .small ? .systemSmall : .systemMedium)
             .environment(\.widgetRenderingMode, look == .color ? .fullColor : .accented)

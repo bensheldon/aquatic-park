@@ -1,6 +1,6 @@
 # Aquatic Park
 
-A native SwiftUI app with five tabs (Live, Current, Weather and water, Bay, Schedule) (iPhone, portrait, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
+A native SwiftUI app with five tabs (Live, Current, Weather and water, Bay, Schedule) (iPhone in portrait, and iPad, iOS 26+) for swimming at Aquatic Park, San Francisco. It does the same job as the Aquatic Park dashboard in the Portal photo-frame app:
 
 - **Live** (the first tab, where the app opens): the South End Rowing Club live stream, played inline in a `WKWebView` YouTube embed (`playsinline=1`, muted autoplay, with the app's own ID as the `Referer`). The `hqdefault_live.jpg` still sits underneath, refreshes every 60 s, and shows when the embed fails or you tap the photo button.
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
@@ -75,12 +75,12 @@ Not built yet: schedules, Live Activities, and sharing the iPhone app's °F/°C 
 | `AquaticPark/App/` | The app and its tab bar |
 | `AquaticPark/Live/`, `Current/`, `Conditions/`, `Bay/`, `Schedule/` | A folder for each tab. `Conditions/` is the water and weather tab |
 | `AquaticPark/Models/` | Data that several tabs use. `DashboardStore.swift` loads it from the API |
-| `AquaticPark/Components/` | Views and chart drawing that several tabs use |
+| `AquaticPark/Components/` | Views and chart drawing that several tabs use. `ScreenLayout.swift` chooses the layout from the window's size, so an iPad's narrow window and a closed iPhone Duo look like an iPhone |
 | `AquaticParkTests/` | Unit tests |
 
 ## UI board
 
-Pictures of every screen, widget, Live Activity, watch page and complication in its main variations, drawn from the app's real views with sample data and a fixed clock. They're in `UIBoard/pictures`, one file for each ID, such as W3. "≈" marks a picture where the board imitates something the system draws, such as a tint.
+Pictures of every iPhone, iPad and open iPhone Duo screen, widget, Live Activity, watch page and complication in its main variations, drawn from the app's real views with sample data and a fixed clock. They're in `UIBoard/pictures`, one file for each ID, such as W3. "≈" marks a picture where the board imitates something the system draws, such as a tint.
 
 Redraw them in every change to how the app looks, and commit them with it:
 
@@ -99,6 +99,7 @@ It makes its own simulators, named "UI board …", the first time. It lists what
 - **To add a view or variation:** add a line to `Picture.all` in `UIBoard/Shared/Pictures.swift` with the next unused number for its letter, then run `bin/ui-board --only` with its ID. A new kind of view also needs a case in `UIBoard/iPhone/BoardApp.swift` or `UIBoard/Watch/BoardApp.swift`. Sample data is in `UIBoard/Shared/Sample.swift`; keep it made up, since the pictures are public.
 - **To remove one:** delete its line and run `bin/ui-board`. Never reuse its ID.
 - **If two branches change the same picture,** Git reports a conflict in it. Merge main, take either version, and run `bin/ui-board` again: the redrawn pictures are right for the merged code.
+- **The open iPhone Duo** is a window of its size (`devicectl device appResize`), because no command opens a simulated Duo. The board gives it a fold (`UIBoard/iPhone/BoardFold.swift`).
 - **After an Xcode update,** many pictures can change slightly. Redraw them in a change of their own.
 - **The website** shows the pictures on main at `/ui/`, with those from the latest change under "Changed". It updates when a change to them is merged; there's nothing to publish by hand.
 
@@ -109,6 +110,8 @@ The board is its own Xcode project, `UIBoard/project.yml`, so none of it ships w
 Tests and the UI board can't check these. Try them after you change scrolling, tabs, widgets or Live Activities:
 
 - Flick a chart and the Bay dial: they slow down on their own, without stopping short.
+- On an open iPhone Duo, no text or button is on the fold, and closing and opening it keeps the tab and the selected time.
+- On an iPad, rotate and resize the window during time travel: the time stays, and nothing moves when you tap Back to now.
 - Leave the app on one tab for a few minutes, then switch tabs: the Back to now bar doesn't appear.
 - Tap the selected tab again: its icon turns while it checks for new data.
 - Scroll the Bay map's dial and open a station: the map doesn't jump.

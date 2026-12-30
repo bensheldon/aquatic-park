@@ -26,12 +26,12 @@ struct DayPicker: View, Equatable {
             // The row is a little taller than its place, and reaches up beside the status bar. An iPhone
             // with a Home button has no room there, so its row is smaller.
             let compact = geo.safeAreaInsets.top < 40
-            let margin: CGFloat = 9
+            let margin: CGFloat = 9, shown = Self.shown(width: geo.size.width)
             ScrollViewReader { row in
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         ForEach(PickerDays.all(today: today), id: \.self) { day in
-                            button(day, compact: compact).frame(width: (geo.size.width - 2 * margin) / 8)
+                            button(day, compact: compact).frame(width: (geo.size.width - 2 * margin) / CGFloat(shown))
                         }
                     }
                     .scrollTargetLayout()
@@ -41,7 +41,7 @@ struct DayPicker: View, Equatable {
                 .scrollTargetBehavior(.viewAligned)
                 // On a closed iPhone Duo, the row would run on under the tab bar at the side.
                 .clipped()
-                .onAppear { show(startsWithYesterday ? today : selected, in: row) }
+                .onAppear { show(startsWithYesterday(shown: shown) ? today : selected, in: row) }
                 .onChange(of: selected) { show(selected, in: row) }
                 .onChange(of: today) { show(selected, in: row) }
             }
@@ -51,9 +51,12 @@ struct DayPicker: View, Equatable {
         .frame(height: Self.height)
     }
 
-    /// The selected day is among the 8 that show when the row starts at yesterday.
-    private var startsWithYesterday: Bool {
-        PickerDays.all(today: today).dropFirst().prefix(8).contains(selected)
+    /// 8 days, or more in a window so wide that they would be far apart.
+    static func shown(width: CGFloat) -> Int { max(8, Int(width / 110)) }
+
+    /// The selected day is among those that show when the row starts at yesterday.
+    private func startsWithYesterday(shown: Int) -> Bool {
+        PickerDays.all(today: today).dropFirst().prefix(shown).contains(selected)
     }
 
     /// Scrolls only as far as it takes to show the day, so tapping a day never moves the row. At today,

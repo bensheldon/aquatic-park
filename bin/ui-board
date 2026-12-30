@@ -18,13 +18,20 @@ DEVICES = {
   # Only for the App Store's screenshots.
   "mediumPhone" => ["UI board medium iPhone", "iPhone-18-Pro", "iOS"],
   "smallPhone" => ["UI board small iPhone", "iPhone-SE-3rd-generation", "iOS"],
+  "iPadMini" => ["UI board iPad mini", "iPad-mini-A20-Pro", "iOS"],
+  "iPadMiniRotated" => ["UI board iPad mini, rotated", "iPad-mini-A20-Pro", "iOS"],
+  "iPad13" => ["UI board 13-inch iPad", "iPad-Pro-13-inch-M5-12GB", "iOS"],
+  # An iPhone whose window is made the size of an open iPhone Duo's screen: no command opens a simulated Duo.
+  "duo" => ["UI board open iPhone Duo", "iPhone-18-Pro", "iOS"],
   "watch45" => ["UI board watch 45 mm", "Apple-Watch-Series-9-45mm", "watchOS"],
   "watch40" => ["UI board watch 40 mm", "Apple-Watch-SE-3-40mm", "watchOS"]
 }.freeze
+OPEN_DUO = "669x951"
 BOARD_DEVICES = DEVICES.keys - ["mediumPhone"]
 # The App Store's screenshots: each folder's simulator, and the size App Store Connect asks for.
 STORE = File.join(ROOT, "ios/AppStore/screenshots")
-STORE_SIZES = { "iphone-medium" => ["mediumPhone", "1206x2622"], "iphone-large" => ["largePhone", "1320x2868"], "watch" => ["watch45", "396x484"] }.freeze
+STORE_SIZES = { "iphone-medium" => ["mediumPhone", "1206x2622"], "iphone-large" => ["largePhone", "1320x2868"],
+                "iphone-duo" => ["duo", "2007x2853"], "ipad-13" => ["iPad13", "2064x2752"], "watch" => ["watch45", "396x484"] }.freeze
 BOOTING = Mutex.new
 
 def run(*cmd, quiet: true, **options)
@@ -91,6 +98,7 @@ def draw(device, only, out, keep, changes = [], store: false)
   run("xcrun", "simctl", "install", udid, File.join(BUILD, "xcode/Build/Products", phone ? "Debug-iphonesimulator/UIBoardPhone.app" : "Debug-watchsimulator/UIBoardWatch.app"))
   run("xcrun", "simctl", "launch", "--terminate-running-process", udid, phone ? APP : "#{APP}.watchkitapp", "-boardOut", out, "-boardDevice", device,
       "-boardOnly", only.join(","), "-boardTry", changes.join("|"), "-boardStore", store ? "YES" : "NO", "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US")
+  resized = resize(udid) if device == "duo"
   heard = Time.now
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
@@ -103,7 +111,7 @@ def draw(device, only, out, keep, changes = [], store: false)
         time = wanted
         sleep 0.5
       end
-      photograph(udid, ready.sub(/ready\z/, "png"))
+      photograph(udid, ready.sub(/ready\z/, "png"), device)
       File.delete(ready)
       heard = Time.now
     elsif Time.now - heard > 60
@@ -112,14 +120,25 @@ def draw(device, only, out, keep, changes = [], store: false)
     sleep 0.05
   end
 ensure
+  if resized
+    Process.kill("INT", resized)
+    Process.wait(resized)
+  end
   Open3.capture2e("xcrun", "simctl", "shutdown", udid) if udid && state == "Shutdown" && !keep
 end
 
+# Moves the app into a window of the open Duo's size, which lasts as long as this command runs. Returns its process.
+def resize(udid)
+  spawn("xcrun", "devicectl", "device", "appResize", "start", "--device", udid, "--preferred-size", OPEN_DUO, out: File::NULL, err: File::NULL)
+end
+
 # Takes screenshots until two in a row are the same, so nothing is still moving.
-def photograph(udid, file)
+def photograph(udid, file, device)
+  # The window is on a display of its own.
+  display = ["--display", "Resizable"] if device == "duo"
   last = nil
   10.times do
-    run("xcrun", "simctl", "io", udid, "screenshot", file)
+    run("xcrun", "simctl", "io", udid, "screenshot", *display, file)
     now = File.binread(file)
     return if now == last
     last = now
@@ -128,7 +147,7 @@ end
 
 # Width and height in points, from a lossless WebP's header.
 def size(file, device)
-  scale = { "smallPhone" => 2, "largePhone" => 3 }.fetch(device, 2)
+  scale = { "largePhone" => 3, "duo" => 3 }.fetch(device, 2)
   scale = 3 if File.basename(file).match?(/\A[WLA]/)
   bits = File.binread(file, 4, 21).unpack1("V")
   [bits & 0x3fff, (bits >> 14) & 0x3fff].map { |n| ((n + 1) / scale.to_f).round(1) }
@@ -299,7 +318,7 @@ started = Time.now
 only = options[:only]
 known = list.to_h { |p| [p["id"], p["device"]] }
 devices = only.any? && only.all? { |id| known[id] } ? only.map { |id| known[id] }.uniq : BOARD_DEVICES
-devices &= %w[largePhone smallPhone] if only.any? && only.all? { |id| id.match?(/\A[SWLA]/) }
+devices -= %w[watch45 watch40] if only.any? && only.all? { |id| id.match?(/\A[SWLA]/) }
 devices &= %w[watch45 watch40] if only.any? && only.all? { |id| id.match?(/\A[PC]/) }
 
 devices = STORE_SIZES.values.map(&:first) if options[:store]

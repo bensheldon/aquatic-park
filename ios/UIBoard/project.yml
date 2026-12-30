@@ -31,9 +31,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.uiboard
         INFOPLIST_FILE: "" # Or XcodeGen picks up the real app's.
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
   UIBoardWatch:
     type: application
     platform: watchOS

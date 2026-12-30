@@ -25,6 +25,7 @@ struct SelectedTimeHeader: View {
                     // fits on a small iPhone.
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(Scrub.isTraveling(time, now: now) ? Palette.travel : Palette.primary)
+                    .accessibilityIdentifier("selectedTime")
                 Spacer(minLength: 4)
                 // The water and weather tab leaves the current to the Current tab.
                 if showsCurrent {

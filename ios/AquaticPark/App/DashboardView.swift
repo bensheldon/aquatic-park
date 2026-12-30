@@ -24,9 +24,19 @@ struct DashboardView: View {
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
     @State private var schedules = ScheduleStore()
+    @State private var layout = ScreenLayout.phone
+    @Environment(\.horizontalSizeClass) private var widthClass
+    /// The room for the Live tab's boxes, and where a fold crosses it.
+    @State private var liveRoom = LiveRoom()
+    private struct LiveRoom: Equatable { var height: CGFloat = 0; var fold: ClosedRange<CGFloat>? }
 
     var body: some View {
         tabs(now: now)
+        .environment(\.screenLayout, layout)
+        .environment(\.tabBarAtTop, UIDevice.current.userInterfaceIdiom == .pad && widthClass == .regular)
+        .onGeometryChange(for: ScreenLayout.self) { g in
+            ScreenLayout(window: CGSize(width: g.size.width, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom))
+        } action: { layout = $0 }
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in now = AppClock.now() }
         // Hourly refresh while the app is on screen, or in a minute after a check that failed.
         .task {
@@ -182,13 +192,21 @@ struct DashboardView: View {
         return NavigationStack {
             TimelineView(.periodic(from: .now, by: 60)) { tl in
                 ScrollView {
-                    VStack(spacing: 14) {
+                    // One container that changes its layout, so the webcam keeps playing as the window changes.
+                    let boxes = layout.isWide
+                        ? AnyLayout(LiveArrangement(sideBySide: layout == .sideBySide, height: liveRoom.height, fold: liveRoom.fold))
+                        : AnyLayout(VStackLayout(spacing: 14))
+                    boxes {
                         content(tl.date)
                         // "Updated …" is about now, so it goes during time travel, like the tab bar.
                         if !traveling { footer }
                     }
-                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, 8)
+                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, Self.liveMargin)
                 }
+                .onGeometryChange(for: LiveRoom.self) { g in
+                    LiveRoom(height: g.size.height - 2 * Self.liveMargin,
+                             fold: g.fold.map { $0.lowerBound - Self.liveMargin...$0.upperBound - Self.liveMargin })
+                } action: { liveRoom = $0 }
                 .refreshable { await store.refresh() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }
             }
@@ -198,9 +216,11 @@ struct DashboardView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
+            .titleHiddenUnderTabBar()
         }
         .tag(tab)
     }
+    private static let liveMargin: CGFloat = 8
 
     /// "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API.
     /// Tapping it lists the sources.

@@ -22,6 +22,7 @@ struct ConditionsSummaryView: View {
         d.fahrenheit = fahrenheit
         return d
     }
+    @Environment(\.screenLayout) private var layout
     @State private var scroll = ScrollPosition(edge: .leading)
     @State private var stopper = ScrollStopper()
     @State private var scrolling = false
@@ -61,32 +62,47 @@ struct ConditionsSummaryView: View {
             .onChange(of: now) { if picked == nil, !scrolling { scrollDial(to: now, follow: true) } }
     }
 
-    private var card: some View {
+    @ViewBuilder private var card: some View {
+        if layout.isWide {
+            // Fills its box with the largest text that fits, and scrolls if none does.
+            ViewThatFits(in: .vertical) {
+                ForEach([28, 26, 24, 22, 20, 18, 17, 16, 15], id: \.self) { text(size: $0) }
+                ScrollView { text(size: 15) }.scrollIndicators(.hidden)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipShape(BoxStyle.shape())
+            .box()
+        } else {
+            text(size: 15).box()
+        }
+    }
+
+    private func text(size: CGFloat) -> some View {
         let time = picked ?? now
         let traveling = Scrub.isTraveling(time, now: now)
         var inputs = inputs
         inputs.ahead = Scrub.isAhead(time, now: now)
         inputs.now = now
         let summary = ConditionsSummary(inputs, at: time)
-        return VStack(alignment: .leading, spacing: 10) {
+        let spacing = (size * 2 / 3).rounded()
+        return VStack(alignment: .leading, spacing: spacing) {
             // The time on top, away from a thumb on the dial at the bottom of the screen.
             HStack {
                 // The time in white (amber during time travel), the day in gray.
                 (Text(Self.timeFormatter.string(from: time)).foregroundStyle(traveling ? Palette.travel : Palette.primary)
                  + Text(" · " + Self.dayFormatter.string(from: time)).foregroundStyle(Palette.secondary))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                    .font(.system(size: min(size, 17), weight: .semibold)).monospacedDigit()
                 Spacer()
                 unitToggle
             }
             if summary.paragraphs.isEmpty {
                 Text("Waiting for data").foregroundStyle(Palette.secondary)
             }
-            paragraphs(summary)
+            paragraphs(summary, size: size, spacing: spacing)
         }
-        .font(.system(size: 15))
+        .font(.system(size: size))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(BoxStyle.padding)
-        .box()
         .accessibilityIdentifier("conditionsSummary")
     }
 
@@ -155,10 +171,10 @@ struct ConditionsSummaryView: View {
         scroll.scrollTo(x: CGFloat(clamped.timeIntervalSince(bounds.lowerBound) / 3600) * pph)
     }
 
-    private func paragraphs(_ summary: ConditionsSummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func paragraphs(_ summary: ConditionsSummary, size: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(summary.paragraphs, id: \.self) { p in
-                Text(SummaryStyle.styled(p, caution: summary.caution)).fixedSize(horizontal: false, vertical: true)
+                Text(SummaryStyle.styled(p, caution: summary.caution, size: size)).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

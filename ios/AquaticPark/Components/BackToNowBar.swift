@@ -14,10 +14,14 @@ struct BackToNowBar: ViewModifier {
     /// (Each screen kept its own copy, and the inset reads a point or so differently depending on
     /// when a screen first appears, which moved one tab's chart down by a point.)
     @AppStorage("tabBarInset") private var storedInset: Double = 90
+    /// The status bar and the tab bar below it, where iPadOS puts the tab bar at the top. Kept for the
+    /// same reason as `storedInset`.
+    @AppStorage("tabBarTopInset") private var storedTop: Double = 86
+    @Environment(\.tabBarAtTop) private var atTop
     /// This screen's insets now, which say whether the tab bar is at the side (see `TabBarRoom`).
     @State private var insets = EdgeInsets()
     private var atSide: Bool { atSide(insets) }
-    private var reservedBottom: CGFloat { TabBarRoom.bottom(inset: insets.bottom, atSide: atSide, saved: storedInset) }
+    private var reservedBottom: CGFloat { TabBarRoom.bottom(inset: insets.bottom, elsewhere: atSide || atTop, saved: storedInset) }
     @MainActor static var measured: CGFloat {
         get { let v = UserDefaults.standard.double(forKey: "tabBarInset"); return v > 0 ? v : 90 }
         set { UserDefaults.standard.set(Double(newValue), forKey: "tabBarInset") }
@@ -26,16 +30,17 @@ struct BackToNowBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.bottom, reservedBottom)
-            .ignoresSafeArea(.container, edges: .bottom)
+            .padding(.top, atTop ? storedTop : 0)
+            .ignoresSafeArea(.container, edges: atTop ? [.top, .bottom] : .bottom)
             .background(GeometryReader { g in
                 Color.clear
                     .onAppear { measure(g.safeAreaInsets) }
                     .onChange(of: g.safeAreaInsets) { _, v in measure(v) }
             })
-            .overlay(alignment: atSide ? (insets.trailing > insets.leading ? .bottomTrailing : .bottomLeading) : .bottom) {
+            .overlay(alignment: atTop ? .top : atSide ? (insets.trailing > insets.leading ? .bottomTrailing : .bottomLeading) : .bottom) {
                 // Only in the view while traveling, so VoiceOver and UI tests see it only then.
                 if traveling {
-                    if atSide { sideButton } else { bottomButton }
+                    if atTop { topButton } else if atSide { sideButton } else { bottomButton }
                 }
             }
             .toolbar(traveling ? .hidden : .visible, for: .tabBar)
@@ -46,7 +51,7 @@ struct BackToNowBar: ViewModifier {
 extension BackToNowBar {
     private var symbol: String { BackToNow.symbol(showing: time, now: AppClock.now()) }
 
-    private var bottomButton: some View {
+    private var button: some View {
         Button(action: action) {
             Label("Back to now", systemImage: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -55,6 +60,18 @@ extension BackToNowBar {
         }
         .accessibilityIdentifier("backToNow")
         .foregroundStyle(Palette.primary)
+    }
+
+    /// Where the tab bar was, under the status bar.
+    private var topButton: some View {
+        button
+            .padding(.top, max(0, storedTop - 50))
+            .ignoresSafeArea(.container, edges: .top)
+            .transition(.opacity)
+    }
+
+    private var bottomButton: some View {
+        button
         .frame(maxWidth: .infinity)
         // Centered where the floating tab bar sits, above the home indicator.
         .padding(.bottom, max(0, reservedBottom - 50))
@@ -84,7 +101,8 @@ extension BackToNowBar {
 
     private func measure(_ new: EdgeInsets) {
         insets = new
-        if let v = TabBarRoom.toSave(inset: new.bottom, atSide: atSide(new), traveling: traveling, saved: storedInset) { storedInset = v }
+        if atTop, let v = TabBarRoom.topToSave(inset: new.top, traveling: traveling) { storedTop = v }
+        if let v = TabBarRoom.toSave(inset: new.bottom, elsewhere: atTop || atSide(new), traveling: traveling, saved: storedInset) { storedInset = v }
     }
 
     private func atSide(_ i: EdgeInsets) -> Bool { TabBarRoom.isAtSide(leading: i.leading, trailing: i.trailing) }
@@ -94,4 +112,12 @@ extension View {
     func backToNowBar(traveling: Bool, time: Date, action: @escaping () -> Void) -> some View {
         modifier(BackToNowBar(traveling: traveling, time: time, action: action))
     }
+
+    /// The tab bar is where the title would be at the top of an iPad, and it already names the tab.
+    func titleHiddenUnderTabBar() -> some View { modifier(TitleHiddenUnderTabBar()) }
+}
+
+private struct TitleHiddenUnderTabBar: ViewModifier {
+    @Environment(\.tabBarAtTop) private var atTop
+    func body(content: Content) -> some View { content.toolbar(atTop ? .hidden : .automatic, for: .navigationBar) }
 }

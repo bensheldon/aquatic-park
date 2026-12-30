@@ -24,6 +24,7 @@ import WidgetKit
         let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
         try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
         let changes = (UserDefaults.standard.string(forKey: "boardTry") ?? "").split(separator: "|").map(String.init)
+        while device == "duo", !Self.isOpenDuo { try? await Task.sleep(for: .seconds(0.2)) }
         for listed in Self.store ? Picture.store : Picture.all where listed.device.rawValue == device && (only.isEmpty || only.contains(listed.id) || only.contains(String(listed.id.prefix(1)))) {
             let p: Picture
             do { p = try listed.with(changes) } catch {
@@ -35,6 +36,15 @@ import WidgetKit
             await draw(p, self)
         }
         try! Data().write(to: out.appendingPathComponent("done-\(device)"))
+    }
+
+    /// `bin/ui-board` has made this window the size of an open iPhone Duo's screen.
+    private static var isOpenDuo: Bool {
+        #if os(iOS)
+        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.effectiveGeometry.coordinateSpace.bounds.width == 669 }
+        #else
+        false
+        #endif
     }
 
     /// Shows the real app, and waits while `bin/ui-board` takes the simulator's screenshot.
