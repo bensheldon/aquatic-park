@@ -24,6 +24,8 @@ targets:
       path: AquaticPark/AquaticPark.entitlements
       properties:
         com.apple.security.application-groups: [group.com.bensheldon.aquaticpark]
+        # Keeps the schedules in the user's iCloud (see ScheduleSync). Xcode fills in the team ID when it signs.
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     info:
       path: AquaticPark/Info.plist
       properties:

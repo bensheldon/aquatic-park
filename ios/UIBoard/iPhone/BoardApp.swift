@@ -63,6 +63,8 @@ struct BoardApp: App {
         BoardFold.onScreen = p.device == .duo ? BoardFold.duo : nil
         await turn(p.device)
         let hasStarted = s == .startedSwim || s == .clearedSwim
+        // Or the schedules of the picture before would come back.
+        AppGroup.defaults.removeObject(forKey: ScheduleSync.key)
         Schedules.save(s == .noSchedules ? [] : [swim(p), evening] + (hasStarted ? [started] : []))
         // The board has no Live Activities, so one that the app asked for looks cleared.
         ScheduleActivities.allowed = { hasStarted }
@@ -73,7 +75,7 @@ struct BoardApp: App {
         let swims = ScheduleOccurrence.list(Schedules.load(), now: FixedClock.now, days: ScheduleView.listDays)
         let days = p.sample.data == .online ? DayFeed.needed(for: swims.map(\.start), latest: p.sample.feeds).map { "\($0).json" } : []
         let store = DashboardStore()
-        let app = DashboardView(store: store)
+        let app = DashboardView(store: store, schedules: ScheduleStore(cloud: nil))
         switch s {
         case .liveSummary:
             let time = Binding.constant(Optional(FixedClock.now + p.scrub * 3600))
