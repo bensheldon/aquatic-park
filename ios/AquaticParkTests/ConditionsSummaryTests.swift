@@ -76,6 +76,7 @@ final class ConditionsSummaryTests: XCTestCase {
         let f = TabPreview(store: store, now: at(19, 11), fahrenheit: true), c = TabPreview(store: store, now: at(19, 11), fahrenheit: false)
         XCTAssertEqual(f.glance, "7 kt · 59°F", "the water and weather tab: the wind and the water temperature")
         XCTAssertEqual(c.glance, "7 kt · 15°C")
+        XCTAssertEqual(TabPreview(store: store, now: at(19, 11), fahrenheit: true, showsWind: false).glance, "59°F", "a tab bar without room for the wind")
     }
 
     func testWaterTemperatureStopsThreeHoursAfterTheDataEnds() {

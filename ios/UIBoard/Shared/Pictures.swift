@@ -169,6 +169,8 @@ struct Picture {
         .init("S73", "Weather and water, sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge)),
         .init("S74", "Schedule, an unsaved edit of another swim, iPad mini", .iPadMini, .screen(.unsavedSchedule)),
         .init("S75", "Schedule, no editor open, iPad mini", .iPadMini, .screen(.schedule)),
+        // The longest current label in the tab bar.
+        .init("S76", "Live, max flood, iPad mini", .iPadMini, .screen(.live), Sample(current: .maxFlood)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),

@@ -33,6 +33,13 @@ final class WideLayoutUITests: XCTestCase {
 
     var backToNow: XCUIElement { app.buttons["backToNow"] }
 
+    func testEveryTabShowsInAnUprightWindow() {
+        launch([])
+        // Once the labels have today's values, which are longer than the tabs' names.
+        XCTAssertTrue(app.buttons["Conditions"].firstMatch.waitForNonExistence(timeout: 20))
+        for tab in ["Live", "Bay", "Schedule"] { XCTAssertTrue(app.buttons[tab].firstMatch.isHittable, tab) }
+    }
+
     func testRotatingKeepsTheTabAndTheSelectedTime() {
         for tab in ["current", "water"] {
             launch(["-startTab", tab, "-scrubHours", "30"])

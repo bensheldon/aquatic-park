@@ -27,6 +27,7 @@ struct DashboardView: View {
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
     @State private var layout = ScreenLayout.phone
+    @State private var topTabBarFitsWind = true
     @Environment(\.horizontalSizeClass) private var widthClass
     /// The room for the Live tab's boxes, and where a fold crosses it.
     @State private var liveRoom = LiveRoom()
@@ -35,10 +36,11 @@ struct DashboardView: View {
     var body: some View {
         tabs(now: now)
         .environment(\.screenLayout, layout)
-        .environment(\.tabBarAtTop, UIDevice.current.userInterfaceIdiom == .pad && widthClass == .regular)
+        .environment(\.tabBarAtTop, tabBarAtTop)
         .onGeometryChange(for: ScreenLayout.self) { g in
             ScreenLayout(window: CGSize(width: g.size.width, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom))
         } action: { layout = $0 }
+        .onGeometryChange(for: Bool.self) { ScreenLayout.topTabBarFitsWind(width: $0.size.width) } action: { topTabBarFitsWind = $0 }
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in now = AppClock.now() }
         // Hourly refresh while the app is on screen, or in a minute after a check that failed.
         .task {
@@ -79,9 +81,12 @@ struct DashboardView: View {
         }
     }
 
+    private var tabBarAtTop: Bool { UIDevice.current.userInterfaceIdiom == .pad && widthClass == .regular }
+
     private func tabs(now: Date) -> some View {
         // The unit is passed in, so changing it redraws the tab bar labels.
-        let preview = TabPreview(store: store, now: now, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
+        let preview = TabPreview(store: store, now: now, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit),
+                                 showsWind: !tabBarAtTop || topTabBarFitsWind)
         // Tapping the tab that's already selected. iOS would scroll its scroll view to the top,
         // which would put the charts out of step. Instead it refreshes and goes back to now.
         let selection = Binding<Tab>(get: { tab }, set: { new in
