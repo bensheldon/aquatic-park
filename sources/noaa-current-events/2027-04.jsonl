@@ -1,7 +1,7 @@
-{"series":"events","t":"2027-04-01T01:59:00Z","type":"flood","v":1.2,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T04:33:00Z","type":"slack","v":0.01,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T07:12:00Z","type":"ebb","v":-1.03,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T10:11:00Z","type":"slack","v":0.0,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T12:16:00Z","type":"flood","v":0.78,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T15:22:00Z","type":"slack","v":0.0,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
-{"series":"events","t":"2027-04-01T19:34:00Z","type":"ebb","v":-1.33,"kind":"prediction","issued":"2026-12-30T21:56:36Z"}
+{"series":"events","t":"2027-04-01T01:59:00Z","type":"flood","v":1.2,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T04:33:00Z","type":"slack","v":0.01,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T07:12:00Z","type":"ebb","v":-1.03,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T10:11:00Z","type":"slack","v":0.0,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T12:16:00Z","type":"flood","v":0.78,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T15:22:00Z","type":"slack","v":0.0,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
+{"series":"events","t":"2027-04-01T19:34:00Z","type":"ebb","v":-1.33,"kind":"prediction","issued":"2026-12-30T22:56:18Z"}
