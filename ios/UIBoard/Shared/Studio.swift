@@ -24,7 +24,9 @@ import WidgetKit
         let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
         try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
         let changes = (UserDefaults.standard.string(forKey: "boardTry") ?? "").split(separator: "|").map(String.init)
-        while device == "duo", !Self.isOpenDuo { try? await Task.sleep(for: .seconds(0.2)) }
+        // Until it has stayed that way for 2 seconds.
+        var steady = device == "duo" ? 0 : 10
+        while steady < 10 { try? await Task.sleep(for: .seconds(0.2)); steady = Self.isOpenDuo ? steady + 1 : 0 }
         for listed in Self.store ? Picture.store : Picture.all where listed.device.rawValue == device && (only.isEmpty || only.contains(listed.id) || only.contains(String(listed.id.prefix(1)))) {
             let p: Picture
             do { p = try listed.with(changes) } catch {
@@ -38,10 +40,14 @@ import WidgetKit
         try! Data().write(to: out.appendingPathComponent("done-\(device)"))
     }
 
-    /// `bin/ui-board` has made this window the size of an open iPhone Duo's screen.
+    /// `bin/ui-board` has made this window the size of an open iPhone Duo's screen, with the bars it
+    /// usually has: now and then it starts with others, which would move everything by a few points.
     private static var isOpenDuo: Bool {
         #if os(iOS)
-        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.effectiveGeometry.coordinateSpace.bounds.width == 669 }
+        UIApplication.shared.connectedScenes.contains {
+            guard let window = ($0 as? UIWindowScene)?.windows.first else { return false }
+            return window.bounds.width == 669 && window.safeAreaInsets == UIEdgeInsets(top: 20, left: 0, bottom: 20, right: 0)
+        }
         #else
         false
         #endif

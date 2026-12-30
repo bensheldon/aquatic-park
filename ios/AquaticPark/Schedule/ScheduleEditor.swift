@@ -107,7 +107,7 @@ struct ScheduleEditor: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(Self.hoursText(h)).multilineTextAlignment(.leading)
+                            if place == .sheet { Text(Self.hoursText(h)) } else { Text(Self.hoursText(h)).multilineTextAlignment(.leading) }
                             Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                         }
                     }

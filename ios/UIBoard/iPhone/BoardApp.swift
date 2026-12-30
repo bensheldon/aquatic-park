@@ -17,6 +17,8 @@ struct BoardApp: App {
                 studio.stage.id(studio.count)
             }
             .preferredColorScheme(.dark)
+            // The Duo's window has a home indicator only now and then.
+            .persistentSystemOverlays(UserDefaults.standard.string(forKey: "boardDevice") == "duo" ? .hidden : .automatic)
             .task {
                 UIView.setAnimationsEnabled(false)
                 SampleServer.still = Studio.store ? StoreArt.webcam : Self.still

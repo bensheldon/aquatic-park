@@ -103,14 +103,24 @@ def draw(device, only, out, keep, changes = [], store: false)
   # Once more, now that an app is open: the first one can leave the wrong weekday.
   run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(time)) if device.start_with?("iPad")
   run("xcrun", "devicectl", "device", "orientation", "set", "--device", udid, "landscapeRight") if device == "iPadMiniRotated"
-  heard = Time.now
+  heard = tried = Time.now
+  started = false
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
     abort File.read(error) if File.exist?(error)
-    # It stops at once if the app isn't on the screen yet.
-    resized = resize(udid) if device == "duo" && (resized.nil? || Process.wait(resized, Process::WNOHANG))
+    if device == "duo"
+      # It stops at once if the app isn't on the screen yet.
+      resized = nil if resized && Process.wait(resized, Process::WNOHANG)
+      # The app waits for the usual bars (see Studio). If this window has others, start over.
+      if resized && Time.now - tried > 6 && !started
+        stop(resized)
+        resized = nil
+      end
+      resized, tried = resize(udid), Time.now unless resized
+    end
     ready = Dir[File.join(out, "*.ready")].find { |f| read(f).start_with?("#{device} ") }
     if ready
+      started = true
       wanted = File.read(ready).split.last
       if phone && wanted != time
         run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(wanted))
@@ -126,11 +136,15 @@ def draw(device, only, out, keep, changes = [], store: false)
     sleep 0.05
   end
 ensure
-  if resized && !Process.wait(resized, Process::WNOHANG)
-    Process.kill("INT", resized)
-    Process.wait(resized)
-  end
+  stop(resized) if resized
   Open3.capture2e("xcrun", "simctl", "shutdown", udid) if udid && state == "Shutdown" && !keep
+end
+
+def stop(process)
+  Process.kill("INT", process)
+  Process.wait(process)
+rescue Errno::ESRCH, Errno::ECHILD
+  # It had already stopped.
 end
 
 # Moves the app into a window of the open Duo's size, which lasts as long as this command runs. Returns its process.
