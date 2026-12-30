@@ -323,7 +323,7 @@ struct Picture {
         Picture("\(folder)/1-current", "Current", device, .screen(.current)),
         Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
         Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
-        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
+        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.editSchedule)),
         Picture("\(folder)/5-bay", "Bay", device, .screen(.bay)),
     ] } + [
         Picture("watch/1-current", "Current page", .watch45, .watchPage(0)),

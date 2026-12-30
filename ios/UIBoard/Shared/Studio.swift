@@ -67,8 +67,8 @@ import WidgetKit
             return
         }
         let ready = out.appendingPathComponent("\(Self.file(id)).ready")
-        // Which simulator, and the time for its status bar.
-        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "HH:mm"
+        // Which simulator, and the date and time for its status bar.
+        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
         try! Data("\(device) \(clock.string(from: FixedClock.now))".utf8).write(to: ready, options: .atomic)
         while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
     }

@@ -91,9 +91,9 @@ def draw(device, only, out, keep, changes = [], store: false)
   BOOTING.synchronize { run("xcrun", "simctl", "bootstatus", udid, "-b") }
   phone = DEVICES[device].last == "iOS"
   if phone
-    time = "14:10"
+    time = "2026-06-18T14:10:00.000-07:00"
     # An iPad's status bar shows the date too.
-    clock = ->(t) { device.start_with?("iPad") ? "2026-06-18T#{t}:00.000-07:00" : t }
+    clock = ->(t) { device.start_with?("iPad") ? t : t[11, 5] }
     run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(time), "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
         "--cellularMode", "active", "--cellularBars", "4", "--operatorName", "", "--batteryState", "discharging", "--batteryLevel", "100")
   end
