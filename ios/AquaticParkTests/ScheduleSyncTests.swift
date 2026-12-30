@@ -28,6 +28,8 @@ import XCTest
         let cloud = FakeCloud(), defaults: UserDefaults, suite = "ScheduleSyncTests.\(UUID().uuidString)"
         private(set) var store: ScheduleStore!
         var clock: Date
+        /// How many times the app asked iOS for a background refresh.
+        private(set) var refreshRequests = 0
 
         init(clock: Date, saved: [Schedule] = [], hasCloud: Bool = true) {
             self.clock = clock
@@ -36,7 +38,8 @@ import XCTest
             launch(hasCloud: hasCloud)
         }
         func launch(hasCloud: Bool = true) {
-            store = ScheduleStore(cloud: hasCloud ? cloud : nil, defaults: defaults, now: { [unowned self] in clock })
+            store = ScheduleStore(cloud: hasCloud ? cloud : nil, defaults: defaults, now: { [unowned self] in clock },
+                                  scheduleRefresh: { [unowned self] in refreshRequests += 1 })
         }
         /// Goes online. As iCloud does, the last value sent for a key replaces the one there, but on
         /// the first exchange the account's values win.
@@ -291,6 +294,19 @@ import XCTest
             settle(a, c, in: other)
             XCTAssertEqual(c.labels, ["New", "Second account"])
         }
+    }
+
+    // MARK: - Background refresh
+
+    /// iOS stops an app that asks before its background task is registered, which SwiftUI does only
+    /// after the store is created.
+    func testLaunchingDoesNotAskForABackgroundRefreshEvenIfTheSchedulesChanged() {
+        let past = Schedule(label: "Past", start: now - 3 * 86400)
+        let a = Device(clock: now, saved: [swim("Weekly"), past])
+        XCTAssertEqual(Schedules.load(a.defaults).map(\.label), ["Weekly"])
+        XCTAssertEqual(a.refreshRequests, 0)
+        a.store.save(swim("New"))
+        XCTAssertEqual(a.refreshRequests, 1)
     }
 
     // MARK: - Live Activities

@@ -70,6 +70,8 @@ struct BoardApp: App {
         d.set(p.scrub, forKey: "scrubHours")
         let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .unsavedSchedule, .startedSwim, .clearedSwim, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
+        // The height the app measures on an iPad. The board's first pictures would measure a smaller one.
+        if [.iPadMini, .iPadMiniRotated, .iPad13].contains(p.device) { BackToNowBar.measured = 77 }
         // The iPhones' pictures have no station open.
         d.set(p.isWide ? "SAMPLE2" : nil, forKey: "baySelect")
         BoardFold.onScreen = p.device == .duo ? BoardFold.duo : nil

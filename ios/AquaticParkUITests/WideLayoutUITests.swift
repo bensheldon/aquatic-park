@@ -33,11 +33,27 @@ final class WideLayoutUITests: XCTestCase {
 
     var backToNow: XCUIElement { app.buttons["backToNow"] }
 
-    func testEveryTabShowsInAnUprightWindow() {
+    func testEveryTabShowsAtTheBottom() {
         launch([])
         // Once the labels have today's values, which are longer than the tabs' names.
         XCTAssertTrue(app.buttons["Conditions"].firstMatch.waitForNonExistence(timeout: 20))
-        for tab in ["Live", "Bay", "Schedule"] { XCTAssertTrue(app.buttons[tab].firstMatch.isHittable, tab) }
+        func check(_ window: String) {
+            XCTAssertEqual(app.tabBars.buttons.count, 5, window)
+            for tab in app.tabBars.buttons.allElementsBoundByIndex {
+                XCTAssertTrue(tab.isHittable, "\(tab.label), \(window)")
+                XCTAssertGreaterThan(tab.frame.minY, app.windows.firstMatch.frame.maxY - 100, "\(tab.label), \(window)")
+            }
+        }
+        check("upright")
+        rotate(.landscapeLeft)
+        check("rotated")
+        rotate(.portrait)
+        for width: CGFloat in [780, 700, 620] where width < app.windows.firstMatch.frame.width {
+            resize(toWidth: width, height: 900)
+            XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 20)
+            check("\(app.windows.firstMatch.frame.width) wide")
+        }
+        resize(toWidth: 2000, height: 2000)
     }
 
     func testRotatingKeepsTheTabAndTheSelectedTime() {
@@ -53,8 +69,8 @@ final class WideLayoutUITests: XCTestCase {
                 XCTAssertTrue(app.buttons[day].isSelected, tab)
                 XCTAssertTrue(backToNow.isHittable, tab)
             }
-            // The bar has room of its own above the day picker.
-            XCTAssertLessThanOrEqual(backToNow.frame.maxY, app.buttons[day].frame.minY + 1, tab)
+            // In place of the tab bar, below the chart.
+            XCTAssertGreaterThan(backToNow.frame.minY, app.windows.firstMatch.frame.maxY - 100, tab)
             app.terminate()
         }
     }
@@ -74,6 +90,19 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertEqual(time.frame.minY, before, accuracy: 1)
     }
 
+    func testTheWindowsButtonsDoNotCoverTheFirstDay() {
+        launch(["-startTab", "current"])
+        let format = DateFormatter(); format.locale = Locale(identifier: "en_US"); format.dateFormat = "EEEE, MMMM d"
+        format.timeZone = TimeZone(identifier: "America/Los_Angeles")
+        let yesterday = app.buttons[format.string(from: Date() - 86400)].firstMatch, window = app.windows.firstMatch
+        XCTAssertTrue(yesterday.waitForExistence(timeout: 20))
+        resize(toWidth: 700, height: 900)
+        XCTAssertEqual(window.frame.width, 700, accuracy: 20)
+        // The buttons take about 60 points, and the day's number is in the middle of its button.
+        XCTAssertGreaterThan(yesterday.frame.midX - 18, window.frame.minX + 60)
+        resize(toWidth: 2000, height: 2000)
+    }
+
     /// Never saves, so it leaves the simulator's own schedules alone.
     func testRotatingAndOtherTabsKeepAnUnsavedSchedule() {
         launch(["-startTab", "schedule"])
@@ -90,6 +119,9 @@ final class WideLayoutUITests: XCTestCase {
             // Beside the list, not over it.
             XCTAssertTrue(add.isHittable)
         }
+        // The keyboard covers the tab bar.
+        label.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["Live"].firstMatch.tap()
         XCTAssertTrue(label.waitForNonExistence(timeout: 5))
         app.buttons["Schedule"].firstMatch.tap()
@@ -99,11 +131,33 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertTrue(label.waitForNonExistence(timeout: 5))
     }
 
-    /// Drags the window's bottom right corner, as its user does.
+    func testTypingInTheEditorDoesNotMoveTheCharts() {
+        launch(["-startTab", "current"])
+        let tide = app.staticTexts["Tide · Pier 41"].firstMatch, label = app.textFields["label"]
+        XCTAssertTrue(tide.waitForExistence(timeout: 20))
+        let before = tide.frame.minY
+        app.terminate()
+        launch(["-startTab", "schedule"])
+        XCTAssertTrue(app.buttons["addSwim"].firstMatch.waitForExistence(timeout: 20))
+        app.buttons["addSwim"].firstMatch.tap()
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        label.tap()
+        label.typeText("Unsaved")
+        rotate(.landscapeLeft)
+        rotate(.portrait)
+        label.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.tabBars.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(tide.waitForExistence(timeout: 5))
+        XCTAssertEqual(tide.frame.minY, before, accuracy: 1)
+    }
+
+    /// Drags the window's bottom right corner, as its user does. iPadOS keeps the window centered, so
+    /// its size changes by twice as much as the corner moves.
     func resize(toWidth width: CGFloat, height: CGFloat) {
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero), size = app.windows.firstMatch.frame.size
         origin.withOffset(CGVector(dx: size.width - 5, dy: size.height - 5))
-            .press(forDuration: 0.3, thenDragTo: origin.withOffset(CGVector(dx: width, dy: height)), withVelocity: 400, thenHoldForDuration: 0.3)
+            .press(forDuration: 0.3, thenDragTo: origin.withOffset(CGVector(dx: (size.width + width) / 2 - 5, dy: (size.height + height) / 2 - 5)), withVelocity: 400, thenHoldForDuration: 0.3)
     }
 
     func testResizingTheWindowKeepsAnUnsavedSchedule() {
