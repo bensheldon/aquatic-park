@@ -53,6 +53,10 @@ final class WideLayoutUITests: XCTestCase {
     }
 
     func testBackToNowDoesNotMoveTheChart() {
+        // The app measures the tab bar when it shows it. Only a test starts away from now, without it.
+        launch(["-startTab", "current"])
+        XCTAssertTrue(app.staticTexts["selectedTime"].firstMatch.waitForExistence(timeout: 20))
+        app.terminate()
         launch(["-startTab", "current", "-scrubHours", "3"])
         XCTAssertTrue(backToNow.waitForExistence(timeout: 20))
         let time = app.staticTexts["selectedTime"].firstMatch

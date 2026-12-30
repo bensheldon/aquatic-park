@@ -13,11 +13,15 @@ struct Pixels {
     }
 
     /// How much two pictures differ, or nil if they look the same: they have the same size, and few pixels
-    /// differ by more than drawing noise.
-    func difference(from other: Pixels) -> String? {
+    /// differ by more than drawing noise. `screen`: the system shows the home indicator only now and
+    /// then, so what's in its place isn't compared.
+    func difference(from other: Pixels, screen: Bool) -> String? {
         guard width == other.width, height == other.height else { return "new size" }
+        // The small iPhone, 750 pixels wide, has a home button instead.
+        let indicator = screen && width != 750 ? (x: width / 2 - 330..<width / 2 + 330, y: height - 45..<height - 10) : nil
         var different = 0
         for i in stride(from: 0, to: bytes.count, by: 4) where (0..<4).contains(where: { abs(Int(bytes[i + $0]) - Int(other.bytes[i + $0])) > 3 }) {
+            if let indicator, indicator.x.contains(i / 4 % width), indicator.y.contains(i / 4 / width) { continue }
             different += 1
         }
         guard different > 8 else { return nil }
@@ -33,7 +37,7 @@ func compare(_ new: String, _ old: String, _ names: [String]) {
         nonisolated(unsafe) let result = result
         DispatchQueue.concurrentPerform(iterations: names.count) { i in
             guard let a = Pixels("\(new)/\(names[i]).png") else { fatalError("Can't read \(names[i])") }
-            result[i] = Pixels("\(old)/\(names[i]).webp").map { a.difference(from: $0) } ?? "new"
+            result[i] = Pixels("\(old)/\(names[i]).webp").map { a.difference(from: $0, screen: names[i].hasPrefix("S")) } ?? "new"
         }
     }
     for (name, changed) in zip(names, changed) { if let changed { print("\(name)\t\(changed)") } }

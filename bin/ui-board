@@ -88,7 +88,11 @@ end
 def draw(device, only, out, keep, changes = [], store: false)
   udid, state = simulator(device)
   # One at a time: four starting together overload the Mac.
-  BOOTING.synchronize { run("xcrun", "simctl", "bootstatus", udid, "-b") }
+  BOOTING.synchronize do
+    # An iPad that's already on draws its Wi-Fi symbol a pixel away from where it is after a start.
+    run("xcrun", "simctl", "shutdown", udid) if device.start_with?("iPad") && state == "Booted"
+    run("xcrun", "simctl", "bootstatus", udid, "-b")
+  end
   phone = DEVICES[device].last == "iOS"
   if phone
     time = "2026-06-18T14:10:00.000-07:00"
@@ -351,7 +355,20 @@ File.open(File.join(Dir.tmpdir, "aquatic-park-ui-board.lock"), "w") do |lock|
   lock.flock(File::LOCK_EX | File::LOCK_NB) || (puts("Waiting for another workspace's board.") || lock.flock(File::LOCK_EX))
   build(devices.map { |d| DEVICES[d].last }.uniq)
   puts format("Built in %d s", Time.now - started)
-  devices.map { |d| Thread.new { Thread.current.report_on_exception = false; draw(d, only, out, options[:keep], options[:try] || [], store: options[:store]) } }.each(&:join)
+  draw_all = lambda do |on, ids|
+    on.map { |d| Thread.new { Thread.current.report_on_exception = false; draw(d, ids, out, options[:keep], options[:try] || [], store: options[:store]) } }.each(&:join)
+  end
+  draw_all.(devices, only)
+  # The system lays out a few things in one of two ways, such as the width of the open Duo's tab bar.
+  # Draw what doesn't match again: a view that really changed never will.
+  2.times do
+    break unless options[:check]
+    ids = different(out, Dir[File.join(out, "*.png")].map { |f| File.basename(f, ".png") }).keys & known.keys
+    break if ids.empty?
+    puts "Drawing again: #{ids.join(", ")}"
+    FileUtils.rm_f(Dir[File.join(out, "done-*")])
+    draw_all.(ids.map { |id| known[id] }.uniq, ids)
+  end
 end
 if options[:store]
   save_store(out)
