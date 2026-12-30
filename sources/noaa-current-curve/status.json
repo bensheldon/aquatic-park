@@ -1,4 +1,8 @@
 {
   "source": "noaa-current-curve",
-  "lastSuccess": "2026-12-30T18:56:05Z"
+  "lastSuccess": "2026-12-30T18:56:05Z",
+  "lastError": {
+    "at": "2026-12-30T19:55:56Z",
+    "message": "502 from api.tidesandcurrents.noaa.gov"
+  }
 }
