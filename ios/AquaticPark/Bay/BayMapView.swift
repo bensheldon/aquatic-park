@@ -77,7 +77,6 @@ struct BayMapView: View {
             .navigationTitle("Bay currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
-            .titleHiddenUnderTabBar()
         }
         // Not .task: a view-scoped task gets cancelled when the tab bar rebuilds the view, which
         // left the map with stations but no predictions. This load runs to completion.

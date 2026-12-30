@@ -49,6 +49,8 @@ struct DayPicker: View, Equatable {
             .frame(height: Self.height - 2, alignment: .bottom)
         }
         .frame(height: Self.height)
+        // On an iPad, a window that doesn't fill the screen has its buttons in this corner.
+        .containerCornerOffset(.leading, sizeToFit: true)
     }
 
     /// 8 days, or more in a window so wide that they would be far apart.

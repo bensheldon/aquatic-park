@@ -6,8 +6,6 @@ import SwiftUI
     let now: Date
     /// The temperature unit, from the °F/°C toggle or the phone's setting.
     var fahrenheit: Bool = Temperature.fahrenheit
-    /// The conditions tab leaves out the wind where the tab bar has no room for it.
-    var showsWind = true
 
     /// "1.3 kt ebb"
     var current: String {
@@ -65,11 +63,9 @@ import SwiftUI
     }
 
     /// The conditions tab's label, always the same two values: the wind, then the water temperature, "4 kt · 59°F".
-    /// Without room for the wind, "59°F".
     var glance: String {
         let wind = hour.flatMap { $0.wind.split(separator: " ").last.map { "\($0) kt" } }
         let water = store.waterTempF.map { Temperature.degrees($0, fahrenheit: fahrenheit) }
-        if !showsWind, let water { return water }
         let parts = [wind, water].compactMap { $0 }
         return parts.isEmpty ? "Conditions" : parts.joined(separator: " · ")
     }
