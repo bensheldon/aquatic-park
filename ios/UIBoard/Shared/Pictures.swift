@@ -209,6 +209,10 @@ struct Picture {
         .init("W36", "Small widget, iPad mini, sewage discharge", .iPadMini, .home(.small), Sample(beach: .discharge)),
         .init("W37", "Medium widget, iPad mini", .iPadMini, .home(.medium)),
         .init("W38", "Medium widget, iPad mini, sewage discharge", .iPadMini, .home(.medium), Sample(beach: .discharge)),
+        .init("W39", "Medium widget, iPad mini, poor water", .iPadMini, .home(.medium), Sample(water: .poor)),
+        .init("W40", "Medium widget, iPad mini, old sample", .iPadMini, .home(.medium), Sample(water: .old)),
+        .init("W41", "Medium widget, iPad mini, highest count", .iPadMini, .home(.medium), Sample(water: .highest)),
+        .init("W42", "Medium widget, small iPhone, highest count", .smallPhone, .home(.medium), Sample(water: .highest)),
 
         // Lock screen widgets
         .init("L1", "Circular, building ebb", .largePhone, .lock(.circular)),
