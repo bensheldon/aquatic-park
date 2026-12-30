@@ -24,6 +24,9 @@ import WidgetKit
         let list = try! JSONSerialization.data(withJSONObject: Picture.all.map(\.json), options: [.prettyPrinted, .sortedKeys])
         try! list.write(to: out.appendingPathComponent("pictures-\(device).json"))
         let changes = (UserDefaults.standard.string(forKey: "boardTry") ?? "").split(separator: "|").map(String.init)
+        // Until it has stayed that way for 2 seconds.
+        var steady = device == "duo" ? 0 : 10
+        while steady < 10 { try? await Task.sleep(for: .seconds(0.2)); steady = Self.isOpenDuo ? steady + 1 : 0 }
         for listed in Self.store ? Picture.store : Picture.all where listed.device.rawValue == device && (only.isEmpty || only.contains(listed.id) || only.contains(String(listed.id.prefix(1)))) {
             let p: Picture
             do { p = try listed.with(changes) } catch {
@@ -35,6 +38,19 @@ import WidgetKit
             await draw(p, self)
         }
         try! Data().write(to: out.appendingPathComponent("done-\(device)"))
+    }
+
+    /// `bin/ui-board` has made this window the size of an open iPhone Duo's screen, with the bars it
+    /// usually has: now and then it starts with others, which would move everything by a few points.
+    private static var isOpenDuo: Bool {
+        #if os(iOS)
+        UIApplication.shared.connectedScenes.contains {
+            guard let window = ($0 as? UIWindowScene)?.windows.first else { return false }
+            return window.bounds.width == 669 && window.safeAreaInsets == UIEdgeInsets(top: 20, left: 0, bottom: 20, right: 0)
+        }
+        #else
+        false
+        #endif
     }
 
     /// Shows the real app, and waits while `bin/ui-board` takes the simulator's screenshot.
@@ -51,8 +67,8 @@ import WidgetKit
             return
         }
         let ready = out.appendingPathComponent("\(Self.file(id)).ready")
-        // Which simulator, and the time for its status bar.
-        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "HH:mm"
+        // Which simulator, and the date and time for its status bar.
+        let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = sfTimeZone; clock.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
         try! Data("\(device) \(clock.string(from: FixedClock.now))".utf8).write(to: ready, options: .atomic)
         while FileManager.default.fileExists(atPath: ready.path) { try? await Task.sleep(for: .milliseconds(30)) }
     }

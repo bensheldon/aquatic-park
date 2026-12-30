@@ -6,11 +6,32 @@ struct ConditionsReadout: View {
     let time: Date
     let now: Date
     let fahrenheit: Bool
+    /// The weather and the water beside each other, in a wide window.
+    var columns = false
+    var size: CGFloat = 15
+    var spacing: CGFloat = 5
 
     var body: some View {
+        Group {
+            if columns {
+                HStack(alignment: .top, spacing: 36) {
+                    // VoiceOver reads one column, then the other.
+                    VStack(alignment: .leading, spacing: spacing) { weather }.accessibilityElement(children: .contain)
+                    VStack(alignment: .leading, spacing: spacing) { water }.accessibilityElement(children: .contain)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: spacing) {
+                    weather
+                    water
+                }
+            }
+        }
+        .font(.system(size: size))
+    }
+
+    @ViewBuilder private var weather: some View {
         let hour = store.hours.last(where: { $0.t <= time })
         // Left out where the data doesn't reach, so "Forecast" is never said of a time with no forecast.
-        let water = Temperature.at(time, in: store.waterTempHistory, grace: 3 * 3600)
         let air = Temperature.at(time, in: store.tempF)
         let ahead = Scrub.isAhead(time, now: now)
         let rain = store.rainPct.isEmpty ? nil : Parsers.interp(store.rainPct, at: time)
@@ -18,7 +39,7 @@ struct ConditionsReadout: View {
         // NWS gives the direction the wind blows FROM.
         let dir = hour?.wind.split(separator: " ").first.map(String.init) ?? ""
         let aqi = airQuality(time)
-        return VStack(alignment: .leading, spacing: 5) {
+        Group {
             if let hour {
                 HStack(spacing: 6) {
                     Text("Weather").foregroundStyle(Palette.secondary)
@@ -51,13 +72,15 @@ struct ConditionsReadout: View {
                 row("Air quality", Text("\(QualitySymbol.image(QualitySymbol.air)) AQI \(Int(aqi.rounded())) · \(category.name)")
                     .accessibilityLabel("AQI \(Int(aqi.rounded())), \(category.name)"), Palette.aqi(category))
             }
-            if let water {
-                row("Water temperature", Text(Temperature.text(water, digits: 1, fahrenheit: fahrenheit, ahead: ahead)), Palette.waterTemp)
-                    .padding(.top, 10)
-            }
-            qualityRows
         }
-        .font(.system(size: 15))
+    }
+
+    @ViewBuilder private var water: some View {
+        if let water = Temperature.at(time, in: store.waterTempHistory, grace: 3 * 3600) {
+            row("Water temperature", Text(Temperature.text(water, digits: 1, fahrenheit: fahrenheit, ahead: Scrub.isAhead(time, now: now))), Palette.waterTemp)
+                .padding(.top, columns ? 0 : 10)
+        }
+        qualityRows
     }
 
     /// The water quality sample to show at the selected time (see `QualityBand.shown`), and how old it

@@ -31,6 +31,7 @@ struct CurrentDetailView: View {
         _localTime = State(initialValue: scrub.timeToShow)
     }
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.screenLayout) private var layout
     private var time: Date {
         get { localTime }
         nonmutating set { localTime = newValue; if isShown { scrub.select(newValue) } }
@@ -81,7 +82,7 @@ struct CurrentDetailView: View {
             DayPicker(today: PickerDays.day(of: AppClock.now()), selected: pickedDay ?? PickerDays.day(of: time), loading: pickedDay != nil,
                       available: availableDays, pick: pick)
                 .equatable()
-            charts
+            if layout.isWide { wideCharts } else { charts }
         }
         .background(Color.black.ignoresSafeArea())
         // Time travel takes over the screen: the tab bar's readouts are for now, so hide it
@@ -120,11 +121,7 @@ struct CurrentDetailView: View {
     private var charts: some View {
         VStack(alignment: .leading, spacing: 12) {
             // The top of the first box. The current chart or the values below draw the rest of it.
-            SelectedTimeHeader(store: store, time: time, now: AppClock.now(), showsCurrent: panel != .conditions)
-                .padding(.horizontal, BoxStyle.padding)
-                .box(.top, top: 2, bottom: 12)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { toggleNow() }
+            header.box(.top, top: 2, bottom: 12)
             if panel == .conditions {
                 // In a GeometryReader, which is never taller than the room it has: content taller than the
                 // screen centers itself, which pushed the date and time up into the title on a small iPhone.
@@ -142,11 +139,7 @@ struct CurrentDetailView: View {
                         // The chart sits at the bottom, just above the tab bar, where the thumb scrubs on
                         // every tab with a sideways scroll. Up to 290 points, shrinking to fit.
                         Spacer(minLength: 0)
-                        timePanel
-                            .frame(minHeight: 120, maxHeight: 290)
-                            .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
-                            // The hours are under the box.
-                            .box(top: BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
+                        weatherPanel(maxHeight: 290)
                     }
                     .frame(height: geo.size.height, alignment: .top)
                 }
@@ -160,11 +153,34 @@ struct CurrentDetailView: View {
         .padding(.bottom, 8)
     }
 
+    private var header: some View {
+        SelectedTimeHeader(store: store, time: time, now: AppClock.now(), showsCurrent: panel != .conditions)
+            .padding(.horizontal, BoxStyle.padding)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { toggleNow() }
+    }
+
+    private func weatherPanel(maxHeight: CGFloat) -> some View {
+        timePanel
+            .frame(minHeight: 120, maxHeight: maxHeight)
+            .accessibilityLabel("Water and weather chart. Scroll left or right to change the time.")
+            // The hours are under the box.
+            .box(top: BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
+    }
+
     /// The current chart, with the tide panel under it.
     @ViewBuilder private func currentAndPanel(panelHeight: CGFloat) -> some View {
+        currentBox
+        tideBox(panelHeight: panelHeight)
+    }
+
+    private var currentBox: some View {
             currentChart
                 .accessibilityLabel("Current chart. Scroll up or down to change the time.")
                 .box(.bottom, top: 1, coversCorners: true)
+    }
+
+    private func tideBox(panelHeight: CGFloat) -> some View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     SectionLabel("Tide · Pier 41")
@@ -181,6 +197,91 @@ struct CurrentDetailView: View {
             }
             // Fills all but a gap of the 12 points under the current's box. The hours are under the box.
             .box(top: 12 - BoxStyle.gap, bottom: -TideScale.axis, coversCorners: true)
+    }
+
+    // MARK: - A wide window
+
+    /// The same boxes, across a wide window. The time chart is still at the bottom.
+    private var wideCharts: some View {
+        GeometryReader { geo in
+            let room = WideCharts(height: geo.size.height, fold: geo.fold)
+            VStack(spacing: 0) {
+                Group {
+                    if panel == .conditions { wideConditions(room, width: geo.size.width) } else { wideCurrent(room, width: geo.size.width) }
+                }
+                // The first box reaches 2 points past the header.
+                .padding(.top, 2)
+            }
+            .frame(height: geo.size.height, alignment: .top)
+        }
+        .padding(.horizontal, BoxStyle.margin)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func wideCurrent(_ room: WideCharts, width: CGFloat) -> some View {
+        let current = VStack(spacing: 12) {
+            header.box(.top, top: 2, bottom: 12)
+            currentBox
+        }
+        Group {
+            // A fold leaves the upper half too short for the values to go under the chart.
+            if layout == .sideBySide || room.isFolded {
+                HStack(spacing: BoxStyle.gap) {
+                    current
+                    readout(columns: false).frame(maxHeight: .infinity, alignment: .top).box(top: 2)
+                        .frame(width: max(300, (width * 0.34).rounded()))
+                }
+            } else {
+                VStack(spacing: BoxStyle.gap) {
+                    current
+                    readout(columns: true).fixedSize(horizontal: false, vertical: true).box()
+                }
+            }
+        }
+        .frame(height: room.top - 2)
+        Spacer(minLength: 0)
+        tideBox(panelHeight: room.tidePanel)
+    }
+
+    @ViewBuilder private func wideConditions(_ room: WideCharts, width: CGFloat) -> some View {
+        let beside = layout == .sideBySide
+        let values = readout(columns: true, padding: beside ? 12 : 0)
+        Group {
+            if beside {
+                HStack(alignment: .top, spacing: 0) {
+                    header.fixedSize()
+                    values.padding(.leading, 24)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    values.padding(.bottom, 12)
+                }
+            }
+        }
+        // Down to the fold, or only as tall as the values.
+        .frame(height: room.isFolded ? room.top - 2 : nil, alignment: .top)
+        .fixedSize(horizontal: false, vertical: !room.isFolded)
+        .box(top: 2)
+        if room.isFolded { Spacer(minLength: 0) } else { Spacer().frame(height: 2 * BoxStyle.gap) }
+        weatherPanel(maxHeight: .infinity)
+            .frame(height: room.isFolded ? room.lowerChart : nil)
+    }
+
+    /// The values, as large and as far apart as their box has room for.
+    private func readout(columns: Bool, padding: CGFloat = BoxStyle.padding) -> some View {
+        func values(_ size: CGFloat, _ spacing: CGFloat) -> some View {
+            ConditionsReadout(store: store, time: time, now: AppClock.now(), fahrenheit: fahrenheit, columns: columns, size: size, spacing: spacing)
+                .padding(.horizontal, BoxStyle.padding).padding(.vertical, padding)
+        }
+        return ViewThatFits(in: .vertical) {
+            // Only the box beside the current or above a fold has a set height to fill.
+            values(17, columns ? 12 : 16)
+            values(17, 10)
+            values(16, 8)
+            values(15, 5)
+            ScrollView { values(15, 5) }.scrollIndicators(.hidden)
+        }
     }
 
     // MARK: - Charts over scroll views

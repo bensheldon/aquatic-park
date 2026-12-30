@@ -20,6 +20,7 @@ struct BayMapView: View {
     /// while the map scrubs.
     @State private var time = AppClock.now()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.screenLayout) private var layout
     private var now: Date { time }
     private var traveling: Bool { !scrub.followsNow && Scrub.isTraveling(time, now: AppClock.now()) }
     /// Arrows only change every 5 minutes of map time, so scrubbing doesn't rebuild ~130
@@ -58,16 +59,25 @@ struct BayMapView: View {
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .top) { legend.padding(.top, 8) }
+                .overlay(alignment: .bottomLeading) {
+                    // Over a corner of a wide map, above Apple's name on it.
+                    if layout.isWide, let s = selected { stationCard(s).frame(width: 340).padding(.leading, 12).padding(.bottom, 32) }
+                }
                 .overlay { if store.isLoading && store.predictions.isEmpty { ProgressView("Loading \(store.stations.count) stations…").tint(.white) } }
                 .clipShape(BoxStyle.shape())
                 .padding(.horizontal, BoxStyle.margin)
-                if let s = store.stations.first(where: { $0.id == selectedID }) { stationCard(s) }
+                if !layout.isWide, let s = selected {
+                    stationCard(s)
+                        .padding(.horizontal, BoxStyle.margin).padding(.top, BoxStyle.gap)
+                        .background(Color.black)
+                }
                 timeStrip
             }
             .backToNowBar(traveling: traveling, time: time) { jumpToNow() }
             .navigationTitle("Bay currents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
+            .titleHiddenUnderTabBar()
         }
         // Not .task: a view-scoped task gets cancelled when the tab bar rebuilds the view, which
         // left the map with stations but no predictions. This load runs to completion.
@@ -88,6 +98,8 @@ struct BayMapView: View {
     }
 
     // MARK: - Selected station: follows the dial as you scrub.
+
+    private var selected: BayStation? { store.stations.first { $0.id == selectedID } }
 
     private func stationCard(_ s: BayStation) -> some View {
         let c = store.current(for: s, at: now)
@@ -116,7 +128,7 @@ struct BayMapView: View {
                 // The next two turns after the scrubbed time.
                 HStack(spacing: 14) {
                     ForEach(p.events.filter { $0.t > now }.prefix(2), id: \.t) { e in
-                        Text("\(e.type == "slack" ? "Slack" : "Max \(e.type) \(String(format: "%.1f", abs(e.v)))") \(Parsers.clock(e.t))")
+                        Text("\(e.type == "slack" ? "Slack" : "Max \(e.type) \(String(format: "%.1f kt", abs(e.v)))") \(Parsers.clock(e.t))")
                     }
                 }
                 .font(.system(size: 13)).foregroundStyle(Palette.primary)
@@ -126,8 +138,6 @@ struct BayMapView: View {
         }
         .padding(BoxStyle.padding)
         .box()
-        .padding(.horizontal, BoxStyle.margin).padding(.top, BoxStyle.gap)
-        .background(Color.black)
     }
 
     private static func compass(_ deg: Double) -> String {

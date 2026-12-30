@@ -6,6 +6,9 @@ struct ScheduleRow: View {
     let glance: Glance
     let now: Date
     let fahrenheit: Bool
+    /// It has edits that the user hasn't saved.
+    var isEdited = false
+    @Environment(\.screenLayout) private var layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -13,12 +16,19 @@ struct ScheduleRow: View {
                 Text(Self.when(occurrence.start, now: now)).font(.headline).foregroundStyle(Palette.primary)
                     // Wraps rather than being cut off beside a long label.
                     .fixedSize(horizontal: false, vertical: true)
+                    // Beside an open editor there's less room, so the label wraps first.
+                    .layoutPriority(layout.isWide ? 1 : 0)
+                if isEdited {
+                    Image(systemName: "pencil").font(.headline).foregroundStyle(Palette.control).accessibilityLabel("Edit schedule")
+                }
                 Spacer()
                 // The schedule: "Lunch swim, Weekdays". A one-time swim's date is already above.
                 Text(occurrence.session.repeats ? occurrence.session.wrappingSummary : (occurrence.session.label.isEmpty ? "Once" : occurrence.session.label))
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                     // A long one wraps too, so nothing is cut off.
                     .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    // Room for a word or two on each line.
+                    .frame(minWidth: layout.isWide ? 100 : nil, alignment: .trailing)
             }
             if let speed = glance.speedText {
                 // One line, a little tighter or smaller where it doesn't fit, such as on a small iPhone.

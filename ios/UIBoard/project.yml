@@ -12,7 +12,8 @@ settings:
     # Leaves out the real apps' and widgets' @main.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG UI_BOARD
     GENERATE_INFOPLIST_FILE: true
-    INFOPLIST_KEY_CFBundleDisplayName: UI board
+    # An iPad shows it in the status bar.
+    INFOPLIST_KEY_CFBundleDisplayName: Aquatic Park
     CODE_SIGNING_ALLOWED: false
     ONLY_ACTIVE_ARCH: true
 targets:
@@ -31,9 +32,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bensheldon.aquaticpark.uiboard
         INFOPLIST_FILE: "" # Or XcodeGen picks up the real app's.
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
   UIBoardWatch:
     type: application
     platform: watchOS

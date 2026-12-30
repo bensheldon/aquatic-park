@@ -53,11 +53,27 @@ struct BoardApp: App {
     /// It started 40 minutes ago.
     private static var started: Schedule { Schedule(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, label: "Lunch swim", start: FixedClock.now - 40 * 60, hoursBefore: []) }
 
+    /// The swim whose editor is open, or was left with an unsaved edit.
+    private static func drafts(_ s: Screen, _ p: Picture) -> ScheduleDrafts {
+        var drafts = ScheduleDrafts()
+        if s == .editSchedule && p.isWide || s == .unsavedSchedule { drafts.open(swim(p)) }
+        if s == .unsavedSchedule, var draft = drafts.open {
+            draft.schedule.label = "Sunrise swim"
+            drafts.update(draft)
+            drafts.open(evening)
+        }
+        return drafts
+    }
+
     private static func screen(_ s: Screen, _ p: Picture, _ studio: Studio) async {
         let d = UserDefaults.standard
         d.set(p.scrub, forKey: "scrubHours")
-        let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .startedSwim, .clearedSwim, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
+        let tab = switch s { case .current: "current"; case .water: "water"; case .bay: "bay"; case .schedule, .unsavedSchedule, .startedSwim, .clearedSwim, .noSchedules, .newSchedule, .editSchedule: "schedule"; default: "live" }
         d.set(tab, forKey: "startTab")
+        // The iPhones' pictures have no station open.
+        d.set(p.isWide ? "SAMPLE2" : nil, forKey: "baySelect")
+        BoardFold.onScreen = p.device == .duo ? BoardFold.duo : nil
+        await turned(p.device)
         let hasStarted = s == .startedSwim || s == .clearedSwim
         // Or the schedules of the picture before would come back.
         AppGroup.defaults.removeObject(forKey: ScheduleSync.key)
@@ -71,7 +87,7 @@ struct BoardApp: App {
         let swims = ScheduleOccurrence.list(Schedules.load(), now: FixedClock.now, days: ScheduleView.listDays)
         let days = p.sample.data == .online ? DayFeed.needed(for: swims.map(\.start), latest: p.sample.feeds).map { "\($0).json" } : []
         let store = DashboardStore()
-        let app = DashboardView(store: store, schedules: ScheduleStore(cloud: nil))
+        let app = DashboardView(store: store, schedules: ScheduleStore(cloud: nil), drafts: drafts(s, p))
         switch s {
         case .liveSummary:
             let time = Binding.constant(Optional(FixedClock.now + p.scrub * 3600))
@@ -83,11 +99,11 @@ struct BoardApp: App {
             })
         case .newSchedule:
             await studio.photograph(p.id, settle: 1.5, needs: days, app.sheet(isPresented: .constant(true)) {
-                ScheduleEditor(session: Schedule(start: ScheduleView.defaultStart()), isNew: true, onSave: { _ in }, onDelete: { _ in })
+                ScheduleEditor(draft: .constant(ScheduleDraft(Schedule(start: ScheduleView.defaultStart()))), isNew: true, onSave: {}, onCancel: {}, onDelete: {})
             })
-        case .editSchedule:
+        case .editSchedule where !p.isWide:
             await studio.photograph(p.id, settle: 1.5, needs: days, app.sheet(isPresented: .constant(true)) {
-                ScheduleEditor(session: swim(p), isNew: false, onSave: { _ in }, onDelete: { _ in })
+                ScheduleEditor(draft: .constant(ScheduleDraft(swim(p))), isNew: false, onSave: {}, onCancel: {}, onDelete: {})
             })
         case .sources:
             await studio.photograph(p.id, settle: 1.5, app.sheet(isPresented: .constant(true)) { SourcesView(store: store) })
@@ -100,12 +116,18 @@ struct BoardApp: App {
         case .bay:
             // It fetches the stations.
             await studio.photograph(p.id, settle: 1.5, app)
-        case .schedule, .startedSwim, .clearedSwim:
+        case .schedule, .editSchedule, .unsavedSchedule, .startedSwim, .clearedSwim:
             // It fetches the days further ahead.
             await studio.photograph(p.id, settle: 1.5, needs: days, app)
         default:
             await studio.photograph(p.id, app)
         }
+    }
+
+    /// Waits until `bin/ui-board` has turned the iPad for a rotated picture.
+    private static func turned(_ device: Device) async {
+        guard device == .iPadMiniRotated, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        for _ in 0..<150 where !scene.effectiveGeometry.interfaceOrientation.isLandscape { try? await Task.sleep(for: .seconds(0.1)) }
     }
 
     // MARK: - Widgets
@@ -116,8 +138,9 @@ struct BoardApp: App {
     }
 
     @ViewBuilder private static func home(_ size: HomeSize, _ look: Look, _ p: Picture) -> some View {
-        let small = p.device == .smallPhone, height: CGFloat = small ? 148 : 170
-        let width: CGFloat = size == .small ? height : small ? 321 : 364
+        // iPadOS lays an iPad mini's widgets out at this size, then shows them smaller.
+        let mini = p.device == .iPadMini, small = p.device == .smallPhone || mini, height: CGFloat = mini ? 141 : small ? 148 : 170
+        let width: CGFloat = size == .small ? height : mini ? 305.5 : small ? 321 : 364
         let view = ConditionsWidgetView(entry: entry(p)).padding(16).frame(width: width, height: height)
             .environment(\.widgetFamily, size == .small ? .systemSmall : .systemMedium)
             .environment(\.widgetRenderingMode, look == .color ? .fullColor : .accented)

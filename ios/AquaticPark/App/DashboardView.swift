@@ -6,6 +6,8 @@ struct DashboardView: View {
     @AppStorage(Temperature.key) private var temperatureUnit = ""
     let store: DashboardStore
     let schedules: ScheduleStore
+    /// The unsaved schedule edits it starts with, for screenshots.
+    var drafts = ScheduleDrafts()
     @Environment(\.scenePhase) private var scenePhase
     /// The app opens on the Live tab. `-startTab current|water|weather|bay` on launch picks another (for tests and screenshots).
     @State private var tab: Tab = {
@@ -24,9 +26,21 @@ struct DashboardView: View {
     /// Shared scrub time: the Current, Water and Weather tabs are the same screen with a
     /// different panel under the current, so the tab bar picks the panel.
     @State private var scrub = Scrub()
+    @State private var layout = ScreenLayout.phone
+    @State private var topTabBarFitsWind = true
+    @Environment(\.horizontalSizeClass) private var widthClass
+    /// The room for the Live tab's boxes, and where a fold crosses it.
+    @State private var liveRoom = LiveRoom()
+    private struct LiveRoom: Equatable { var height: CGFloat = 0; var fold: ClosedRange<CGFloat>? }
 
     var body: some View {
         tabs(now: now)
+        .environment(\.screenLayout, layout)
+        .environment(\.tabBarAtTop, tabBarAtTop)
+        .onGeometryChange(for: ScreenLayout.self) { g in
+            ScreenLayout(window: CGSize(width: g.size.width, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom))
+        } action: { layout = $0 }
+        .onGeometryChange(for: Bool.self) { ScreenLayout.topTabBarFitsWind(width: $0.size.width) } action: { topTabBarFitsWind = $0 }
         .onReceive(Timer.publish(every: AppClock.tick, on: .main, in: .common).autoconnect()) { _ in now = AppClock.now() }
         // Hourly refresh while the app is on screen, or in a minute after a check that failed.
         .task {
@@ -67,9 +81,12 @@ struct DashboardView: View {
         }
     }
 
+    private var tabBarAtTop: Bool { UIDevice.current.userInterfaceIdiom == .pad && widthClass == .regular }
+
     private func tabs(now: Date) -> some View {
         // The unit is passed in, so changing it redraws the tab bar labels.
-        let preview = TabPreview(store: store, now: now, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
+        let preview = TabPreview(store: store, now: now, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit),
+                                 showsWind: !tabBarAtTop || topTabBarFitsWind)
         // Tapping the tab that's already selected. iOS would scroll its scroll view to the top,
         // which would put the charts out of step. Instead it refreshes and goes back to now.
         let selection = Binding<Tab>(get: { tab }, set: { new in
@@ -107,7 +124,7 @@ struct DashboardView: View {
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
-            ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
+            ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit), drafts: drafts)
                 .tabItem { Label { Text(title(.schedule, "Schedule")) } icon: { icon(.schedule, Image(systemName: "figure.open.water.swim")) } }
                 .tag(Tab.schedule)
             }
@@ -186,13 +203,21 @@ struct DashboardView: View {
         return NavigationStack {
             TimelineView(.periodic(from: .now, by: 60)) { tl in
                 ScrollView {
-                    VStack(spacing: 14) {
+                    // One container that changes its layout, so the webcam keeps playing as the window changes.
+                    let boxes = layout.isWide
+                        ? AnyLayout(LiveArrangement(sideBySide: layout == .sideBySide, height: liveRoom.height, fold: liveRoom.fold))
+                        : AnyLayout(VStackLayout(spacing: 14))
+                    boxes {
                         content(tl.date)
                         // "Updated …" is about now, so it goes during time travel, like the tab bar.
                         if !traveling { footer }
                     }
-                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, 8)
+                    .padding(.horizontal, BoxStyle.margin).padding(.vertical, Self.liveMargin)
                 }
+                .onGeometryChange(for: LiveRoom.self) { g in
+                    LiveRoom(height: g.size.height - 2 * Self.liveMargin,
+                             fold: g.fold.map { $0.lowerBound - Self.liveMargin...$0.upperBound - Self.liveMargin })
+                } action: { liveRoom = $0 }
                 .refreshable { await store.refresh() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { if let bottom { bottom(tl.date) } }
             }
@@ -202,9 +227,11 @@ struct DashboardView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.black, for: .navigationBar)
+            .titleHiddenUnderTabBar()
         }
         .tag(tab)
     }
+    private static let liveMargin: CGFloat = 8
 
     /// "Updated 9:05 AM", or "Offline · updated 9:05 AM" when the last check couldn't reach the API.
     /// Tapping it lists the sources.

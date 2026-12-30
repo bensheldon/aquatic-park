@@ -2,16 +2,20 @@ import Foundation
 
 /// The parts of the app that the board groups its pictures by, in the board's order.
 enum Surface: String, CaseIterable {
-    case screens = "iPhone screens", home = "Home screen widgets", lock = "Lock screen widgets"
+    case screens = "iPhone screens", wide = "iPad and iPhone Duo screens", home = "Home screen widgets", lock = "Lock screen widgets"
     case activities = "Live Activities", watchApp = "Watch app", complications = "Watch complications"
 }
 
-enum Device: String { case smallPhone, mediumPhone, largePhone, watch40, watch45 }
+enum Device: String {
+    case smallPhone, mediumPhone, largePhone, watch40, watch45, iPadMini, iPadMiniRotated, iPad13
+    /// An open iPhone Duo: a window of its size, with a fold drawn into the layout (see `BoardFold`).
+    case duo
+}
 
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
 
-enum Screen { case live, liveSummary, current, water, bay, schedule, startedSwim, clearedSwim, noSchedules, newSchedule, editSchedule, sources, loadingDay }
+enum Screen { case live, liveSummary, current, water, bay, schedule, startedSwim, clearedSwim, noSchedules, newSchedule, editSchedule, unsavedSchedule, sources, loadingDay }
 enum HomeSize { case small, medium }
 enum LockSize { case circular, rectangular, inline }
 enum ActivityShape { case lockScreen, compact, expanded, minimal }
@@ -139,6 +143,35 @@ struct Picture {
         .init("S49", "Schedule, same-day samples, Surfrider's higher", .largePhone, .screen(.schedule), Sample(water: .sameDay)),
         .init("S50", "Live, same-day samples, Surfrider's higher", .largePhone, .screen(.live), Sample(water: .sameDay)),
 
+        // iPad and iPhone Duo screens
+        .init("S51", "Live, iPad mini", .iPadMini, .screen(.live)),
+        .init("S52", "Current, iPad mini", .iPadMini, .screen(.current)),
+        .init("S53", "Weather and water, iPad mini", .iPadMini, .screen(.water)),
+        .init("S54", "Bay, iPad mini", .iPadMini, .screen(.bay)),
+        .init("S55", "Schedule, iPad mini", .iPadMini, .screen(.editSchedule)),
+        .init("S56", "Live, iPad mini, rotated", .iPadMiniRotated, .screen(.live)),
+        .init("S57", "Current, iPad mini, rotated", .iPadMiniRotated, .screen(.current)),
+        .init("S58", "Weather and water, iPad mini, rotated", .iPadMiniRotated, .screen(.water)),
+        .init("S59", "Bay, iPad mini, rotated", .iPadMiniRotated, .screen(.bay)),
+        .init("S60", "Schedule, iPad mini, rotated", .iPadMiniRotated, .screen(.editSchedule)),
+        .init("S61", "Live, 13-inch iPad", .iPad13, .screen(.live)),
+        .init("S62", "Current, 13-inch iPad", .iPad13, .screen(.current)),
+        .init("S63", "Weather and water, 13-inch iPad", .iPad13, .screen(.water)),
+        .init("S64", "Bay, 13-inch iPad", .iPad13, .screen(.bay)),
+        .init("S65", "Schedule, 13-inch iPad", .iPad13, .screen(.editSchedule)),
+        .init("S66", "Live, open iPhone Duo", .duo, .screen(.live)),
+        .init("S67", "Current, open iPhone Duo", .duo, .screen(.current)),
+        .init("S68", "Weather and water, open iPhone Duo", .duo, .screen(.water)),
+        .init("S69", "Bay, open iPhone Duo", .duo, .screen(.bay)),
+        .init("S70", "Schedule, open iPhone Duo", .duo, .screen(.editSchedule)),
+        .init("S71", "Current, scrubbed ahead, iPad mini, rotated", .iPadMiniRotated, .screen(.current), scrub: 6),
+        .init("S72", "Weather and water, scrubbed ahead, open iPhone Duo", .duo, .screen(.water), scrub: 6),
+        .init("S73", "Weather and water, sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge)),
+        .init("S74", "Schedule, an unsaved edit of another swim, iPad mini", .iPadMini, .screen(.unsavedSchedule)),
+        .init("S75", "Schedule, no editor open, iPad mini", .iPadMini, .screen(.schedule)),
+        // The longest current label in the tab bar.
+        .init("S76", "Live, max flood, iPad mini", .iPadMini, .screen(.live), Sample(current: .maxFlood)),
+
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
         .init("W2", "Small widget, max flood", .largePhone, .home(.small), Sample(current: .maxFlood)),
@@ -174,6 +207,14 @@ struct Picture {
         .init("W32", "Medium widget, tinted, low tide below 0 ft", .largePhone, .home(.medium, .tinted), Sample(lowTides: [2.4, -1.4])),
         .init("W33", "Medium widget, same-day samples, Surfrider's higher", .largePhone, .home(.medium), Sample(water: .sameDay)),
         .init("W34", "Small widget, same-day samples, Surfrider's higher", .largePhone, .home(.small), Sample(water: .sameDay)),
+        .init("W35", "Small widget, iPad mini", .iPadMini, .home(.small)),
+        .init("W36", "Small widget, iPad mini, sewage discharge", .iPadMini, .home(.small), Sample(beach: .discharge)),
+        .init("W37", "Medium widget, iPad mini", .iPadMini, .home(.medium)),
+        .init("W38", "Medium widget, iPad mini, sewage discharge", .iPadMini, .home(.medium), Sample(beach: .discharge)),
+        .init("W39", "Medium widget, iPad mini, poor water", .iPadMini, .home(.medium), Sample(water: .poor)),
+        .init("W40", "Medium widget, iPad mini, old sample", .iPadMini, .home(.medium), Sample(water: .old)),
+        .init("W41", "Medium widget, iPad mini, highest count", .iPadMini, .home(.medium), Sample(water: .highest)),
+        .init("W42", "Medium widget, small iPhone, highest count", .smallPhone, .home(.medium), Sample(water: .highest)),
 
         // Lock screen widgets
         .init("L1", "Circular, building ebb", .largePhone, .lock(.circular)),
@@ -284,6 +325,12 @@ struct Picture {
         Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
         Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
         Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),
+    ] } + [("iphone-duo", Device.duo), ("ipad-13", .iPad13)].flatMap { folder, device in [
+        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
+        Picture("\(folder)/4-schedule", "Schedule", device, .screen(.editSchedule)),
+        Picture("\(folder)/5-bay", "Bay", device, .screen(.bay)),
     ] } + [
         Picture("watch/1-current", "Current page", .watch45, .watchPage(0)),
         Picture("watch/2-water", "Water page", .watch45, .watchPage(1)),
@@ -292,7 +339,7 @@ struct Picture {
 
     var surface: Surface {
         switch drawing {
-        case .screen, .widgets: .screens
+        case .screen, .widgets: isWide ? .wide : .screens
         case .home: .home
         case .lock: .lock
         case .activity: .activities
@@ -300,6 +347,8 @@ struct Picture {
         case .complication: .complications
         }
     }
+
+    var isWide: Bool { [.iPadMini, .iPadMiniRotated, .iPad13, .duo].contains(device) }
 
     /// The system adds something here that the board can only imitate: tinting, dimming, the lock
     /// screen's or the Dynamic Island's material, or the space around it.
@@ -326,6 +375,10 @@ struct Picture {
         case .smallPhone: s.append("Small iPhone")
         case .mediumPhone: s.append("Medium iPhone")
         case .largePhone: s.append("Large iPhone")
+        case .iPadMini: s.append("iPad mini")
+        case .iPadMiniRotated: s.append("iPad mini, rotated")
+        case .iPad13: s.append("13-inch iPad")
+        case .duo: s.append("Open iPhone Duo")
         case .watch40: s.append("40 mm")
         case .watch45: s.append("45 mm")
         }

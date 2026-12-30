@@ -4,13 +4,17 @@ import SwiftUI
 /// embed in a WKWebView on top. If the embed fails, the still stays visible.
 struct WebcamView: View {
     let streamID: String
+    @Environment(\.screenLayout) private var layout
     @State private var live = true
     @State private var liveFailed = false
     @State private var stillTick = Date()
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // The still is 4:3. On an iPhone it makes the box that tall; in a wide window it fills the box it has.
+            let least: CGFloat? = layout.isWide ? 0 : nil, most: CGFloat? = layout.isWide ? .infinity : nil
             StillImage(streamID: streamID, tick: stillTick)
+                .frame(minWidth: least, maxWidth: most, minHeight: least, maxHeight: most)
             if live && !liveFailed {
                 YouTubeEmbed(streamID: streamID, failed: $liveFailed)
             }

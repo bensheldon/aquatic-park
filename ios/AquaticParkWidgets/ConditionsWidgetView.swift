@@ -5,6 +5,8 @@ struct ConditionsWidgetView: View {
     let entry: ConditionsEntry
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
+    /// 80% of `.subheadline`, the smallest a value in the medium size gets.
+    @ScaledMetric(relativeTo: .subheadline) private var smallestValue = 12
 
     private var g: Glance { entry.glance }
 
@@ -180,7 +182,7 @@ struct ConditionsWidgetView: View {
                     if let warning = g.warning {
                         row("Beach", g.beach.shortText(), dot: g.qualityColor, symbol: warning.symbol, spoken: g.beach.sentence)
                     } else {
-                        row("Quality", g.qualityText, dot: g.qualityColor, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
+                        row("Quality", g.qualityText, short: g.quality.map { "\($0.value) MPN" }, dot: g.qualityColor, symbol: QualitySymbol.water, spoken: g.qualitySpoken)
                     }
                     row("Wind", g.windKt.map { kt in [String(kt) + " kt", g.windFrom, g.windArrow].compactMap { $0 }.joined(separator: " ") })
                     // The tide is the chart along the bottom.
@@ -194,7 +196,8 @@ struct ConditionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private func row(_ label: String, _ value: String?, dot: Color? = nil, symbol: String? = nil, spoken: String? = nil) -> some View {
+    /// `short`: what to show where `value` doesn't fit.
+    private func row(_ label: String, _ value: String?, short: String? = nil, dot: Color? = nil, symbol: String? = nil, spoken: String? = nil) -> some View {
         HStack(spacing: 6) {
             Text(label).font(.caption).foregroundStyle(Palette.secondary).frame(width: 46, alignment: .leading)
             let content = quality(value ?? "–", color: value == nil ? nil : dot, symbol: symbol, spoken: spoken)
@@ -204,6 +207,19 @@ struct ConditionsWidgetView: View {
                     ViewThatFits(in: .horizontal) {
                         content.font(.subheadline.weight(.medium))
                         ForEach([14, 13, 12, 11, 10], id: \.self) { content.font(.system(size: $0, weight: .medium)) }
+                    }
+                } else if let short, let value {
+                    ViewThatFits(in: .horizontal) {
+                        // As small as the text gets, unseen: it's how much room the whole value needs.
+                        ZStack(alignment: .leading) {
+                            HStack(spacing: 3) {
+                                if let symbol, let dot { QualityIcon(symbol: symbol, color: dot).font(.subheadline.weight(.medium)) }
+                                Dotted(value, dot: nil).font(.system(size: smallestValue, weight: .medium))
+                            }
+                            .hidden()
+                            content.font(.subheadline.weight(.medium)).minimumScaleFactor(0.8).frame(idealWidth: 0, alignment: .leading)
+                        }
+                        quality(short, color: dot, symbol: symbol, spoken: spoken).font(.subheadline.weight(.medium)).minimumScaleFactor(0.6)
                     }
                 } else {
                     content.font(.subheadline.weight(.medium)).minimumScaleFactor(0.8)

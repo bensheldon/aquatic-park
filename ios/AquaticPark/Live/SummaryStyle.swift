@@ -7,7 +7,7 @@ enum SummaryStyle {
     private static let nb = "\u{00A0}"
 
     /// `caution`: the water quality is at Surfrider's caution level.
-    static func styled(_ text: String, caution: Bool = false) -> AttributedString {
+    static func styled(_ text: String, caution: Bool = false, size: CGFloat = 15) -> AttributedString {
         var a = AttributedString(text)
         a.foregroundColor = Palette.secondary
         func paint(_ pattern: String, _ color: (String) -> Color) {
@@ -18,7 +18,7 @@ enum SummaryStyle {
                 guard let sr = Range(r, in: text), let lo = AttributedString.Index(sr.lowerBound, within: a),
                       let hi = AttributedString.Index(sr.upperBound, within: a) else { continue }
                 a[lo..<hi].foregroundColor = color(String(text[sr]))
-                a[lo..<hi].font = .system(size: 15, weight: .semibold)
+                a[lo..<hi].font = .system(size: size, weight: .semibold)
             }
         }
         let kt = "[0-9.]+\(nb)kt"
