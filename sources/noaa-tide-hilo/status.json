@@ -1,6 +1,6 @@
 {
   "source": "noaa-tide-hilo",
-  "lastSuccess": "2026-12-30T17:55:53Z",
+  "lastSuccess": "2026-12-30T18:56:05Z",
   "lastError": {
     "at": "2026-12-30T11:56:03Z",
     "message": "key not found: \"predictions\""
