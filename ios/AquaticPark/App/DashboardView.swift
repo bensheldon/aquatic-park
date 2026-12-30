@@ -6,6 +6,8 @@ struct DashboardView: View {
     @AppStorage(Temperature.key) private var temperatureUnit = ""
     let store: DashboardStore
     let schedules: ScheduleStore
+    /// The unsaved schedule edits it starts with, for screenshots.
+    var drafts = ScheduleDrafts()
     @Environment(\.scenePhase) private var scenePhase
     /// The app opens on the Live tab. `-startTab current|water|weather|bay` on launch picks another (for tests and screenshots).
     @State private var tab: Tab = {
@@ -117,7 +119,7 @@ struct DashboardView: View {
             BayMapView(dash: store, scrub: scrub)
                 .tabItem { Label { Text(title(.bay, "Bay")) } icon: { icon(.bay, Image(systemName: "map")) } }
                 .tag(Tab.bay)
-            ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit))
+            ScheduleView(store: store, schedules: schedules, fahrenheit: Temperature.fahrenheit(saved: temperatureUnit), drafts: drafts)
                 .tabItem { Label { Text(title(.schedule, "Schedule")) } icon: { icon(.schedule, Image(systemName: "figure.open.water.swim")) } }
                 .tag(Tab.schedule)
             }

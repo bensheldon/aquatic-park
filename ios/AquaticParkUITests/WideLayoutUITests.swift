@@ -62,4 +62,29 @@ final class WideLayoutUITests: XCTestCase {
         wait(for: [gone], timeout: 10)
         XCTAssertEqual(time.frame.minY, before, accuracy: 1)
     }
+
+    /// Never saves, so it leaves the simulator's own schedules alone.
+    func testRotatingAndOtherTabsKeepAnUnsavedSchedule() {
+        launch(["-startTab", "schedule"])
+        let add = app.buttons["addSwim"].firstMatch, label = app.textFields["label"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        label.tap()
+        label.typeText("Unsaved")
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            rotate(orientation)
+            XCTAssertTrue(label.waitForExistence(timeout: 5))
+            XCTAssertEqual(label.value as? String, "Unsaved")
+            // Beside the list, not over it.
+            XCTAssertTrue(add.isHittable)
+        }
+        app.buttons["Live"].firstMatch.tap()
+        XCTAssertTrue(label.waitForNonExistence(timeout: 5))
+        app.buttons["Schedule"].firstMatch.tap()
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        XCTAssertEqual(label.value as? String, "Unsaved")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(label.waitForNonExistence(timeout: 5))
+    }
 }

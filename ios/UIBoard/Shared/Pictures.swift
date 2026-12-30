@@ -15,7 +15,7 @@ enum Device: String {
 /// How the system draws a widget or complication.
 enum Look: String { case color = "Full color", tinted = "Tinted", alwaysOn = "Always-on", tintedAlwaysOn = "Tinted, always-on" }
 
-enum Screen { case live, liveSummary, current, water, bay, schedule, startedSwim, clearedSwim, noSchedules, newSchedule, editSchedule, sources, loadingDay }
+enum Screen { case live, liveSummary, current, water, bay, schedule, startedSwim, clearedSwim, noSchedules, newSchedule, editSchedule, unsavedSchedule, sources, loadingDay }
 enum HomeSize { case small, medium }
 enum LockSize { case circular, rectangular, inline }
 enum ActivityShape { case lockScreen, compact, expanded, minimal }
@@ -148,25 +148,27 @@ struct Picture {
         .init("S52", "Current, iPad mini", .iPadMini, .screen(.current)),
         .init("S53", "Weather and water, iPad mini", .iPadMini, .screen(.water)),
         .init("S54", "Bay, iPad mini", .iPadMini, .screen(.bay)),
-        .init("S55", "Schedule, iPad mini", .iPadMini, .screen(.schedule)),
+        .init("S55", "Schedule, iPad mini", .iPadMini, .screen(.editSchedule)),
         .init("S56", "Live, iPad mini, rotated", .iPadMiniRotated, .screen(.live)),
         .init("S57", "Current, iPad mini, rotated", .iPadMiniRotated, .screen(.current)),
         .init("S58", "Weather and water, iPad mini, rotated", .iPadMiniRotated, .screen(.water)),
         .init("S59", "Bay, iPad mini, rotated", .iPadMiniRotated, .screen(.bay)),
-        .init("S60", "Schedule, iPad mini, rotated", .iPadMiniRotated, .screen(.schedule)),
+        .init("S60", "Schedule, iPad mini, rotated", .iPadMiniRotated, .screen(.editSchedule)),
         .init("S61", "Live, 13-inch iPad", .iPad13, .screen(.live)),
         .init("S62", "Current, 13-inch iPad", .iPad13, .screen(.current)),
         .init("S63", "Weather and water, 13-inch iPad", .iPad13, .screen(.water)),
         .init("S64", "Bay, 13-inch iPad", .iPad13, .screen(.bay)),
-        .init("S65", "Schedule, 13-inch iPad", .iPad13, .screen(.schedule)),
+        .init("S65", "Schedule, 13-inch iPad", .iPad13, .screen(.editSchedule)),
         .init("S66", "Live, open iPhone Duo", .duo, .screen(.live)),
         .init("S67", "Current, open iPhone Duo", .duo, .screen(.current)),
         .init("S68", "Weather and water, open iPhone Duo", .duo, .screen(.water)),
         .init("S69", "Bay, open iPhone Duo", .duo, .screen(.bay)),
-        .init("S70", "Schedule, open iPhone Duo", .duo, .screen(.schedule)),
+        .init("S70", "Schedule, open iPhone Duo", .duo, .screen(.editSchedule)),
         .init("S71", "Current, scrubbed ahead, iPad mini, rotated", .iPadMiniRotated, .screen(.current), scrub: 6),
         .init("S72", "Weather and water, scrubbed ahead, open iPhone Duo", .duo, .screen(.water), scrub: 6),
         .init("S73", "Weather and water, sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge)),
+        .init("S74", "Schedule, an unsaved edit of another swim, iPad mini", .iPadMini, .screen(.unsavedSchedule)),
+        .init("S75", "Schedule, no editor open, iPad mini", .iPadMini, .screen(.schedule)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),

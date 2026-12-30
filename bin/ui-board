@@ -92,22 +92,28 @@ def draw(device, only, out, keep, changes = [], store: false)
   phone = DEVICES[device].last == "iOS"
   if phone
     time = "14:10"
-    run("xcrun", "simctl", "status_bar", udid, "override", "--time", time, "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
+    # An iPad's status bar shows the date too.
+    clock = ->(t) { device.start_with?("iPad") ? "2026-06-18T#{t}:00.000-07:00" : t }
+    run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(time), "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
         "--cellularMode", "active", "--cellularBars", "4", "--operatorName", "", "--batteryState", "discharging", "--batteryLevel", "100")
   end
   run("xcrun", "simctl", "install", udid, File.join(BUILD, "xcode/Build/Products", phone ? "Debug-iphonesimulator/UIBoardPhone.app" : "Debug-watchsimulator/UIBoardWatch.app"))
   run("xcrun", "simctl", "launch", "--terminate-running-process", udid, phone ? APP : "#{APP}.watchkitapp", "-boardOut", out, "-boardDevice", device,
       "-boardOnly", only.join(","), "-boardTry", changes.join("|"), "-boardStore", store ? "YES" : "NO", "-AppleLanguages", "(en-US)", "-AppleLocale", "en_US")
-  resized = resize(udid) if device == "duo"
+  # Once more, now that an app is open: the first one can leave the wrong weekday.
+  run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(time)) if device.start_with?("iPad")
+  run("xcrun", "devicectl", "device", "orientation", "set", "--device", udid, "landscapeRight") if device == "iPadMiniRotated"
   heard = Time.now
   until File.exist?(File.join(out, "done-#{device}"))
     error = File.join(out, "error")
     abort File.read(error) if File.exist?(error)
+    # It stops at once if the app isn't on the screen yet.
+    resized = resize(udid) if device == "duo" && (resized.nil? || Process.wait(resized, Process::WNOHANG))
     ready = Dir[File.join(out, "*.ready")].find { |f| read(f).start_with?("#{device} ") }
     if ready
       wanted = File.read(ready).split.last
       if phone && wanted != time
-        run("xcrun", "simctl", "status_bar", udid, "override", "--time", wanted)
+        run("xcrun", "simctl", "status_bar", udid, "override", "--time", clock.(wanted))
         time = wanted
         sleep 0.5
       end
@@ -120,7 +126,7 @@ def draw(device, only, out, keep, changes = [], store: false)
     sleep 0.05
   end
 ensure
-  if resized
+  if resized && !Process.wait(resized, Process::WNOHANG)
     Process.kill("INT", resized)
     Process.wait(resized)
   end
