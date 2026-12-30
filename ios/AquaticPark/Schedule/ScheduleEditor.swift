@@ -42,6 +42,8 @@ struct ScheduleEditor: View {
                     Text(title).fontWeight(.semibold).foregroundStyle(Palette.primary).accessibilityAddTraits(.isHeader).layoutPriority(1)
                     save.fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                // It stops growing where a navigation bar's text does.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, BoxStyle.padding + 4).padding(.top, 14).padding(.bottom, 10)
                 HStack(spacing: 0) {
                     if place == .lowPane {

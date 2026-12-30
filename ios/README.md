@@ -31,6 +31,8 @@ Each lasts up to 8 hours. An "hours before" one goes away when the next one appe
 
 **Overlapping swims.** If one swim is still going when the next one's Live Activity appears, you see both. Each has its own button.
 
+**iCloud.** Schedules sync between your devices through iCloud. If you change the same one on two devices, the latest edit wins, and a deletion always wins. The lock screen is separate on each device.
+
 ## Build
 
 The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and isn't checked in.

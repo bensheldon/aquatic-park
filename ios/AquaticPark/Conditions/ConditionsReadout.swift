@@ -15,8 +15,9 @@ struct ConditionsReadout: View {
         Group {
             if columns {
                 HStack(alignment: .top, spacing: 36) {
-                    VStack(alignment: .leading, spacing: spacing) { weather }
-                    VStack(alignment: .leading, spacing: spacing) { water }
+                    // VoiceOver reads one column, then the other.
+                    VStack(alignment: .leading, spacing: spacing) { weather }.accessibilityElement(children: .contain)
+                    VStack(alignment: .leading, spacing: spacing) { water }.accessibilityElement(children: .contain)
                 }
             } else {
                 VStack(alignment: .leading, spacing: spacing) {
