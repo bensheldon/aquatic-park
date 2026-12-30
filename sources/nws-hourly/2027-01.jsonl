@@ -67,3 +67,5 @@
 {"series":"hourly","t":"2027-01-03T18:00:00Z","temp":55,"windDir":"SSW","windMph":25,"sky":"Light Rain","kind":"forecast","issued":"2026-12-30T21:21:36Z"}
 {"series":"hourly","t":"2027-01-03T19:00:00Z","temp":55,"windDir":"SSW","windMph":25,"sky":"Light Rain","kind":"forecast","issued":"2026-12-30T21:21:36Z"}
 {"series":"hourly","t":"2027-01-03T20:00:00Z","temp":56,"windDir":"SSW","windMph":25,"sky":"Light Rain","kind":"forecast","issued":"2026-12-30T21:21:36Z"}
+{"series":"hourly","t":"2027-01-03T21:00:00Z","temp":56,"windDir":"WSW","windMph":32,"sky":"Light Rain","kind":"forecast","issued":"2026-12-30T21:21:36Z"}
+{"series":"hourly","t":"2027-01-03T22:00:00Z","temp":57,"windDir":"WSW","windMph":32,"sky":"Light Rain","kind":"forecast","issued":"2026-12-30T21:21:36Z"}
