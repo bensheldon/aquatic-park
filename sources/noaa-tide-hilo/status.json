@@ -2,7 +2,7 @@
   "source": "noaa-tide-hilo",
   "lastSuccess": "2026-12-30T10:56:01Z",
   "lastError": {
-    "at": "2026-12-28T07:00:45Z",
-    "message": "504 from api.tidesandcurrents.noaa.gov"
+    "at": "2026-12-30T11:56:03Z",
+    "message": "key not found: \"predictions\""
   }
 }
