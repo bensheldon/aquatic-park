@@ -9,6 +9,8 @@ struct ScheduleView: View {
     @State private var drafts: ScheduleDrafts
     @State private var room = Room()
     @Environment(\.screenLayout) private var layout
+    /// The same as in `layout`, but a sheet's binding from before a resize sees the change.
+    @State private var isWide = false
     @Environment(\.scenePhase) private var scenePhase
     /// Which swims' Live Activities are up, to know which the user cleared.
     @State private var lockScreen = ScheduleActivities.Snapshot()
@@ -37,9 +39,12 @@ struct ScheduleView: View {
                             .accessibilityIdentifier("addSwim")
                     }
                 }
+                // Only the user's own dismissal cancels the edit. When the window gets wide, the sheet
+                // closes too, and the editor moves beside the list.
                 .sheet(item: Binding(get: { layout.isWide ? nil : drafts.open },
-                                     set: { if $0 == nil, !layout.isWide, let id = drafts.openID { drafts.close(id) } })) { editor($0, .sheet) }
+                                     set: { if $0 == nil, !isWide, let id = drafts.openID { drafts.close(id) } })) { editor($0, .sheet) }
         }
+        .onChange(of: layout.isWide, initial: true) { isWide = layout.isWide }
         .onChange(of: schedules.sessions) { drafts.refresh(schedules.sessions) }
         // Fetches the days that upcoming schedules need, again when the sessions or the data change.
         .task(id: "\(neededDays.joined(separator: ","))|\(store.updatedAt?.timeIntervalSince1970 ?? 0)") {
@@ -80,8 +85,8 @@ struct ScheduleView: View {
         }
     }
 
-    /// Half of an upright window. A wider one gives the editor more.
-    private var listWidth: CGFloat { (room.width * (layout == .sideBySide ? 0.42 : 0.49)).rounded() }
+    /// About half of a small window. A bigger one gives the editor more.
+    private var listWidth: CGFloat { max(room.width * (layout == .sideBySide ? 0.42 : 0), min(room.width * 0.49, 370)).rounded() }
 
     private func editor(_ draft: ScheduleDraft, _ place: ScheduleEditor.Place) -> some View {
         ScheduleEditor(draft: Binding(get: { drafts[draft.id] ?? draft }, set: { drafts.update($0) }),

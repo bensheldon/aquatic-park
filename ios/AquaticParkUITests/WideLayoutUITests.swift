@@ -87,4 +87,34 @@ final class WideLayoutUITests: XCTestCase {
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(label.waitForNonExistence(timeout: 5))
     }
+
+    /// Drags the window's bottom right corner, as its user does.
+    func resize(toWidth width: CGFloat, height: CGFloat) {
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero), size = app.windows.firstMatch.frame.size
+        origin.withOffset(CGVector(dx: size.width - 5, dy: size.height - 5))
+            .press(forDuration: 0.3, thenDragTo: origin.withOffset(CGVector(dx: width, dy: height)), withVelocity: 400, thenHoldForDuration: 0.3)
+    }
+
+    func testResizingTheWindowKeepsAnUnsavedSchedule() {
+        launch(["-startTab", "schedule"])
+        let add = app.buttons["addSwim"].firstMatch, label = app.textFields["label"], window = app.windows.firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        label.tap()
+        label.typeText("Unsaved\n")
+        let full = window.frame.size
+        // Too narrow for two boxes, so the editor is a sheet over the list. Then wide again.
+        resize(toWidth: 420, height: 800)
+        XCTAssertLessThan(window.frame.width, 600)
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        XCTAssertEqual(label.value as? String, "Unsaved")
+        XCTAssertFalse(add.isHittable)
+        resize(toWidth: full.width - 5, height: full.height - 5)
+        XCTAssertGreaterThan(window.frame.width, 600)
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        XCTAssertEqual(label.value as? String, "Unsaved")
+        XCTAssertTrue(add.isHittable)
+        app.buttons["Cancel"].firstMatch.tap()
+    }
 }

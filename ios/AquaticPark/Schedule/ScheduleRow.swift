@@ -27,6 +27,8 @@ struct ScheduleRow: View {
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                     // A long one wraps too, so nothing is cut off.
                     .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    // Room for a word or two on each line.
+                    .frame(minWidth: layout.isWide ? 100 : nil, alignment: .trailing)
             }
             if let speed = glance.speedText {
                 // One line, a little tighter or smaller where it doesn't fit, such as on a small iPhone.
