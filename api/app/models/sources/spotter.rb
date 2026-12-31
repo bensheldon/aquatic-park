@@ -12,7 +12,8 @@ module Sources
     CSVS = { "embedded" => "download", "mooring" => "download-sensor-data" }.freeze
     # The buoy reports waves every 30 minutes, so it's never fetched more often than that.
     MIN_INTERVAL = 30.minutes
-    # Each fetch asks for the time since the last success, with some overlap for late reports.
+    # Each fetch asks for the time since the newest stored reading, with some overlap for late reports.
+    # Not since the last success: the buoy can go quiet, and send what it measured later.
     OVERLAP = 3.hours
     MAX_HISTORY = 48.hours
 
@@ -53,7 +54,7 @@ module Sources
     def fetch(now)
       token = JSON.parse(Fetch.get("#{API}/get-view-token?domain=spotters")).dig("data", "viewToken")
       raise "no view token from Sofar" if token.blank?
-      last = Sources.status(NAME)["lastSuccess"]
+      last = Sources.read(NAME, from: now - MAX_HISTORY).values.flatten.map { _1["t"] }.max
       from = [last ? Time.zone.parse(last) - OVERLAP : now - MAX_HISTORY, now - MAX_HISTORY].max
       query = { spotterId: ID, startDate: from.utc.iso8601(3), endDate: now.utc.iso8601(3), processingSources: "all" }.to_query
       csvs = CSVS.transform_values do |path|
@@ -64,7 +65,8 @@ module Sources
     end
 
     # The points in both CSVs. Raises if either isn't the format we know, so the fetch counts as
-    # failed and what's stored stays. A CSV with only its header row is fine: the buoy was quiet.
+    # failed and what's stored stays. An empty CSV, or one with only its header row, is fine: the buoy
+    # was quiet.
     def parse(body)
       csvs = JSON.parse(body)
       parse_embedded(csvs.fetch("embedded")).merge(parse_mooring(csvs.fetch("mooring")))
@@ -97,7 +99,8 @@ module Sources
     # A CSV's rows as hashes. Sofar's CSVs have no quoted cells.
     def rows(csv, columns)
       header, *lines = csv.delete_prefix("\uFEFF").lines(chomp: true).reject(&:empty?).map { _1.split(",", -1) }
-      missing = columns - Array(header)
+      return [] if header.nil?
+      missing = columns - header
       raise "Sofar's CSV has changed: no #{missing.first}" if missing.any?
       raise "Sofar's CSV has changed: rows don't match the header" if lines.any? { _1.size != header.size }
       lines.map { header.zip(_1).to_h }

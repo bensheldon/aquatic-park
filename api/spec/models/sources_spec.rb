@@ -152,6 +152,28 @@ RSpec.describe Sources do
       expect(described_class.stale(now).keys).to eq ["nws-grid"]
     end
 
+    describe "data:present" do
+      before do
+        Rails.application.load_tasks unless Rake::Task.task_defined?("data:check")
+        system("git", "init", "--quiet", dir.to_s, exception: true)
+      end
+
+      def commit = system("git", "-C", dir.to_s, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "Data", exception: true)
+      def present = Rake::Task["data:present"].execute
+
+      it "refuses to publish when the currents, tides or weather have nothing stored" do
+        commit
+        described_class::NEEDED.each { described_class.write_month(described_class.folder(_1).join("2026-12.jsonl"), { "a" => [{ "t" => "2026-12-01" }] }) }
+        expect { present }.not_to raise_error
+        FileUtils.rm_rf(described_class.folder("noaa-tide-hilo"))
+        expect { present }.to raise_error(SystemExit).and output(/noaa-tide-hilo/).to_stderr
+      end
+
+      it "lets a new repository publish before anything is stored" do
+        expect { present }.to output(/new/).to_stdout
+      end
+    end
+
     describe "the beach status's newest day" do
       def replay(*days) = JSON.generate("stations" => { Sources::Fetch::BEACH => days.to_h { [_1, "posted"] } })
 

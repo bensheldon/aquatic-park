@@ -39,6 +39,11 @@ RSpec.describe Sources::Spotter do
       expect(described_class.parse(empty)).to eq({})
     end
 
+    it "takes an empty file as no new readings" do
+      expect(described_class.parse(JSON.generate("embedded" => "", "mooring" => "\n"))).to eq({})
+      expect(described_class.parse(JSON.generate(csvs.merge("embedded" => ""))).keys).to contain_exactly("waterTemp", "current")
+    end
+
     it "rejects a format it doesn't know, rather than guessing" do
       renamed = csvs.merge("embedded" => csvs["embedded"].sub("Significant Wave Height (m)", "Wave Height (ft)"))
       garbled = csvs.merge("mooring" => csvs["mooring"].sub("14.36", "warm"))
@@ -69,6 +74,19 @@ RSpec.describe Sources::Spotter do
       expect(run(now + 1.hour)).to be_a(RuntimeError)
       expect(Sources.status("sofar-spotter")).to include("lastSuccess" => "2026-12-22T23:40:20Z", "lastError" => include("message" => "401 from api.sofarocean.com"))
       expect(Sources.read("sofar-spotter", from: now)["waves"].last).to include("heightM" => 0.23)
+    end
+
+    it "asks for the time since the last reading, up to 48 hours, so readings sent late after a quiet spell aren't missed" do
+      stub_sofar
+      run(now)
+      csvs.transform_values! { "" }
+      stub_sofar
+      newest = Sources.read("sofar-spotter", from: now).values.flatten.map { _1["t"] }.max
+      { now + 1.hour => Time.zone.parse(newest) - 3.hours, now + 13.hours => Time.zone.parse(newest) - 3.hours, now + 60.hours => now + 12.hours }.each do |at, start|
+        run(at)
+        expect(Sources.status("sofar-spotter")["lastSuccess"]).to eq at.iso8601
+        expect(a_request(:get, /download\?/).with(query: hash_including("startDate" => start.utc.iso8601(3), "endDate" => at.iso8601(3)))).to have_been_made.once
+      end
     end
 
     it "doesn't fetch again within 30 minutes, even after a failure" do

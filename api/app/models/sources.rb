@@ -40,6 +40,10 @@ module Sources
   # them, good or bad, reaches v1/latest.json, v1/days or `data:check`.
   SEPARATE = %w[sofar-spotter].freeze
 
+  # The currents, tides and weather. The website isn't published if nothing at all is stored for one
+  # of them (see `data:present`). Old data is fine.
+  NEEDED = %w[noaa-current-curve noaa-current-events noaa-tide-hilo nws-hourly nws-grid].freeze
+
   module_function
 
   # The data directory, a checkout of the data branch (see bin/data).
@@ -113,6 +117,9 @@ module Sources
       out[source] = at if at.nil? || now - at > STALE_AFTER[source]
     end
   end
+
+  # The NEEDED sources with nothing stored.
+  def missing = NEEDED.reject { |source| folder(source).glob("*.jsonl").any?(&:size?) }
 
   # The newest day the beach status is for, if it's before yesterday in San Francisco, or "none".
   # Its source can answer every hour with old days, which `stale` doesn't notice.
