@@ -1,26 +1,53 @@
 #!/usr/bin/env sh
 # Mounts the latest `data` branch at api/data as a detached git worktree, or updates it if
 # already mounted. Sparse: only sources/ is checked out, not the old snapshots in raw/.
+# With --create, as the workflow runs it, starts a new `data` branch if origin doesn't have one.
 set -eu
 cd "$(dirname "$0")/.."
 
-if ! git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
-  echo "No 'data' branch on origin yet; run 'bin/rails data:fetch' to populate ./data locally." >&2
-  mkdir -p data
+# Runs a git command that needs origin, up to 4 times. Exit status 2 isn't a failure to retry: it's
+# how `git ls-remote --exit-code` says that origin answered, and has no such branch.
+try() {
+  for wait in 5 15 30 ""; do
+    status=0
+    "$@" || status=$?
+    case $status in 0 | 2) return $status ;; esac
+    if [ -n "$wait" ]; then
+      echo "Trying again in $wait seconds" >&2
+      sleep "$wait"
+    fi
+  done
+  echo "Couldn't reach origin, so the data branch is unknown. Stopping." >&2
+  return "$status"
+}
+
+found=0
+try git ls-remote --exit-code origin refs/heads/data >/dev/null || found=$?
+if [ "$found" = 2 ]; then
+  if [ "${1:-}" = "--create" ]; then
+    echo "No 'data' branch on origin yet; starting one."
+    git worktree add --orphan -b data data
+  else
+    echo "No 'data' branch on origin yet; run 'bin/rails data:fetch' to populate ./data locally." >&2
+    mkdir -p data
+  fi
   exit 0
+elif [ "$found" != 0 ]; then
+  exit "$found"
 fi
 
-git fetch --quiet --depth=1 --filter=blob:none origin data
+try git fetch --quiet --depth=1 --filter=blob:none origin data
 sha=$(git rev-parse FETCH_HEAD)
 git worktree prune
 
 if [ -e data/.git ]; then
-  git -C data checkout --quiet --detach "$sha"
+  try git -C data checkout --quiet --detach "$sha"
 else
   rmdir data 2>/dev/null || true
   git worktree add --quiet --no-checkout --detach data "$sha"
   git -C data sparse-checkout set --no-cone /sources/
-  git -C data checkout --quiet --detach "$sha"
+  # Downloads the files, which the fetch left out.
+  try git -C data checkout --quiet --detach "$sha"
 fi
 
 echo "./data is at origin/data $(git -C data log -1 --format='%h (%cr)')"

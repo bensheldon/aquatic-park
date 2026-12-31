@@ -13,6 +13,19 @@ namespace :data do
     puts "Fetched #{results.size} sources#{" (#{failed.size} failed)" if failed.any?}"
   end
 
+  desc "Fail if the currents, tides or weather have nothing stored, so an empty website is never published"
+  task present: :environment do
+    # In a new repository or fork the data branch has no commits yet, and git exits with 1. Any other
+    # failure, such as a data folder that isn't a checkout, isn't taken as new.
+    system("git", "-C", Sources.path.to_s, "rev-parse", "--verify", "--quiet", "HEAD", out: File::NULL)
+    if $?.exitstatus == 1
+      puts "The data branch is new, so there's nothing to check"
+      next
+    end
+    missing = Sources.missing
+    abort "Nothing is stored for #{missing.join(", ")}, so the website won't be published" if missing.any?
+  end
+
   desc "Fail if any source hasn't succeeded recently (so GitHub emails about a failed run)"
   task check: :environment do
     stale = Sources.stale

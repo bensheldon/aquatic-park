@@ -28,10 +28,10 @@ The workflow checks out only `sources/` (sparse and blobless), never `raw/`.
 
 The [Fetch and Publish workflow](../.github/workflows/fetch_and_publish.yml) runs each hour at :55:
 
-1. It checks out `sources/` of the `data` branch into `api/data`.
+1. It checks out `sources/` of the `data` branch into `api/data` (`bin/data --create`). If GitHub can't be reached after a few tries, the run stops. It starts a new `data` branch only if GitHub answers that there isn't one.
 2. It fetches every source (`bin/rails data:fetch`), and merges each source's points into `sources/`. A failed source keeps its previous files and records the error in its `status.json`.
 3. It commits and pushes the `data` branch.
-4. It builds the site into `api/build` (`bin/parklife build`).
+4. It builds the site into `api/build` (`bin/parklife build`), unless the currents, tides or weather have nothing stored (`bin/rails data:present`). A new repository or fork can still publish.
 5. It publishes `api/build` to `gh-pages`.
 6. It checks the data (`bin/rails data:check`). The run fails, and GitHub emails, if a source hasn't succeeded recently or the beach status's newest day is before yesterday in San Francisco. This is the last step, so everything is already published.
 

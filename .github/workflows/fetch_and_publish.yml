@@ -40,20 +40,13 @@ jobs:
           bundler-cache: true
 
       # Sparse, blobless worktree of the data branch: only sources/ is downloaded, never the
-      # hourly archive in raw/. New snapshots are still committed with normal history.
+      # hourly archive in raw/. New snapshots are still committed with normal history. The run stops
+      # here if GitHub can't be reached, rather than publish a website without data.
       - name: Check out data branch into api/data
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin data; then
-            git fetch --depth=1 --filter=blob:none origin data
-            sha=$(git rev-parse FETCH_HEAD)
-            git worktree add --no-checkout --detach data "$sha"
-            git -C data sparse-checkout set --no-cone /sources/
-            git -C data checkout --detach "$sha"
-          else
-            git worktree add --orphan -b data data
-          fi
+          bin/data --create
 
       - name: Fetch data
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
@@ -67,6 +60,9 @@ jobs:
           git diff --cached --quiet && { echo "No changes"; exit 0; }
           git commit --quiet -m "Data $(date -u +%Y-%m-%dT%H:%MZ)"
           git push origin HEAD:refs/heads/data
+
+      - name: Check there's data to publish
+        run: bin/rails data:present
 
       - name: Build website
         run: bin/parklife build
