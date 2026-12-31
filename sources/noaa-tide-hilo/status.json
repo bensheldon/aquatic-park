@@ -1,6 +1,6 @@
 {
   "source": "noaa-tide-hilo",
-  "lastSuccess": "2026-12-31T15:56:22Z",
+  "lastSuccess": "2026-12-31T16:56:15Z",
   "lastError": {
     "at": "2026-12-31T03:56:01Z",
     "message": "400 from api.tidesandcurrents.noaa.gov"
