@@ -1,6 +1,6 @@
 {
   "source": "noaa-current-events",
-  "lastSuccess": "2027-01-01T06:56:21Z",
+  "lastSuccess": "2027-01-01T07:56:10Z",
   "lastError": {
     "at": "2026-12-30T20:56:07Z",
     "message": "504 from api.tidesandcurrents.noaa.gov"
