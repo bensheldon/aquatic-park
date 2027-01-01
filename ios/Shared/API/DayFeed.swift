@@ -51,7 +51,7 @@ enum DayFeed {
             }
         }
         add(\.current); add(\.currentEvents); add(\.tideHiLo)
-        add(\.tempF); add(\.rainPct); add(\.windMph); add(\.skyCover); add(\.airQuality); add(\.waterTempHistory)
+        add(\.tempF); add(\.rainPct); add(\.windMph); add(\.gustMph); add(\.skyCover); add(\.airQuality); add(\.waterTempHistory)
         for d in days.keys.sorted() {
             guard let more = days[d]?.hours, !more.isEmpty else { continue }
             let end = f.hours?.last?.t ?? .distantPast

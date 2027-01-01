@@ -50,6 +50,7 @@ struct ConditionsReadout: View {
             }
             if let air { row("Air temperature", Text(Temperature.text(air, fahrenheit: fahrenheit, ahead: ahead)), Palette.tempLabel) }
             if let wind {
+                let gust = WindGust.knots(store.gustMph, wind: store.windMph, at: time)
                 HStack(spacing: 4) {
                     Text("Wind").foregroundStyle(Palette.secondary)
                     Spacer()
@@ -58,10 +59,12 @@ struct ConditionsReadout: View {
                     if let from = Parsers.compassDegrees(dir) {
                         Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).rotationEffect(.degrees(from + 180))
                     }
+                    if let gust { Text("· gusts \(gust) kt").fontWeight(.semibold).monospacedDigit() }
                 }
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(Palette.wind)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Wind from \(dir) at \(wind) knots")
+                .accessibilityLabel("Wind from \(dir) at \(wind) knots" + (gust.map { ", gusts \($0) knots" } ?? ""))
             }
             if let advisory = SmallCraftAdvisory.shown(store.advisories, at: time) {
                 // One line, a little smaller where it doesn't fit, such as beside the current on an open iPhone Duo.

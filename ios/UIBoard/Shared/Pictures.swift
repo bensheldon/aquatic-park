@@ -74,6 +74,7 @@ struct Picture {
             case "beach": p.sample.beach = try pick("beach", value, Sample.Beach.self)
             case "air": p.sample.air = try pick("air", value, Sample.Air.self)
             case "advisory": p.sample.advisory = try pick("advisory", value, Sample.Advisory.self)
+            case "wind": p.sample.wind = try pick("wind", value, Sample.Wind.self)
             case "data": p.sample.data = try pick("data", value, Sample.Data.self)
             case "scrub":
                 guard let hours = Double(value) else { throw BadChange(message: "scrub is a number of hours, such as 6.") }
@@ -82,7 +83,7 @@ struct Picture {
             case "days":
                 p.swimDays = Set(value.split(separator: ",").compactMap { Int($0) }.filter { (1...7).contains($0) })
                 if p.swimDays.isEmpty { throw BadChange(message: "days are numbers from 1 (Sunday) to 7, such as 2,4,6.") }
-            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, advisory, data, scrub, name or days.")
+            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, advisory, wind, data, scrub, name or days.")
             }
         }
         return p
@@ -151,6 +152,12 @@ struct Picture {
         .init("S82", "Weather and water, small craft advisory tomorrow, small iPhone", .smallPhone, .screen(.water), Sample(advisory: .tomorrow)),
         .init("S83", "Weather and water, small craft advisory and posted, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted, advisory: .now)),
         .init("S84", "Weather and water, small craft advisory and posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted, advisory: .tomorrow), scrub: 6),
+        .init("S89", "Live summary, gusts, small iPhone", .smallPhone, .screen(.liveSummary), Sample(wind: .gusty)),
+        .init("S90", "Live summary, strong gusts, small craft advisory and sewage discharge, small iPhone", .smallPhone, .screen(.liveSummary), Sample(beach: .discharge, advisory: .now, wind: .strong)),
+        .init("S91", "Live, strong gusts and small craft advisory", .largePhone, .screen(.live), Sample(advisory: .now, wind: .strong)),
+        .init("S92", "Weather and water, gusts", .largePhone, .screen(.water), Sample(wind: .gusty)),
+        .init("S93", "Weather and water, gusts barely above the wind, small iPhone", .smallPhone, .screen(.water), Sample(wind: .barely)),
+        .init("S94", "Weather and water, strong gusts, small craft advisory and posted, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted, advisory: .now, wind: .strong)),
 
         // iPad and iPhone Duo screens
         .init("S51", "Live, iPad mini", .iPadMini, .screen(.live)),
@@ -184,6 +191,12 @@ struct Picture {
         .init("S86", "Weather and water, small craft advisory and sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge, advisory: .now)),
         .init("S87", "Current, small craft advisory tomorrow and posted, open iPhone Duo", .duo, .screen(.current), Sample(beach: .posted, advisory: .tomorrow)),
         .init("S88", "Weather and water, small craft advisory, iPad mini", .iPadMini, .screen(.water), Sample(advisory: .now)),
+        .init("S95", "Live, strong gusts and small craft advisory, iPad mini", .iPadMini, .screen(.live), Sample(advisory: .now, wind: .strong)),
+        .init("S96", "Weather and water, strong gusts, small craft advisory and posted, iPad mini", .iPadMini, .screen(.water), Sample(beach: .posted, advisory: .now, wind: .strong)),
+        .init("S97", "Weather and water, strong gusts, small craft advisory and sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge, advisory: .now, wind: .strong)),
+        .init("S98", "Current, strong gusts, small craft advisory and posted, open iPhone Duo", .duo, .screen(.current), Sample(beach: .posted, advisory: .now, wind: .strong)),
+        .init("S99", "Weather and water, strong gusts, small craft advisory and posted, open iPhone Duo", .duo, .screen(.water), Sample(beach: .posted, advisory: .now, wind: .strong)),
+        .init("S100", "Current, strong gusts and small craft advisory, iPad mini, rotated", .iPadMiniRotated, .screen(.current), Sample(advisory: .now, wind: .strong)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -336,16 +349,16 @@ struct Picture {
     /// The App Store's screenshots, for `bin/ui-board --app-store`. They aren't on the board. The ID is
     /// the file's name in `ios/AppStore/screenshots`, and the numbers are their order in the store.
     static let store: [Picture] = [("iphone-medium", Device.mediumPhone), ("iphone-large", .largePhone)].flatMap { folder, device in [
-        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
-        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
-        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
+        Picture("\(folder)/1-current", "Current", device, .screen(.current), Sample(wind: .gusty)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water), Sample(wind: .gusty)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(wind: .gusty, waterTemp: 58.1), now: FixedClock.webcam),
         Picture("\(folder)/4-schedule", "Schedule", device, .screen(.schedule)),
         Picture("\(folder)/5-widgets", "Widgets", device, .widgets),
         Picture("\(folder)/6-bay", "Bay", device, .screen(.bay)),
     ] } + [("iphone-duo", Device.duo), ("ipad-13", .iPad13)].flatMap { folder, device in [
-        Picture("\(folder)/1-current", "Current", device, .screen(.current)),
-        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water)),
-        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(waterTemp: 58.1), now: FixedClock.webcam),
+        Picture("\(folder)/1-current", "Current", device, .screen(.current), Sample(wind: .gusty)),
+        Picture("\(folder)/2-weather-and-water", "Weather and water", device, .screen(.water), Sample(wind: .gusty)),
+        Picture("\(folder)/3-live", "Live", device, .screen(.live), Sample(wind: .gusty, waterTemp: 58.1), now: FixedClock.webcam),
         Picture("\(folder)/4-schedule", "Schedule", device, .screen(.editSchedule)),
         Picture("\(folder)/5-bay", "Bay", device, .screen(.bay)),
     ] } + [
@@ -381,6 +394,7 @@ struct Picture {
     /// What the board filters by.
     var states: [String] {
         var s = sample.data == .none ? [] : [sample.current.rawValue, sample.water.rawValue, sample.beach.rawValue, sample.air.rawValue]
+        if sample.wind != .plain { s.append(sample.wind.rawValue) }
         if sample.data != .online { s.append(sample.data.rawValue) }
         s.append(scrub == 0 ? "Now" : scrub > 0 ? "Scrubbed ahead" : "Scrubbed back")
         switch drawing {

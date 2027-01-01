@@ -59,6 +59,7 @@ class DayPayload
                      "temperatureF" => points("nws-grid", "temperatureF", "v"),
                      "rainChance" => points("nws-grid", "rainChance", "v"),
                      "windMph" => points("nws-grid", "windMph", "v"),
+                     "windGustMph" => points("nws-grid", "windGustMph", "v"),
                      "skyCover" => points("nws-grid", "skyCover", "v"),
                      "airQuality" => points("open-meteo-air-quality", "usAqi", "v") } }
   end

@@ -28,6 +28,7 @@ module Sources
       { "temperatureF" => mark(Fetch.series(g.dig("temperature", "values")) { |c| c * 9.0 / 5 + 32 }, "forecast", issued),
         "rainChance" => mark(Fetch.series(g.dig("probabilityOfPrecipitation", "values")), "forecast", issued),
         "windMph" => mark(Fetch.series(g.dig("windSpeed", "values")) { |kmh| kmh * 0.621371 }, "forecast", issued),
+        "windGustMph" => mark(Fetch.series(g.dig("windGust", "values")) { |kmh| kmh * 0.621371 }, "forecast", issued),
         "skyCover" => mark(Fetch.series(g.dig("skyCover", "values")), "forecast", issued) }
     when "nws-hourly"
       pr = JSON.parse(body).fetch("properties")

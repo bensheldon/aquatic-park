@@ -41,6 +41,8 @@ extension ParsedFeeds {
             }
             rainPct = points(w["rainChance"])
             windMph = points(w["windMph"])
+            // Wind without gusts clears the last ones, which went with an older forecast.
+            gustMph = points(w["windGustMph"]) ?? (windMph == nil ? nil : [])
             skyCover = points(w["skyCover"])
             airQuality = points(w["airQuality"])
         }

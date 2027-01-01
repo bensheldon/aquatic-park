@@ -12,6 +12,7 @@ struct ConditionsSummary: Equatable {
         /// Cloud cover, in percent.
         var skyCover: [Point] = []
         var windMph: [Point] = []
+        var gustMph: [Point] = []
         var advisories: [SmallCraftAdvisory] = []
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
@@ -130,10 +131,12 @@ struct ConditionsSummary: Equatable {
         // "out of the NNW ↘": where it comes from (NWS's direction), and an arrow for where it blows.
         let from = d.hours.last(where: { $0.t <= time })?.wind.split(separator: " ").first.map(String.init)
         let out = from.flatMap { f in Parsers.compassDegrees(f).map { " out of the \(f)\(nbsp)\(arrow(toward: $0 + 180))" } } ?? ""
-        guard let change else { return "Wind is \(knots(now))\(out) for the next day." }
+        // Right after the wind now, so it can't be read as the gusts after the change.
+        let gust = WindGust.knots(d.gustMph, wind: d.windMph, at: time).map { ", gusting to \($0)\(nbsp)kt," } ?? ""
+        guard let change else { return "Wind is \(knots(now))\(out)\(gust) for the next day." }
         let then = change.v * ktPerMph
         let verb = then > now ? "build" : "ease"
-        return "Wind is \(knots(now))\(out) until \(when(change.t, from: time)), when it will \(verb) to \(knots(then))."
+        return "Wind is \(knots(now))\(out)\(gust) until \(when(change.t, from: time)), when it will \(verb) to \(knots(then))."
     }
 
     /// "Small craft advisory until 9:00 pm.", or "Small craft advisory from tomorrow at 3:00 am until 9:00 am."
@@ -263,7 +266,7 @@ struct ConditionsSummary: Equatable {
 extension ConditionsSummary.Inputs {
     @MainActor init(_ s: DashboardStore) {
         self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct, skyCover: s.skyCover,
-                  windMph: s.windMph, advisories: s.advisories, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
+                  windMph: s.windMph, gustMph: s.gustMph, advisories: s.advisories, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
                   citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples,
                   surfrider: s.surfrider,
                   cityStatus: s.cityStatus, cityStatusDate: s.cityStatusDate)
