@@ -39,7 +39,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 
 ## Endpoints
 
-`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (the city's beach status, recent city samples, Surfrider; a warning can come without any sample), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures), wind alerts for the bay (Small Craft Advisory, Gale Warning and stronger) and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
+`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (the city's beach status, recent city samples, Surfrider; a warning can come without any sample), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures), small craft advisories for the bay and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
 
 ## Code
 
@@ -47,7 +47,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 - `app/models/sources/parse.rb`: turns each source's raw response into points.
 - `app/models/sources.rb`: stores each source's points in `sources/` and merges new ones in.
 - `app/models/sources/spotter.rb`: fetches and parses the Spotter buoy.
-- `app/models/sources/marine_alerts.rb`: parses the marine alerts, and works out when each one starts and ends from the stored fetches.
+- `app/models/sources/marine_alerts.rb`: parses the marine alerts, and works out when each small craft advisory starts and ends from the stored fetches. Other alerts are only stored.
 - `app/models/latest_payload.rb` and `bay_payload.rb`: build `v1/latest.json` and `v1/bay.json` from the stored points. Decisions about what the app shows live here.
 - `app/controllers/api/v1/latest_controller.rb`, `config/routes.rb`, `Parkfile`.
 

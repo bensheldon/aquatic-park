@@ -63,6 +63,11 @@ struct ConditionsReadout: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Wind from \(dir) at \(wind) knots")
             }
+            if let advisory = SmallCraftAdvisory.shown(store.advisories, at: time) {
+                // One line, a little smaller where it doesn't fit, such as beside the current on an open iPhone Duo.
+                row(SmallCraftAdvisory.name, Text(advisory.rowText(at: time)), Palette.amber)
+                    .lineLimit(1).minimumScaleFactor(0.8).accessibilityElement(children: .combine)
+            }
             if let rain { row("Rain", Text("\(Int(rain.rounded()))% chance"), Palette.rainLabel) }
             if let clouds = store.skyCover.isEmpty ? nil : Parsers.interp(store.skyCover, at: time) {
                 row("Cloud cover", Text("\(Int(clouds.rounded()))%"), Palette.primary)

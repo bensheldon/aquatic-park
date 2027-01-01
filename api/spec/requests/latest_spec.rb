@@ -46,7 +46,7 @@ RSpec.describe "v1 API" do
       get "/v1/latest.json"
       expect(response).to conform_schema(200)
       sources = response.parsed_body["sources"].index_by { _1["name"] }
-      expect(sources.keys).to match_array(Sources::Fetch.source_names - [Sources::MarineAlerts::NAME] + ["noaa-bay-currents"])
+      expect(sources.keys).to match_array(Sources::Fetch.source_names + ["noaa-bay-currents"])
       expect(sources["noaa-current-curve"]).to include("displayName" => "NOAA current predictions", "provider" => "NOAA CO-OPS",
                                                        "usage" => "The current's speed through the day", "fetchedAt" => fixture_manifest["fetchedAt"])
       expect(sources["nws-grid"]["fetchedAt"]).to be_nil

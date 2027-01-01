@@ -59,7 +59,6 @@ module Sources
 
   # What each source is, for people: the name the app shows, who provides it, what the provider calls
   # it, and what the app uses it for. Published in v1/latest.json's "sources".
-  # Installed apps list these, so nws-marine-alerts is left out until an app shows the alerts.
   INFO = {
     "noaa-tide-hilo" => ["NOAA tide predictions", "NOAA CO-OPS", "Tide Predictions, 9414305 North Point, Pier 41", "High and low tide times"],
     "noaa-current-curve" => ["NOAA current predictions", "NOAA CO-OPS", "Current Predictions, SFB1204 Alcatraz Island, southwest of", "The current's speed through the day"],
@@ -68,6 +67,7 @@ module Sources
     "nws-hourly" => ["NWS hourly forecast", "National Weather Service", "Hourly forecast, MTR 85,107", "Sky, temperature and wind each hour"],
     "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover"],
     "nws-observations" => ["NWS air temperature", "National Weather Service", "Observations, SFOC1", "Air temperature up to now"],
+    "nws-marine-alerts" => ["NWS marine alerts", "National Weather Service", "Active alerts, marine zone PZZ530", "Small craft advisories"],
     "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples"],
     "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The city's beach warnings. National Park Service closures may not appear."],
     "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample"],

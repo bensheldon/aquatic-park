@@ -1,13 +1,14 @@
 import SwiftUI
 
 /// Weather over `range`: daylight shading (day, civil and nautical twilight, night),
-/// cloud cover hanging from the top, fog haze,
+/// cloud cover hanging from the top, fog haze, a bar along the top for a small craft advisory,
 /// sky icons every 3 hours, rain bars, temperature and dashed wind, plus the scrub marker.
 struct WeatherChart: View {
     let tempF: [Point]
     let rainPct: [Point]
     let windMph: [Point]
     var skyCover: [Point] = []
+    var advisories: [SmallCraftAdvisory] = []
     var hours: [HourForecast] = []
     /// Water temperature, drawn on the same scale as the air temperature. Optional.
     var waterTempF: [Point] = []
@@ -19,6 +20,9 @@ struct WeatherChart: View {
     /// Redraws when the °F/°C toggle changes.
     @AppStorage(Temperature.key) private var temperatureUnit = ""
     private var fahrenheit: Bool { Temperature.fahrenheit(saved: temperatureUnit) }
+
+    /// The height of an advisory's bar.
+    private static let advisoryBar: CGFloat = 4
 
     var body: some View { Canvas { ctx, size in draw(ctx, size) } }
 
@@ -58,6 +62,11 @@ struct WeatherChart: View {
                      with: .color(Color.white.opacity(0.10)))
         }
 
+        for a in advisories where a.ends > range.lowerBound && a.starts < range.upperBound {
+            let from = axis.x(max(a.starts, range.lowerBound)), to = axis.x(min(a.ends, range.upperBound))
+            ctx.fill(Path(CGRect(x: from, y: top, width: to - from, height: Self.advisoryBar)), with: .color(Palette.amber))
+        }
+
         // Fixed scales over all loaded data so the lines don't rescale while scrubbing.
         // Air and water temperature share one scale, so they can be compared.
         let temps = (tempF + waterTempF).map(\.v)
@@ -70,6 +79,8 @@ struct WeatherChart: View {
         // The axis labels come first, because every line leaves a gap where it would cross one.
         var lines = ctx
         func axisLabel(_ s: String, at p: CGPoint, anchor: UnitPoint) {
+            // On a short chart, the highest label would run into the advisory's bar.
+            if !advisories.isEmpty, p.y - 13 < top + Self.advisoryBar { return }
             // Same size and style as the time labels under the chart.
             let text = ctx.resolve(Text(s).font(.system(size: 11)).foregroundStyle(Palette.secondary))
             let size = text.measure(in: CGSize(width: 100, height: 40))

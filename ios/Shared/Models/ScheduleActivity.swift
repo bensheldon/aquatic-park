@@ -17,6 +17,8 @@ struct ScheduleConditions: Codable, Hashable {
     var windKt: Int?
     var windFrom: String?
     var windArrow: String?
+    /// A small craft advisory is in effect. Optional, so activities from before it was added still decode.
+    var advisory: Bool?
     var fahrenheit = true
     /// The beach warning, as the app last knew it (optional, so activities from build 37 and
     /// earlier still decode).
@@ -35,6 +37,7 @@ struct ScheduleConditions: Codable, Hashable {
         next = g.nextText; waterTempF = g.waterTempF; windKt = g.windKt; windFrom = g.windFrom; windArrow = g.windArrow
         self.fahrenheit = fahrenheit
         warning = g.warning
+        advisory = g.advisory
         if warning != nil { warningDate = statusDate; warningDays = g.beach.days }
         time = g.time
     }
@@ -43,6 +46,9 @@ struct ScheduleConditions: Codable, Hashable {
     func beach(now: Date) -> BeachStatus {
         BeachStatus(warning: warning, days: Parsers.daysAgo(warningDate, now: now) ?? warningDays)
     }
+
+    /// A beach warning takes the advisory's place.
+    var showsAdvisory: Bool { advisory == true && warning == nil }
 
     /// The data reaches the swim: the current is a prediction, so it's the one that counts.
     var covered: Bool { speedText != nil }

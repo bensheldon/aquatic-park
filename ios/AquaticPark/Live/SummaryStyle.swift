@@ -31,6 +31,7 @@ enum SummaryStyle {
         paint("(?<!Next )(slack\(at))", { _ in Palette.primary })
         // Wind now; the change later in the sentence stays plain.
         paint("Wind is ([0-9]+\(nb)kt(?: out of the [A-Z]+\(nb).)?)", { _ in Palette.wind })
+        paint("(\(SmallCraftAdvisory.name))", { _ in Palette.amber })
         // Temperatures.
         paint("[Ww]ater temperature is ([0-9.]+°[FC])", { _ in Palette.waterTemp })
         paint("[Aa]ir temperature is ([0-9.]+°[FC])", { _ in Palette.tempLabel })

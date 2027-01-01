@@ -33,6 +33,7 @@ final class DashboardStore {
     /// Recent city samples, newest first, for the water chart.
     var citySamples: [CitySample] = []
     var surfrider: SurfriderSample?
+    var advisories: [SmallCraftAdvisory] = []
     var waterTempF: Double?
     var waterTempWhere: String?
     var streamID: String = Parsers.fallbackStreamID
@@ -111,7 +112,7 @@ final class DashboardStore {
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
         set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover); set(\.airQuality, parsed.airQuality)
         set(\.cityStatus, parsed.cityStatus); set(\.cityStatusDate, parsed.cityStatusDate); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
-        set(\.streamID, parsed.streamID)
+        set(\.streamID, parsed.streamID); set(\.advisories, parsed.advisories)
         if let temp = parsed.waterTempF {
             if waterTempF != temp { waterTempF = temp }
             if waterTempWhere != parsed.waterTempWhere { waterTempWhere = parsed.waterTempWhere }
@@ -180,6 +181,7 @@ final class DashboardStore {
         f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.skyCover = skyCover; f.airQuality = airQuality
         f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
         f.citySample = citySample; f.citySamples = citySamples; f.surfrider = surfrider; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
+        f.advisories = advisories
         return f
     }
 

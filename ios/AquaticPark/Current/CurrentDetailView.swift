@@ -360,7 +360,7 @@ struct CurrentDetailView: View {
                     case .conditions:
                         // Water temperature on the weather chart, on the air temperature's scale.
                         WeatherChart(tempF: store.tempF, rainPct: store.rainPct, windMph: store.windMph, skyCover: store.skyCover,
-                                     hours: store.hours, waterTempF: store.waterTempHistory, marker: time, range: window(time),
+                                     advisories: store.advisories, hours: store.hours, waterTempF: store.waterTempHistory, marker: time, range: window(time),
                                      markerColor: color, axisLabels: true)
                     }
                 }

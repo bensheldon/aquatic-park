@@ -23,27 +23,56 @@ RSpec.describe Sources::MarineAlerts do
     } }])
   end
 
-  it "publishes alerts that have started and ones that start later" do
+  it "publishes only small craft advisories, both started and upcoming" do
     record(storm("2026-12-28T2255Z"), "2026-12-28T22:55:00Z")
-    expect(section).to include("zone" => "PZZ530", "checkedAt" => "2026-12-28T22:55:00Z")
-    expect(section["alerts"].first).to eq("event" => "Small Craft Advisory", "issued" => "2026-12-28T22:43:00Z",
-                                          "starts" => "2026-12-28T22:43:00Z", "ends" => "2026-12-28T23:00:00Z")
-    expect(spans.drop(1)).to eq [["Small Craft Advisory", "2026-12-29T11:00:00Z", "2026-12-29T17:00:00Z"],
-                                 ["Gale Warning", "2026-12-29T17:00:00Z", "2026-12-29T23:00:00Z"],
-                                 ["Storm Warning", "2026-12-29T23:00:00Z", "2026-12-30T11:00:00Z"]]
+    expect(section).to eq("zone" => "PZZ530", "checkedAt" => "2026-12-28T22:55:00Z", "alerts" => [
+      { "event" => "Small Craft Advisory", "issued" => "2026-12-28T22:43:00Z", "starts" => "2026-12-28T22:43:00Z", "ends" => "2026-12-28T23:00:00Z" },
+      { "event" => "Small Craft Advisory", "issued" => "2026-12-28T22:43:00Z", "starts" => "2026-12-29T11:00:00Z", "ends" => "2026-12-29T17:00:00Z" }
+    ])
   end
 
-  it "drops an alert canceled before it started, and uses an extended one's new end" do
+  it "stores the other alerts" do
     record(storm("2026-12-28T2255Z"), "2026-12-28T22:55:00Z")
-    record(storm("2026-12-29T1055Z"), "2026-12-29T10:55:00Z")
-    expect(spans.map(&:first)).not_to include("Storm Warning")
-    expect(spans).to include(["Gale Warning", "2026-12-29T17:00:00Z", "2026-12-30T17:00:00Z"])
+    stored = Sources.read(described_class::NAME, from: Time.utc(2026, 12, 1))["alerts"].last["alerts"]
+    expect(stored.map { _1["event"] }).to include("Gale Warning", "Storm Warning")
   end
 
-  it "keeps the time an alert really started when updates give a later one" do
-    record(storm("2026-12-29T1055Z"), "2026-12-29T10:55:00Z")
-    record(storm("2026-12-30T2255Z"), "2026-12-30T22:55:00Z")
-    expect(spans).to include(["Gale Warning", "2026-12-29T17:00:00Z", "2026-12-30T23:00:00Z"])
+  describe "an advisory that a gale warning replaces" do
+    let(:advisory) { one("2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", "2026-12-21T04:00:00Z") }
+
+    def gale(issued, starts, ends) = one(issued, starts, ends, "id" => "b", "event" => "Gale Warning",
+                                                               "parameters" => { "VTEC" => ["/O.NEW.KMTR.GL.W.0050.000000T0000Z-000000T0000Z/"] })
+    def both(*bodies) = JSON.generate("features" => bodies.flat_map { JSON.parse(_1)["features"] })
+
+    it "ends when the warning starts, not at the fetch that found it" do
+      record(advisory, "2026-12-20T10:55:00Z")
+      record(gale("2026-12-20T14:10:00Z", "2026-12-20T14:10:00Z", "2026-12-21T04:00:00Z"), "2026-12-20T14:55:00Z")
+      expect(spans).to eq [["Small Craft Advisory", "2026-12-20T10:00:00Z", "2026-12-20T14:10:00Z"]]
+    end
+
+    it "ends when an upcoming warning starts, and comes back after it" do
+      record(both(advisory, gale("2026-12-20T10:00:00Z", "2026-12-20T15:00:00Z", "2026-12-20T21:00:00Z")), "2026-12-20T10:55:00Z")
+      expect(spans).to eq [["Small Craft Advisory", "2026-12-20T10:00:00Z", "2026-12-20T15:00:00Z"],
+                           ["Small Craft Advisory", "2026-12-20T21:00:00Z", "2026-12-21T04:00:00Z"]]
+    end
+
+    it "is gone when it was replaced before it started" do
+      record(one("2026-12-20T10:00:00Z", "2026-12-20T20:00:00Z", "2026-12-21T04:00:00Z"), "2026-12-20T10:55:00Z")
+      record(gale("2026-12-20T14:10:00Z", "2026-12-20T20:00:00Z", "2026-12-21T04:00:00Z"), "2026-12-20T14:55:00Z")
+      expect(spans).to eq []
+    end
+
+    it "keeps its time when the warning is canceled before it starts" do
+      record(both(advisory, gale("2026-12-20T10:00:00Z", "2026-12-20T15:00:00Z", "2026-12-20T21:00:00Z")), "2026-12-20T10:55:00Z")
+      record(advisory, "2026-12-20T11:55:00Z")
+      expect(spans).to eq [["Small Craft Advisory", "2026-12-20T10:00:00Z", "2026-12-21T04:00:00Z"]]
+    end
+  end
+
+  it "keeps the time an advisory really started when updates give a later one" do
+    record(one("2026-12-20T10:00:00Z", "2026-12-20T12:00:00Z", "2026-12-21T04:00:00Z"), "2026-12-20T10:55:00Z")
+    record(one("2026-12-20T16:00:00Z", "2026-12-20T16:00:00Z", "2026-12-21T06:00:00Z"), "2026-12-20T16:55:00Z")
+    expect(spans).to eq [["Small Craft Advisory", "2026-12-20T12:00:00Z", "2026-12-21T06:00:00Z"]]
   end
 
   it "uses the new start of an alert that moved before it began" do
@@ -86,7 +115,7 @@ RSpec.describe Sources::MarineAlerts do
     end
   end
 
-  it "stores a statement, which has no end or code, but publishes only wind alerts" do
+  it "stores a statement, which has no end or code, but doesn't publish it" do
     record(one("2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", nil, "event" => "Marine Weather Statement", "expires" => "2026-12-20T12:00:00Z",
                                                                   "parameters" => {}), "2026-12-20T10:55:00Z")
     stored = Sources.read(described_class::NAME, from: Time.utc(2026, 12, 1))["alerts"].last["alerts"]

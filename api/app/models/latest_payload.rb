@@ -94,7 +94,7 @@ class LatestPayload
     fetches = points(Sources::MarineAlerts::NAME, "alerts", "alerts")
     raise "no marine alerts fetched in 48 hours" if fetches.empty?
     { "zone" => Sources::MarineAlerts::ZONE, "checkedAt" => fetches.last["t"],
-      "alerts" => Sources::MarineAlerts.wind(fetches, (@now - PAST).utc.iso8601) }
+      "alerts" => Sources::MarineAlerts.advisories(fetches, (@now - PAST).utc.iso8601) }
   end
 
   # Water quality is dated samples; the newest come first, as before.

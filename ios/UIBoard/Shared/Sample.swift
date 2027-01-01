@@ -9,10 +9,14 @@ struct Sample: Equatable {
     enum Air: String, CaseIterable { case good = "Good air", moderate = "Moderate air", unhealthy = "Unhealthy air" }
     enum Data: String, CaseIterable { case online = "Online", offline = "Offline", none = "No data" }
 
+    /// A small craft advisory: 11 am to 9 pm, 3 pm to 9 pm, or tomorrow from 3 am to 9 am.
+    enum Advisory: String, CaseIterable { case none = "No advisory", now = "Advisory", later = "Advisory later", tomorrow = "Advisory tomorrow" }
+
     var current = Current.buildingEbb
     var water = Water.good
     var beach = Beach.safe
     var air = Air.good
+    var advisory = Advisory.none
     var data = Data.online
     var waterTemp = 58.6
     /// The low tides, in feet. They take turns.
@@ -80,6 +84,11 @@ struct Sample: Equatable {
                         ("surfrider", "Surfrider Foundation", "Water quality samples", 20)].map {
                 ["name": $0.0, "displayName": $0.1, "usage": $0.2, "fetchedAt": Self.iso(now - $0.3 * 3600)] },
         ]
+        // Hours after midnight today.
+        let advisories: [(Double, Double)] = switch advisory { case .none: []; case .now: [(11, 21)]; case .later: [(15, 21)]; case .tomorrow: [(27, 33)] }
+        let midnight = Calendar(identifier: .gregorian).dateComponents(in: sfTimeZone, from: now).hour.map { now - (Double($0) + pastHour) * 3600 }!
+        o["marineAlerts"] = ["zone": "PZZ530", "checkedAt": Self.iso(now - 900), "alerts": advisories.map {
+            ["event": "Small Craft Advisory", "issued": Self.iso(midnight), "starts": Self.iso(midnight + $0.0 * 3600), "ends": Self.iso(midnight + $0.1 * 3600)] }]
         var quality: [String: Any] = [:]
         func sample(_ value: String, _ ago: Int, over: Bool = false) -> [String: Any] { ["value": value, "date": Self.day(ago), "over": over] }
         let samples: [[String: Any]] = switch water {

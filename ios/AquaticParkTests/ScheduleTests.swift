@@ -631,6 +631,7 @@ final class ScheduleTests: XCTestCase {
         let c = try JSONDecoder().decode(ScheduleConditions.self, from: Data(old.utf8))
         XCTAssertEqual(c.speedText, "1.2 kt")
         XCTAssertNil(c.warning)
+        XCTAssertFalse(c.showsAdvisory)
         XCTAssertEqual([c.windText, c.shortWindText], ["12 kt NW ↘", "12 kt ↘"])
         XCTAssertNil(c.beach(now: Date()).shortText())
         // Build 38 saved a warning without its day.

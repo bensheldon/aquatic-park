@@ -201,8 +201,8 @@ components:
         marineAlerts:
           type: object
           description: |
-            The National Weather Service's wind alerts for the bay around Aquatic Park, 48 hours back and as
-            far ahead as they're issued. An empty `alerts` means there were none at `checkedAt`. The section
+            The National Weather Service's small craft advisories for the bay around Aquatic Park, 48 hours
+            back and as far ahead as they're issued. An empty `alerts` means there were none at `checkedAt`. The section
             is missing, and listed in `failed`, if no fetch has worked in 48 hours. Added within v1, so older
             payloads don't have it.
           required: [zone, checkedAt, alerts]
@@ -211,12 +211,12 @@ components:
             checkedAt: { $ref: "#/components/schemas/Time" }
             alerts:
               type: array
-              description: In order of start. An alert that was canceled early ends when the API noticed.
+              description: In order of start. One that was canceled early ends when the API noticed, and one that a gale warning replaced ends when the warning starts.
               items:
                 type: object
                 required: [event, issued, starts, ends]
                 properties:
-                  event: { type: string, description: "Small Craft Advisory, Gale Warning, Storm Warning or Hurricane Force Wind Warning" }
+                  event: { type: string, description: "Small Craft Advisory" }
                   issued: { $ref: "#/components/schemas/Time" }
                   starts: { $ref: "#/components/schemas/Time" }
                   ends: { $ref: "#/components/schemas/Time" }

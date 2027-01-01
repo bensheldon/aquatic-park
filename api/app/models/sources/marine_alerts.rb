@@ -10,9 +10,10 @@ module Sources
     # api.weather.gov gives for Aquatic Park (/zones?type=marine&point=37.8085,-122.4245).
     ZONE = "PZZ530"
     URL = "https://api.weather.gov/alerts/active?zone=#{ZONE}"
-    # The alerts for wind, which v1/latest.json has. The others are stored only. A Special Marine Warning
-    # lasts about half an hour, so an hourly fetch would mostly miss it or show it too late.
-    WIND = ["Small Craft Advisory", "Gale Warning", "Storm Warning", "Hurricane Force Wind Warning"].freeze
+    # The only alert in v1/latest.json. The others are just stored.
+    ADVISORY = "Small Craft Advisory"
+    # The warnings for stronger wind, which take an advisory's place.
+    STRONGER = ["Gale Warning", "Storm Warning", "Hurricane Force Wind Warning"].freeze
 
     module_function
 
@@ -37,18 +38,32 @@ module Sources
       properties.dig("parameters", "VTEC", 0).to_s[/\A\/\w\.\w+\.(\w+\.\w+\.\w+\.\d+)\./, 1] || properties.fetch("id")
     end
 
-    # The wind alerts that were in effect after `from`, or are now or later, from the stored fetches.
-    def wind(fetches, from)
+    # The small craft advisories that were in effect after `from`, or are now or later, from the stored
+    # fetches. One stops where a stronger warning starts.
+    def advisories(fetches, from)
+      stronger = spans(fetches, STRONGER)
+      spans(fetches, [ADVISORY]).flat_map { |advisory| stronger.reduce([advisory]) { |parts, warning| parts.flat_map { without(_1, warning) } } }
+                                .select { _1["ends"] > from }.sort_by { [_1["starts"], _1["ends"]] }
+    end
+
+    # What's left of an alert before and after a warning.
+    def without(alert, warning)
+      [alert.merge("ends" => [alert["ends"], warning["starts"]].min), alert.merge("starts" => [alert["starts"], warning["ends"]].max)]
+        .select { _1["starts"] < _1["ends"] }
+    end
+
+    # When each of these alerts starts and ends.
+    def spans(fetches, events)
       times = fetches.map { _1["t"] }
       copies = fetches.flat_map { |f| f["alerts"].map { _1.merge("fetched" => f["t"]) } }
-                      .select { WIND.include?(_1["event"]) && _1["ends"] }.group_by { _1["id"] }.values
+                      .select { events.include?(_1["event"]) && _1["ends"] }.group_by { _1["id"] }.values
       copies.filter_map do |alert|
         last = alert.last
         # An alert that a later fetch didn't have was over by then, or canceled.
         ends = [last["ends"], times.find { _1 > last["fetched"] }].compact.min
         starts = starts(alert)
-        last.slice("event", "issued").merge("starts" => starts, "ends" => ends) if starts < ends && ends > from
-      end.sort_by { [_1["starts"], _1["ends"]] }
+        last.slice("event", "issued").merge("starts" => starts, "ends" => ends) if starts < ends
+      end
     end
 
     # Once an alert is in effect, each update says it starts when the update was issued. So this is the
