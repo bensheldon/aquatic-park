@@ -25,6 +25,8 @@ struct Glance: Equatable {
     var windKt: Int?
     /// Where the wind comes from, as a compass point ("WNW").
     var windFrom: String?
+    /// A small craft advisory is in effect at `time`. Only Live Activities show it.
+    var advisory = false
     var rainChance: Int?
     /// The US Air Quality Index, modeled.
     var aqi: Int?
@@ -78,6 +80,7 @@ struct Glance: Equatable {
         airTempF = covered(f.tempF)
         aqi = covered(f.airQuality).map { Int($0.rounded()) }
         windKt = covered(f.windMph).map(Parsers.knots)
+        advisory = f.advisories?.contains { $0.isInEffect(at: time) } ?? false
         rainChance = covered(f.rainPct).map { Int($0.rounded()) }
         if let hour = f.hours?.last(where: { $0.t <= time }), time.timeIntervalSince(hour.t) <= 3600 {
             windFrom = hour.wind.split(separator: " ").first.map(String.init).flatMap { Parsers.compassDegrees($0) == nil ? nil : $0 }

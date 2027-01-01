@@ -12,6 +12,7 @@ struct ConditionsSummary: Equatable {
         /// Cloud cover, in percent.
         var skyCover: [Point] = []
         var windMph: [Point] = []
+        var advisories: [SmallCraftAdvisory] = []
         var airQuality: [Point] = []
         var waterTempHistory: [Point] = []
         var citySamples: [CitySample] = []
@@ -47,7 +48,7 @@ struct ConditionsSummary: Equatable {
             Self.warningText(d, time),
             Self.currentText(d, time),
             [Self.waterTempText(d, time), Self.airTempText(d, time)].compactMap { $0 }.joined(separator: " "),
-            Self.windText(d, time),
+            [Self.windText(d, time), Self.advisoryText(d, time)].compactMap { $0 }.joined(separator: " "),
             [Self.skyText(d, time), Self.cloudText(d, time)].compactMap { $0 }.joined(separator: " "),
             [Self.qualityText(d, time), Self.aqiText(d, time)].compactMap { $0 }.joined(separator: " "),
         ].compactMap { $0 }.filter { !$0.isEmpty }
@@ -133,6 +134,15 @@ struct ConditionsSummary: Equatable {
         let then = change.v * ktPerMph
         let verb = then > now ? "build" : "ease"
         return "Wind is \(knots(now))\(out) until \(when(change.t, from: time)), when it will \(verb) to \(knots(then))."
+    }
+
+    /// "Small craft advisory until 9:00 pm.", or "Small craft advisory from tomorrow at 3:00 am until 9:00 am."
+    static func advisoryText(_ d: Inputs, _ time: Date) -> String? {
+        guard let a = SmallCraftAdvisory.shown(d.advisories, at: time) else { return nil }
+        if a.isInEffect(at: time) { return "\(SmallCraftAdvisory.name) until \(when(a.ends, from: time))." }
+        // The end's day only when it isn't the start's.
+        let until = day(a.ends, from: a.starts) == "today" ? clock(a.ends) : when(a.ends, from: time)
+        return "\(SmallCraftAdvisory.name) from \(when(a.starts, from: time)) until \(until)."
     }
 
     /// The nearest of eight arrows for a direction in degrees (0 is north, up).
@@ -253,7 +263,7 @@ struct ConditionsSummary: Equatable {
 extension ConditionsSummary.Inputs {
     @MainActor init(_ s: DashboardStore) {
         self.init(current: s.current, currentEvents: s.currentEvents, hours: s.hours, tempF: s.tempF, rainPct: s.rainPct, skyCover: s.skyCover,
-                  windMph: s.windMph, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
+                  windMph: s.windMph, advisories: s.advisories, airQuality: s.airQuality, waterTempHistory: s.waterTempHistory,
                   citySamples: s.citySamples.isEmpty ? (s.citySample.map { [$0] } ?? []) : s.citySamples,
                   surfrider: s.surfrider,
                   cityStatus: s.cityStatus, cityStatusDate: s.cityStatusDate)

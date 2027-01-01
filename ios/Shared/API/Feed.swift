@@ -6,6 +6,7 @@ struct ParsedFeeds: Sendable {
     var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
     var cityStatus: String?, cityStatusDate: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
+    var advisories: [SmallCraftAdvisory]?
     var sources: [ProviderSource]?
     /// Set by the app, not the API: see `DashboardStore.updatedAt`.
     var updatedAt: Date?

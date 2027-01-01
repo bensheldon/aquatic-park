@@ -73,6 +73,7 @@ struct Picture {
             case "water": p.sample.water = try pick("water", value, Sample.Water.self)
             case "beach": p.sample.beach = try pick("beach", value, Sample.Beach.self)
             case "air": p.sample.air = try pick("air", value, Sample.Air.self)
+            case "advisory": p.sample.advisory = try pick("advisory", value, Sample.Advisory.self)
             case "data": p.sample.data = try pick("data", value, Sample.Data.self)
             case "scrub":
                 guard let hours = Double(value) else { throw BadChange(message: "scrub is a number of hours, such as 6.") }
@@ -81,7 +82,7 @@ struct Picture {
             case "days":
                 p.swimDays = Set(value.split(separator: ",").compactMap { Int($0) }.filter { (1...7).contains($0) })
                 if p.swimDays.isEmpty { throw BadChange(message: "days are numbers from 1 (Sunday) to 7, such as 2,4,6.") }
-            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, data, scrub, name or days.")
+            default: throw BadChange(message: "Can't change \(change). Use current, water, beach, air, advisory, data, scrub, name or days.")
             }
         }
         return p
@@ -142,6 +143,14 @@ struct Picture {
         .init("S48", "Weather and water, same-day samples, Surfrider's higher", .largePhone, .screen(.water), Sample(water: .sameDay)),
         .init("S49", "Schedule, same-day samples, Surfrider's higher", .largePhone, .screen(.schedule), Sample(water: .sameDay)),
         .init("S50", "Live, same-day samples, Surfrider's higher", .largePhone, .screen(.live), Sample(water: .sameDay)),
+        .init("S77", "Live, small craft advisory", .largePhone, .screen(.live), Sample(advisory: .now)),
+        .init("S78", "Live summary, small craft advisory later, small iPhone", .smallPhone, .screen(.liveSummary), Sample(advisory: .later)),
+        .init("S79", "Live summary, small craft advisory tomorrow", .largePhone, .screen(.liveSummary), Sample(advisory: .tomorrow)),
+        .init("S80", "Weather and water, small craft advisory", .largePhone, .screen(.water), Sample(advisory: .now)),
+        .init("S81", "Weather and water, small craft advisory later", .largePhone, .screen(.water), Sample(advisory: .later)),
+        .init("S82", "Weather and water, small craft advisory tomorrow, small iPhone", .smallPhone, .screen(.water), Sample(advisory: .tomorrow)),
+        .init("S83", "Weather and water, small craft advisory and posted, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted, advisory: .now)),
+        .init("S84", "Weather and water, small craft advisory and posted, scrubbed ahead, small iPhone", .smallPhone, .screen(.water), Sample(beach: .posted, advisory: .tomorrow), scrub: 6),
 
         // iPad and iPhone Duo screens
         .init("S51", "Live, iPad mini", .iPadMini, .screen(.live)),
@@ -171,6 +180,10 @@ struct Picture {
         .init("S75", "Schedule, no editor open, iPad mini", .iPadMini, .screen(.schedule)),
         // The longest current label in the tab bar.
         .init("S76", "Live, max flood, iPad mini", .iPadMini, .screen(.live), Sample(current: .maxFlood)),
+        .init("S85", "Current, small craft advisory, iPad mini", .iPadMini, .screen(.current), Sample(advisory: .now)),
+        .init("S86", "Weather and water, small craft advisory and sewage discharge, iPad mini, rotated", .iPadMiniRotated, .screen(.water), Sample(beach: .discharge, advisory: .now)),
+        .init("S87", "Current, small craft advisory tomorrow and posted, open iPhone Duo", .duo, .screen(.current), Sample(beach: .posted, advisory: .tomorrow)),
+        .init("S88", "Weather and water, small craft advisory, iPad mini", .iPadMini, .screen(.water), Sample(advisory: .now)),
 
         // Home screen widgets
         .init("W1", "Small widget, building ebb", .largePhone, .home(.small)),
@@ -252,6 +265,10 @@ struct Picture {
         .init("A11", "Dynamic Island, now", .largePhone, .activity(.expanded, .now)),
         .init("A12", "Dynamic Island, scheduled", .largePhone, .activity(.expanded, .scheduled)),
         .init("A13", "Dynamic Island, now, sewage discharge", .largePhone, .activity(.expanded, .now), Sample(beach: .discharge)),
+        .init("A14", "Lock screen, now, small craft advisory", .largePhone, .activity(.lockScreen, .now), Sample(advisory: .now)),
+        .init("A15", "Lock screen, scheduled, small craft advisory, small iPhone", .smallPhone, .activity(.lockScreen, .scheduled), Sample(advisory: .now)),
+        .init("A16", "Lock screen, now, small craft advisory and sewage discharge", .largePhone, .activity(.lockScreen, .now), Sample(beach: .discharge, advisory: .now)),
+        .init("A17", "Dynamic Island, now, small craft advisory", .largePhone, .activity(.expanded, .now), Sample(advisory: .now)),
 
         // Watch app
         .init("P1", "Current page, building ebb, 45 mm", .watch45, .watchPage(0)),

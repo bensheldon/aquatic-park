@@ -28,6 +28,18 @@ RSpec.describe "v1 API" do
       expect(response.parsed_body.keys).to include("current", "tide", "waterTemp", "quality", "weather", "webcam")
     end
 
+    it "tells no marine alerts from a failed fetch" do
+      get "/v1/latest.json"
+      expect(response.parsed_body["marineAlerts"]).to eq("zone" => "PZZ530", "checkedAt" => fixture_manifest["fetchedAt"], "alerts" => [])
+
+      store(fixture_raw.except("nws-marine-alerts"), errors: { "nws-marine-alerts" => "503" })
+      get "/v1/latest.json"
+      expect(response).to conform_schema(200)
+      expect(response.parsed_body).not_to have_key("marineAlerts")
+      expect(response.parsed_body).to include("weather", "current")
+      expect(response.parsed_body["failed"]).to include(include("feed" => "marineAlerts"), include("source" => "nws-marine-alerts"))
+    end
+
     it "lists every source with its fetched at, the last successful fetch" do
       allow(Sources).to receive(:status) { |name| { "source" => name, "lastSuccess" => (fixture_manifest["fetchedAt"] unless name == "nws-grid"),
                                                      "lastError" => { "at" => fixture_manifest["fetchedAt"], "message" => "503" } } }

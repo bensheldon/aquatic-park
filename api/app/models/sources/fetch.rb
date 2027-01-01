@@ -67,6 +67,7 @@ module Sources
     "nws-hourly" => ["NWS hourly forecast", "National Weather Service", "Hourly forecast, MTR 85,107", "Sky, temperature and wind each hour"],
     "nws-grid" => ["NWS forecast details", "National Weather Service", "Gridpoint forecast data, MTR 85,107", "Temperature, rain chance, wind, cloud cover"],
     "nws-observations" => ["NWS air temperature", "National Weather Service", "Observations, SFOC1", "Air temperature up to now"],
+    "nws-marine-alerts" => ["NWS marine alerts", "National Weather Service", "Active alerts, marine zone PZZ530", "Small craft advisories"],
     "datasf-entero" => ["SFPUC water quality", "DataSF", "Dataset v3fv-x3ux, BAY#211_SL", "The city's bacteria samples"],
     "bwtf-replay" => ["Surfrider beach status", "Surfrider SF", "bwtf-sf.vercel.app", "The city's beach warnings. National Park Service closures may not appear."],
     "bwtf-surfrider" => ["Surfrider water quality", "Surfrider SF", "bwtf-sf.vercel.app", "Surfrider's bacteria sample"],
@@ -77,7 +78,7 @@ module Sources
 
   def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality]
+       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality nws-marine-alerts]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -102,7 +103,8 @@ module Sources
       "datasf-entero" => -> { get(datasf_url(5)) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
       "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) },
-      "open-meteo-air-quality" => -> { get(AIR_QUALITY) }
+      "open-meteo-air-quality" => -> { get(AIR_QUALITY) },
+      MarineAlerts::NAME => -> { get(MarineAlerts::URL) }
     }
     sources[Spotter::NAME] = -> { Spotter.fetch(now) } if Spotter.due?(now)
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)

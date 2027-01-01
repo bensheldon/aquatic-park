@@ -1,0 +1,425 @@
+{
+  "@context": [
+    "https://geojson.org/geojson-ld/geojson-context.jsonld",
+    {
+      "@version": "1.1",
+      "wx": "https://api.weather.gov/ontology#",
+      "@vocab": "https://api.weather.gov/ontology#"
+    }
+  ],
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.1",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.1",
+        "@type": "wx:Alert",
+        "id": "urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.1",
+        "areaDesc": "San Pablo Bay, Suisun Bay, the West Delta and  the San Francisco Bay north of the Bay Bridge",
+        "geocode": {
+          "SAME": [
+            "057530"
+          ],
+          "UGC": [
+            "PZZ530"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530"
+        ],
+        "references": [
+          {
+            "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.1",
+            "identifier": "urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.1",
+            "sender": "w-nws.webmaster@noaa.gov",
+            "sent": "2026-12-28T09:02:00-08:00"
+          }
+        ],
+        "sent": "2026-12-28T14:43:00-08:00",
+        "effective": "2026-12-28T14:43:00-08:00",
+        "onset": "2026-12-28T14:43:00-08:00",
+        "expires": "2026-12-28T22:45:00-08:00",
+        "ends": "2026-12-28T15:00:00-08:00",
+        "status": "Actual",
+        "messageType": "Update",
+        "category": "Met",
+        "severity": "Minor",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Small Craft Advisory",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS San Francisco CA",
+        "headline": "Small Craft Advisory issued December 28 at 2:43PM PST until December 28 at 3:00PM PST by NWS San Francisco CA",
+        "description": "* WHAT...For the Small Craft Advisory, south winds 5 to 15 kt\nand choppy waters expected. For the Gale Warning, south winds\n20 to 30 kt with gusts up to 40 kt and very rough waters\nexpected. For the Storm Warning, south winds 25 to 35 kt with\ngusts up to 50 kt and extremely rough waters expected.\n\n* WHERE...San Pablo Bay, Suisun Bay, the West Delta and the San\nFrancisco Bay north of the Bay Bridge.\n\n* WHEN...For the Small Craft Advisory, from 3 AM to 9 AM PST\nTuesday. For the Gale Warning, from 9 AM to 3 PM PST Tuesday.\nFor the Storm Warning, from 3 PM Tuesday to 3 AM PST Wednesday.\n\n* IMPACTS...Storm force winds and hazardous seas will capsize or\ndamage vessels and reduce visibility.",
+        "instruction": "Mariners should remain in port, alter course, and/or secure the\nvessel for severe conditions.",
+        "response": "Avoid",
+        "note": null,
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWMTR"
+          ],
+          "WMOidentifier": [
+            "WHUS76 KMTR 282243"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT FROM 3 AM TO 9 AM PST TUESDAY... ...GALE WARNING IN EFFECT FROM 9 AM TO 3 PM PST TUESDAY... ...STORM WARNING IN EFFECT FROM 3 PM TUESDAY TO 3 AM PST WEDNESDAY... ...SMALL CRAFT ADVISORY WILL EXPIRE AT 3 PM PST THIS AFTERNOON"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.EXP.KMTR.SC.Y.0155.000000T0000Z-261228T2300Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-28T15:00:00-08:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.f0a8fa5172d529eda204077df5ea2f01f9ede77b.005.1,2026-12-28T02:04:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.463a675d8624ce85c9ba2452f490e712e3db10d5.009.1,2026-12-27T21:37:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.f7fc4c119cac0f2ada36d637c004626e66e77b17.010.1,2026-12-27T14:29:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.d418e051fefc843cc4a743c27f4a4e3f5f5e9399.009.1,2026-12-27T08:48:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.0c75ab337b422968c272f7d008abf1f7ed4e6570.002.1,2026-12-27T02:06:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.94887ec1eab981d56f9d6733a7ef9fb8cf815534.005.1,2026-12-26T14:42:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.7a70d3796be5650cf292fcf8b8d051cb4d124b49.005.2,2026-12-26T08:51:00-08:00"
+          ]
+        },
+        "scope": "Public",
+        "code": "IPAWSv1.0",
+        "language": "en-US",
+        "web": "http://www.weather.gov",
+        "eventCode": {
+          "SAME": [
+            "NWS"
+          ],
+          "NationalWeatherService": [
+            "SCY"
+          ]
+        }
+      }
+    },
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.4",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.4",
+        "@type": "wx:Alert",
+        "id": "urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.4",
+        "areaDesc": "San Pablo Bay, Suisun Bay, the West Delta and  the San Francisco Bay north of the Bay Bridge",
+        "geocode": {
+          "SAME": [
+            "057530"
+          ],
+          "UGC": [
+            "PZZ530"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530"
+        ],
+        "references": [],
+        "sent": "2026-12-28T14:43:00-08:00",
+        "effective": "2026-12-28T14:43:00-08:00",
+        "onset": "2026-12-29T15:00:00-08:00",
+        "expires": "2026-12-28T22:45:00-08:00",
+        "ends": "2026-12-30T03:00:00-08:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Severe",
+        "certainty": "Observed",
+        "urgency": "Immediate",
+        "event": "Storm Warning",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS San Francisco CA",
+        "headline": "Storm Warning issued December 28 at 2:43PM PST until December 30 at 3:00AM PST by NWS San Francisco CA",
+        "description": "* WHAT...For the Small Craft Advisory, south winds 5 to 15 kt\nand choppy waters expected. For the Gale Warning, south winds\n20 to 30 kt with gusts up to 40 kt and very rough waters\nexpected. For the Storm Warning, south winds 25 to 35 kt with\ngusts up to 50 kt and extremely rough waters expected.\n\n* WHERE...San Pablo Bay, Suisun Bay, the West Delta and the San\nFrancisco Bay north of the Bay Bridge.\n\n* WHEN...For the Small Craft Advisory, from 3 AM to 9 AM PST\nTuesday. For the Gale Warning, from 9 AM to 3 PM PST Tuesday.\nFor the Storm Warning, from 3 PM Tuesday to 3 AM PST Wednesday.\n\n* IMPACTS...Storm force winds and hazardous seas will capsize or\ndamage vessels and reduce visibility.",
+        "instruction": "Mariners should remain in port, alter course, and/or secure the\nvessel for severe conditions.",
+        "response": "Avoid",
+        "note": null,
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWMTR"
+          ],
+          "WMOidentifier": [
+            "WHUS76 KMTR 282243"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT FROM 3 AM TO 9 AM PST TUESDAY... ...GALE WARNING IN EFFECT FROM 9 AM TO 3 PM PST TUESDAY... ...STORM WARNING IN EFFECT FROM 3 PM TUESDAY TO 3 AM PST WEDNESDAY... ...SMALL CRAFT ADVISORY WILL EXPIRE AT 3 PM PST THIS AFTERNOON"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.NEW.KMTR.SR.W.0002.261229T2300Z-261230T1100Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-30T03:00:00-08:00"
+          ]
+        },
+        "scope": "Public",
+        "code": "IPAWSv1.0",
+        "language": "en-US",
+        "web": "http://www.weather.gov",
+        "eventCode": {
+          "SAME": [
+            "NWS"
+          ],
+          "NationalWeatherService": [
+            "SRW"
+          ]
+        }
+      }
+    },
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.2",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.2",
+        "@type": "wx:Alert",
+        "id": "urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.2",
+        "areaDesc": "San Pablo Bay, Suisun Bay, the West Delta and  the San Francisco Bay north of the Bay Bridge",
+        "geocode": {
+          "SAME": [
+            "057530"
+          ],
+          "UGC": [
+            "PZZ530"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530"
+        ],
+        "references": [
+          {
+            "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.2",
+            "identifier": "urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.2",
+            "sender": "w-nws.webmaster@noaa.gov",
+            "sent": "2026-12-28T09:02:00-08:00"
+          }
+        ],
+        "sent": "2026-12-28T14:43:00-08:00",
+        "effective": "2026-12-28T14:43:00-08:00",
+        "onset": "2026-12-29T03:00:00-08:00",
+        "expires": "2026-12-28T22:45:00-08:00",
+        "ends": "2026-12-29T09:00:00-08:00",
+        "status": "Actual",
+        "messageType": "Update",
+        "category": "Met",
+        "severity": "Minor",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Small Craft Advisory",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS San Francisco CA",
+        "headline": "Small Craft Advisory issued December 28 at 2:43PM PST until December 29 at 9:00AM PST by NWS San Francisco CA",
+        "description": "* WHAT...For the Small Craft Advisory, south winds 5 to 15 kt\nand choppy waters expected. For the Gale Warning, south winds\n20 to 30 kt with gusts up to 40 kt and very rough waters\nexpected. For the Storm Warning, south winds 25 to 35 kt with\ngusts up to 50 kt and extremely rough waters expected.\n\n* WHERE...San Pablo Bay, Suisun Bay, the West Delta and the San\nFrancisco Bay north of the Bay Bridge.\n\n* WHEN...For the Small Craft Advisory, from 3 AM to 9 AM PST\nTuesday. For the Gale Warning, from 9 AM to 3 PM PST Tuesday.\nFor the Storm Warning, from 3 PM Tuesday to 3 AM PST Wednesday.\n\n* IMPACTS...Storm force winds and hazardous seas will capsize or\ndamage vessels and reduce visibility.",
+        "instruction": "Mariners should remain in port, alter course, and/or secure the\nvessel for severe conditions.",
+        "response": "Avoid",
+        "note": null,
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWMTR"
+          ],
+          "WMOidentifier": [
+            "WHUS76 KMTR 282243"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT FROM 3 AM TO 9 AM PST TUESDAY... ...GALE WARNING IN EFFECT FROM 9 AM TO 3 PM PST TUESDAY... ...STORM WARNING IN EFFECT FROM 3 PM TUESDAY TO 3 AM PST WEDNESDAY... ...SMALL CRAFT ADVISORY WILL EXPIRE AT 3 PM PST THIS AFTERNOON"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.CON.KMTR.SC.Y.0157.261229T1100Z-261229T1700Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-29T09:00:00-08:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.f0a8fa5172d529eda204077df5ea2f01f9ede77b.005.2,2026-12-28T02:04:00-08:00"
+          ]
+        },
+        "scope": "Public",
+        "code": "IPAWSv1.0",
+        "language": "en-US",
+        "web": "http://www.weather.gov",
+        "eventCode": {
+          "SAME": [
+            "NWS"
+          ],
+          "NationalWeatherService": [
+            "SCY"
+          ]
+        }
+      }
+    },
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.3",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.3",
+        "@type": "wx:Alert",
+        "id": "urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.3",
+        "areaDesc": "San Pablo Bay, Suisun Bay, the West Delta and  the San Francisco Bay north of the Bay Bridge",
+        "geocode": {
+          "SAME": [
+            "057530"
+          ],
+          "UGC": [
+            "PZZ530"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530"
+        ],
+        "references": [
+          {
+            "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.3",
+            "identifier": "urn:oid:2.49.0.1.840.0.da61d6780afdeeb56fc4318f79e0e9e7d48a079e.005.3",
+            "sender": "w-nws.webmaster@noaa.gov",
+            "sent": "2026-12-28T09:02:00-08:00"
+          }
+        ],
+        "sent": "2026-12-28T14:43:00-08:00",
+        "effective": "2026-12-28T14:43:00-08:00",
+        "onset": "2026-12-29T09:00:00-08:00",
+        "expires": "2026-12-28T14:58:13-08:00",
+        "ends": "2026-12-29T21:00:00-08:00",
+        "status": "Actual",
+        "messageType": "Cancel",
+        "category": "Met",
+        "severity": "Moderate",
+        "certainty": "Observed",
+        "urgency": "Past",
+        "event": "Gale Watch",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS San Francisco CA",
+        "headline": "The Gale Watch has been replaced. Please see the latest information from NWS San Francisco CA on this developing situation.",
+        "description": "The Gale Watch has been replaced. Please see the latest information from NWS San Francisco CA on this developing situation.",
+        "instruction": "Mariners should remain in port, alter course, and/or secure the\nvessel for severe conditions.",
+        "response": "Monitor",
+        "note": null,
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWMTR"
+          ],
+          "WMOidentifier": [
+            "WHUS76 KMTR 282243"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT FROM 3 AM TO 9 AM PST TUESDAY... ...GALE WARNING IN EFFECT FROM 9 AM TO 3 PM PST TUESDAY... ...STORM WARNING IN EFFECT FROM 3 PM TUESDAY TO 3 AM PST WEDNESDAY... ...SMALL CRAFT ADVISORY WILL EXPIRE AT 3 PM PST THIS AFTERNOON"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.UPG.KMTR.GL.A.0013.261229T1700Z-261230T0500Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-29T21:00:00-08:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.f0a8fa5172d529eda204077df5ea2f01f9ede77b.005.3,2026-12-28T02:04:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.463a675d8624ce85c9ba2452f490e712e3db10d5.009.2,2026-12-27T21:37:00-08:00"
+          ]
+        },
+        "scope": "Public",
+        "code": "IPAWSv1.0",
+        "language": "en-US",
+        "web": "http://www.weather.gov",
+        "eventCode": {
+          "SAME": [
+            "NWS"
+          ],
+          "NationalWeatherService": [
+            "GLA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.5",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.5",
+        "@type": "wx:Alert",
+        "id": "urn:oid:2.49.0.1.840.0.71abba51227cd1cf239e7fedcd37c0c0a38efff9.003.5",
+        "areaDesc": "San Pablo Bay, Suisun Bay, the West Delta and  the San Francisco Bay north of the Bay Bridge",
+        "geocode": {
+          "SAME": [
+            "057530"
+          ],
+          "UGC": [
+            "PZZ530"
+          ]
+        },
+        "affectedZones": [
+          "https://api.weather.gov/zones/forecast/PZZ530"
+        ],
+        "references": [],
+        "sent": "2026-12-28T14:43:00-08:00",
+        "effective": "2026-12-28T14:43:00-08:00",
+        "onset": "2026-12-29T09:00:00-08:00",
+        "expires": "2026-12-28T22:45:00-08:00",
+        "ends": "2026-12-29T15:00:00-08:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Moderate",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Gale Warning",
+        "sender": "w-nws.webmaster@noaa.gov",
+        "senderName": "NWS San Francisco CA",
+        "headline": "Gale Warning issued December 28 at 2:43PM PST until December 29 at 3:00PM PST by NWS San Francisco CA",
+        "description": "* WHAT...For the Small Craft Advisory, south winds 5 to 15 kt\nand choppy waters expected. For the Gale Warning, south winds\n20 to 30 kt with gusts up to 40 kt and very rough waters\nexpected. For the Storm Warning, south winds 25 to 35 kt with\ngusts up to 50 kt and extremely rough waters expected.\n\n* WHERE...San Pablo Bay, Suisun Bay, the West Delta and the San\nFrancisco Bay north of the Bay Bridge.\n\n* WHEN...For the Small Craft Advisory, from 3 AM to 9 AM PST\nTuesday. For the Gale Warning, from 9 AM to 3 PM PST Tuesday.\nFor the Storm Warning, from 3 PM Tuesday to 3 AM PST Wednesday.\n\n* IMPACTS...Storm force winds and hazardous seas will capsize or\ndamage vessels and reduce visibility.",
+        "instruction": "Mariners should remain in port, alter course, and/or secure the\nvessel for severe conditions.",
+        "response": "Avoid",
+        "note": null,
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWMTR"
+          ],
+          "WMOidentifier": [
+            "WHUS76 KMTR 282243"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT FROM 3 AM TO 9 AM PST TUESDAY... ...GALE WARNING IN EFFECT FROM 9 AM TO 3 PM PST TUESDAY... ...STORM WARNING IN EFFECT FROM 3 PM TUESDAY TO 3 AM PST WEDNESDAY... ...SMALL CRAFT ADVISORY WILL EXPIRE AT 3 PM PST THIS AFTERNOON"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.NEW.KMTR.GL.W.0044.261229T1700Z-261229T2300Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-29T15:00:00-08:00"
+          ]
+        },
+        "scope": "Public",
+        "code": "IPAWSv1.0",
+        "language": "en-US",
+        "web": "http://www.weather.gov",
+        "eventCode": {
+          "SAME": [
+            "NWS"
+          ],
+          "NationalWeatherService": [
+            "GLW"
+          ]
+        }
+      }
+    }
+  ],
+  "title": "Current watches, warnings, and advisories for PZZ530",
+  "updated": "2026-12-28T22:55:00+00:00"
+}

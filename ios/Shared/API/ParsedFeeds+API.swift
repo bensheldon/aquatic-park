@@ -66,6 +66,13 @@ extension ParsedFeeds {
             waterTempWhere = wt["name"] as? String
             waterTempHistory = points(wt["history"])
         }
+        if let m = o["marineAlerts"] as? [String: Any] {
+            advisories = (m["alerts"] as? [[String: Any]])?.compactMap { a in
+                guard a["event"] as? String == "Small Craft Advisory", let starts = (a["starts"] as? String).flatMap(Parsers.isoTime),
+                      let ends = (a["ends"] as? String).flatMap(Parsers.isoTime) else { return nil }
+                return SmallCraftAdvisory(starts: starts, ends: ends)
+            }
+        }
         streamID = (o["webcam"] as? [String: Any])?["youtubeId"] as? String
         sources = (o["sources"] as? [[String: Any]])?.compactMap { s in
             guard let name = s["name"] as? String, let display = s["displayName"] as? String else { return nil }
