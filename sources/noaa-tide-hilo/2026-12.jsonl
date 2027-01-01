@@ -72,5 +72,5 @@
 {"series":"hilo","t":"2026-12-30T19:20:00Z","type":"L","v":1.619,"kind":"prediction","issued":"2027-01-01T07:56:10Z"}
 {"series":"hilo","t":"2026-12-31T01:06:00Z","type":"H","v":4.219,"kind":"prediction","issued":"2027-01-01T12:55:56Z"}
 {"series":"hilo","t":"2026-12-31T06:42:00Z","type":"L","v":1.349,"kind":"prediction","issued":"2027-01-01T18:55:52Z"}
-{"series":"hilo","t":"2026-12-31T13:48:00Z","type":"H","v":6.061,"kind":"prediction","issued":"2027-01-01T22:55:52Z"}
-{"series":"hilo","t":"2026-12-31T20:32:00Z","type":"L","v":1.097,"kind":"prediction","issued":"2027-01-01T22:55:52Z"}
+{"series":"hilo","t":"2026-12-31T13:48:00Z","type":"H","v":6.061,"kind":"prediction","issued":"2027-01-01T23:55:53Z"}
+{"series":"hilo","t":"2026-12-31T20:32:00Z","type":"L","v":1.097,"kind":"prediction","issued":"2027-01-01T23:55:53Z"}
