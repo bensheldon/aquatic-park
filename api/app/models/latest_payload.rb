@@ -41,6 +41,7 @@ class LatestPayload
       "waterTemp" => -> { water_temp },
       "quality" => -> { quality },
       "weather" => -> { weather },
+      "marineAlerts" => -> { marine_alerts },
       "webcam" => -> { Sources::Fetch.webcam(Array(@series.dig("serc-embed", "stream")).last&.dig("youtubeId")) }
     }.transform_values { |build| build.call rescue $! }
   end
@@ -85,6 +86,15 @@ class LatestPayload
       "skyCover" => points("nws-grid", "skyCover", "v"),
       # Modeled, from Open-Meteo; left out if that source has no data, without failing the section.
       "airQuality" => (points("open-meteo-air-quality", "usAqi", "v") rescue nil) }.compact
+  end
+
+  # An empty list means the last fetch that worked, at "checkedAt", found none. Until one has worked, the
+  # section fails.
+  def marine_alerts
+    fetches = points(Sources::MarineAlerts::NAME, "alerts", "alerts")
+    raise "no marine alerts fetched in 48 hours" if fetches.empty?
+    { "zone" => Sources::MarineAlerts::ZONE, "checkedAt" => fetches.last["t"],
+      "alerts" => Sources::MarineAlerts.wind(fetches, (@now - PAST).utc.iso8601) }
   end
 
   # Water quality is dated samples; the newest come first, as before.

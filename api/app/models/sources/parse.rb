@@ -56,6 +56,8 @@ module Sources
     when "serc-embed"
       id = body[%r{youtube\.com/embed/([A-Za-z0-9_-]{11})}, 1] or raise "no YouTube ID in SERC's embed"
       { "stream" => mark([{ "t" => fetched, "youtubeId" => id }], "measured") }
+    when MarineAlerts::NAME
+      MarineAlerts.parse(body, fetched_at)
     when Spotter::NAME
       Spotter.parse(body)
     when "noaa-bay-currents"

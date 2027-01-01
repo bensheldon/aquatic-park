@@ -59,6 +59,7 @@ module Sources
 
   # What each source is, for people: the name the app shows, who provides it, what the provider calls
   # it, and what the app uses it for. Published in v1/latest.json's "sources".
+  # Installed apps list these, so nws-marine-alerts is left out until an app shows the alerts.
   INFO = {
     "noaa-tide-hilo" => ["NOAA tide predictions", "NOAA CO-OPS", "Tide Predictions, 9414305 North Point, Pier 41", "High and low tide times"],
     "noaa-current-curve" => ["NOAA current predictions", "NOAA CO-OPS", "Current Predictions, SFB1204 Alcatraz Island, southwest of", "The current's speed through the day"],
@@ -77,7 +78,7 @@ module Sources
 
   def source_names
     %w[noaa-tide-hilo noaa-current-curve noaa-current-events nws-hourly nws-grid nws-observations bwtf-replay
-       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality]
+       bwtf-surfrider datasf-entero serc-embed noaa-sfbofs-water-temp open-meteo-air-quality nws-marine-alerts]
   end
 
   # Every source, fetched in parallel. Values are response bodies (String) or the Exception.
@@ -102,7 +103,8 @@ module Sources
       "datasf-entero" => -> { get(datasf_url(5)) },
       "serc-embed" => -> { get(STREAM_LOOKUP, accept: "text/html") },
       "noaa-sfbofs-water-temp" => -> { fetch_sfbofs_water_temp(now) },
-      "open-meteo-air-quality" => -> { get(AIR_QUALITY) }
+      "open-meteo-air-quality" => -> { get(AIR_QUALITY) },
+      MarineAlerts::NAME => -> { get(MarineAlerts::URL) }
     }
     sources[Spotter::NAME] = -> { Spotter.fetch(now) } if Spotter.due?(now)
     sources.to_h { |name, fetch| [name, Thread.new { fetch.call rescue $! }] }.transform_values(&:value)
