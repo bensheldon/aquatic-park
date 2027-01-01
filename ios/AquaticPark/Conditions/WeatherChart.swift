@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Weather over `range`: daylight shading (day, civil and nautical twilight, night),
 /// cloud cover hanging from the top, fog haze, a bar along the top for a small craft advisory,
-/// sky icons every 3 hours, rain bars, temperature and dashed wind, plus the scrub marker.
+/// sky icons every 3 hours, rain bars, temperature, and dashed wind with a
+/// band up to its gusts, plus the scrub marker.
 struct WeatherChart: View {
     let tempF: [Point]
     let rainPct: [Point]
     let windMph: [Point]
+    var gustMph: [Point] = []
     var skyCover: [Point] = []
     var advisories: [SmallCraftAdvisory] = []
     var hours: [HourForecast] = []
@@ -73,8 +75,18 @@ struct WeatherChart: View {
         let lowest = temps.min() ?? 0, highest = temps.max() ?? 0, pad = max(2, (highest - lowest) * 0.15)
         let lo = lowest - pad, hi = highest + pad
         func y(_ v: Double) -> CGFloat { bottom - (bottom - top) * CGFloat((v - lo) / (hi - lo)) }
-        let maxMph = max(15, (windMph.map(\.v).max() ?? 0) * 1.15)
+        let maxMph = WindGust.chartTop(wind: windMph, gusts: gustMph)
         func wy(_ v: Double) -> CGFloat { bottom - (bottom - top) * 0.85 * CGFloat(v / maxMph) }
+
+        // The gusts go under every line and label, so the band needs no gaps.
+        for band in WindGust.bands(gustMph, wind: windMph) {
+            let hours = band.filter { axis.contains($0.t) }
+            guard hours.count >= 2 else { continue }
+            var path = Path()
+            path.addLines(hours.map { CGPoint(x: axis.x($0.t), y: wy($0.gust)) } + hours.reversed().map { CGPoint(x: axis.x($0.t), y: wy($0.wind)) })
+            path.closeSubpath()
+            ctx.fill(path, with: .color(Palette.wind.opacity(0.28)))
+        }
 
         // The axis labels come first, because every line leaves a gap where it would cross one.
         var lines = ctx

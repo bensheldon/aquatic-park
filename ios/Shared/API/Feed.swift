@@ -3,7 +3,7 @@ import Foundation
 /// Every feed parsed; nil where a feed failed (its old data is kept).
 struct ParsedFeeds: Sendable {
     var tideHiLo: [Event]?, tide: [Point]?, current: [Point]?, currentEvents: [Event]?
-    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
+    var hours: [HourForecast]?, tempF: [Point]?, rainPct: [Point]?, windMph: [Point]?, gustMph: [Point]?, skyCover: [Point]?, airQuality: [Point]?
     var cityStatus: String?, cityStatusDate: String?, citySample: CitySample?, citySamples: [CitySample]?, surfrider: SurfriderSample?, streamID: String?
     var waterTempF: Double?, waterTempWhere: String?, waterTempHistory: [Point]?
     var advisories: [SmallCraftAdvisory]?

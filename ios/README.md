@@ -6,7 +6,7 @@ A native SwiftUI app with five tabs (Live, Current, Weather and water, Bay, Sche
 - **Tide** at North Point, Pier 41 (NOAA 9414305): a cosine curve between highs and lows, 12 h back to 36 h ahead, with a now line.
 - **Current** southwest of Alcatraz Island (NOAA SFB1204, 2 ft deep, 1.1 km from the cove): drawn vertically like the photo frame's sidebar: time runs top to bottom, ebb extends left in green and flood right in blue, with peak speeds and slack times.
 - **Water**: temperature (Fort Point, falling back to Alameda), the city's posting status and weekly enterococcus sample (SFPUC / DataSF), and the latest Surfrider Blue Water Task Force sample.
-- **Weather** (NWS gridpoint MTR/85,107): temperature line and chance-of-rain bars over the same window, plus an hourly strip with wind and sky.
+- **Weather** (NWS gridpoint MTR/85,107): temperature line, wind line with a band up to its gusts, and chance-of-rain bars over the same window, plus an hourly strip with wind and sky.
 
 The feeds are the same ones the Portal photo frame uses ([`meta-portal/docs/data-feeds.md`](../meta-portal/docs/data-feeds.md) describes them). None needs a key. The app fetches everything on launch, every hour while it's open, when it comes back after more than an hour, and on pull-to-refresh. Charts redraw every minute. If a feed fails, the rest still show, and the footer lists what's missing. Requests send a generic `User-Agent` (`AquaticParkSwim/1.0 (iOS)`), which api.weather.gov asks for.
 
@@ -99,7 +99,7 @@ bin/ui-board --sheet W3,W4          # labeled PNGs of these
 
 It makes its own simulators, named "UI board …", the first time. It lists what it changed, added and removed: look at those pictures before you commit them. It also says how much of each picture changed, because a very small change is hard to see on a sheet. `bin/ci` fails when the pictures don't match the views.
 
-- **To look at a state that isn't on the board:** use `--only` with one ID, and `--try` for each change. It puts the saved picture and the new one side by side in `.context/ui-board/try.png`, and changes nothing in `UIBoard/pictures`. You can change `current`, `water`, `beach`, `air`, `advisory`, `data`, `scrub` (hours), and the sample schedule's `name` and `days` (1 is Sunday).
+- **To look at a state that isn't on the board:** use `--only` with one ID, and `--try` for each change. It puts the saved picture and the new one side by side in `.context/ui-board/try.png`, and changes nothing in `UIBoard/pictures`. You can change `current`, `water`, `beach`, `air`, `advisory`, `wind`, `data`, `scrub` (hours), and the sample schedule's `name` and `days` (1 is Sunday).
 - **To add a view or variation:** add a line to `Picture.all` in `UIBoard/Shared/Pictures.swift` with the next unused number for its letter, then run `bin/ui-board --only` with its ID. A new kind of view also needs a case in `UIBoard/iPhone/BoardApp.swift` or `UIBoard/Watch/BoardApp.swift`. Sample data is in `UIBoard/Shared/Sample.swift`; keep it made up, since the pictures are public.
 - **To remove one:** delete its line and run `bin/ui-board`. Never reuse its ID.
 - **If two branches change the same picture,** Git reports a conflict in it. Merge main, take either version, and run `bin/ui-board` again: the redrawn pictures are right for the merged code.

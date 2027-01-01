@@ -12,11 +12,15 @@ struct Sample: Equatable {
     /// A small craft advisory: 11 am to 9 pm, 3 pm to 9 pm, or tomorrow from 3 am to 9 am.
     enum Advisory: String, CaseIterable { case none = "No advisory", now = "Advisory", later = "Advisory later", tomorrow = "Advisory tomorrow" }
 
+    /// The wind now: 13 kt without gusts in the data, with gusts to 18 kt or barely above it, or 23 kt with gusts to 32 kt.
+    enum Wind: String, CaseIterable { case plain = "No gusts", gusty = "Gusts", barely = "Gusts barely above the wind", strong = "Strong gusts" }
+
     var current = Current.buildingEbb
     var water = Water.good
     var beach = Beach.safe
     var air = Air.good
     var advisory = Advisory.none
+    var wind = Wind.plain
     var data = Data.online
     var waterTemp = 58.6
     /// The low tides, in feet. They take turns.
@@ -66,9 +70,12 @@ struct Sample: Equatable {
         // The warmest at 3 pm.
         func daily(_ h: Double) -> Double { cos((h + sinceTwoTen - 0.8) / 24 * 2 * .pi) }
         let aqi: Double = switch air { case .good: 38; case .moderate: 72; case .unhealthy: 162 }
+        // In mph. Gusts vary a little from hour to hour.
+        func windMph(_ h: Double) -> Double { wind == .strong ? 21 + 7 * daily(h - 2) : 11 + 5 * daily(h - 2) }
+        func gustMph(_ h: Double) -> Double { wind == .barely ? windMph(h) + 2.4 : windMph(h) * (1.42 + 0.05 * sin(h * 1.1)) }
         let hourly: [[String: Any]] = stride(from: from.rounded(.down) - pastHour, through: to, by: 1).map { h in
             ["t": Self.iso(now + h * 3600), "temp": Int((60 + 5 * daily(h)).rounded()), "windDir": "WNW",
-             "windMph": Int((11 + 5 * daily(h - 2)).rounded()), "sky": h > 30 ? "Partly Cloudy" : "Mostly Sunny"]
+             "windMph": Int(windMph(h).rounded()), "sky": h > 30 ? "Partly Cloudy" : "Mostly Sunny"]
         }
         var o: [String: Any] = [
             "version": 1, "generatedAt": Self.iso(now - 900), "fetchedAt": Self.iso(now - 900), "failed": [Any](),
@@ -76,7 +83,7 @@ struct Sample: Equatable {
             "current": ["curve": series(every: 10, knots), "events": json(events)],
             "waterTemp": ["name": "Pier 41", "latest": ["t": Self.iso(now), "v": waterTemp], "history": series(every: 60) { 58 + 0.6 * daily($0) }],
             "weather": ["hourly": hourly, "observedF": [Any](), "temperatureF": series(every: 60) { 60 + 5 * daily($0) },
-                        "rainChance": series(every: 60) { $0 > 26 && $0 < 38 ? 45 : 5 }, "windMph": series(every: 60) { 11 + 5 * daily($0 - 2) },
+                        "rainChance": series(every: 60) { $0 > 26 && $0 < 38 ? 45 : 5 }, "windMph": series(every: 60, windMph),
                         "skyCover": series(every: 60) { $0 > 26 ? 60 : 25 }, "airQuality": series(every: 60) { aqi + 4 * daily($0) }],
             "webcam": ["youtubeId": "sample"],
             "sources": [("tides", "NOAA CO-OPS", "Tides and currents", 0.25), ("weather", "National Weather Service", "Weather forecast", 0.25),
@@ -84,6 +91,10 @@ struct Sample: Equatable {
                         ("surfrider", "Surfrider Foundation", "Water quality samples", 20)].map {
                 ["name": $0.0, "displayName": $0.1, "usage": $0.2, "fetchedAt": Self.iso(now - $0.3 * 3600)] },
         ]
+        if wind != .plain, var weather = o["weather"] as? [String: Any] {
+            weather["windGustMph"] = series(every: 60, gustMph)
+            o["weather"] = weather
+        }
         // Hours after midnight today.
         let advisories: [(Double, Double)] = switch advisory { case .none: []; case .now: [(11, 21)]; case .later: [(15, 21)]; case .tomorrow: [(27, 33)] }
         let midnight = Calendar(identifier: .gregorian).dateComponents(in: sfTimeZone, from: now).hour.map { now - (Double($0) + pastHour) * 3600 }!

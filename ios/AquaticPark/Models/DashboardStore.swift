@@ -21,6 +21,7 @@ final class DashboardStore {
     var tempF: [Point] = []
     var rainPct: [Point] = []
     var windMph: [Point] = []
+    var gustMph: [Point] = []
     var skyCover: [Point] = []
     /// Hourly US AQI at Aquatic Park, modeled (Open-Meteo). API mode only.
     var airQuality: [Point] = []
@@ -110,7 +111,7 @@ final class DashboardStore {
         }
         set(\.tideHiLo, parsed.tideHiLo); set(\.tide, parsed.tide)
         set(\.current, parsed.current); set(\.currentEvents, parsed.currentEvents)
-        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.skyCover, parsed.skyCover); set(\.airQuality, parsed.airQuality)
+        set(\.hours, parsed.hours); set(\.tempF, parsed.tempF); set(\.rainPct, parsed.rainPct); set(\.windMph, parsed.windMph); set(\.gustMph, parsed.gustMph); set(\.skyCover, parsed.skyCover); set(\.airQuality, parsed.airQuality)
         set(\.cityStatus, parsed.cityStatus); set(\.cityStatusDate, parsed.cityStatusDate); set(\.citySample, parsed.citySample); set(\.citySamples, parsed.citySamples); set(\.surfrider, parsed.surfrider)
         set(\.streamID, parsed.streamID); set(\.advisories, parsed.advisories)
         if let temp = parsed.waterTempF {
@@ -169,6 +170,7 @@ final class DashboardStore {
         if let v = f.tempF, v != tempF { tempF = v }
         if let v = f.rainPct, v != rainPct { rainPct = v }
         if let v = f.windMph, v != windMph { windMph = v }
+        if let v = f.gustMph, v != gustMph { gustMph = v }
         if let v = f.skyCover, v != skyCover { skyCover = v }
         if let v = f.airQuality, v != airQuality { airQuality = v }
         if let v = f.waterTempHistory, v != waterTempHistory { waterTempHistory = v }
@@ -178,7 +180,7 @@ final class DashboardStore {
     var feeds: ParsedFeeds {
         var f = ParsedFeeds()
         f.tide = tide; f.tideHiLo = tideHiLo; f.current = current; f.currentEvents = currentEvents
-        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.skyCover = skyCover; f.airQuality = airQuality
+        f.hours = hours; f.tempF = tempF; f.rainPct = rainPct; f.windMph = windMph; f.gustMph = gustMph; f.skyCover = skyCover; f.airQuality = airQuality
         f.cityStatus = cityStatus; f.cityStatusDate = cityStatusDate
         f.citySample = citySample; f.citySamples = citySamples; f.surfrider = surfrider; f.waterTempF = waterTempF; f.waterTempHistory = waterTempHistory
         f.advisories = advisories
