@@ -12,6 +12,8 @@ RSpec.describe "v1 API" do
     allow(Sources).to receive(:summary).and_return({ "fetchedAt" => fixture_manifest["fetchedAt"], "errors" => errors })
     allow(Sources).to receive(:read_all).and_return(series)
     allow(Sources).to receive(:read) { |source, **| series[source] || {} }
+    # The day files keep what they read for as long as fetchedAt is the same.
+    DayPayload.instance_variable_set(:@cached, nil)
   end
 
   before { store(fixture_raw) }
@@ -57,6 +59,47 @@ RSpec.describe "v1 API" do
       get "/v1/latest.json"
       expect(response).to conform_schema(200)
       expect(response.parsed_body["failed"]).to include("source" => "nws-grid", "error" => "503")
+    end
+  end
+
+  describe "wind gusts" do
+    # The forecast details with gusts of 37.04 km/h (20 kt) for the 3 hours from the fetch.
+    let(:with_gusts) do
+      grid = JSON.parse(fixture_raw["nws-grid"])
+      gusts = { "uom" => "wmoUnit:km_h-1", "values" => [{ "validTime" => "#{hours.first}/PT3H", "value" => 37.04 }] }
+      fixture_raw.merge("nws-grid" => JSON.generate(grid.deep_merge("properties" => { "windGust" => gusts })))
+    end
+    let(:hours) { Array.new(3) { (fetched_at.beginning_of_hour + _1.hours).utc.iso8601 } }
+    let(:gusts) { hours.map { { "t" => _1, "v" => 23.0 } } }
+    let(:day_path) { "/v1/days/#{fetched_at.in_time_zone(DayPayload::ZONE).to_date.iso8601}.json" }
+
+    it "come each hour in mph, in latest.json and the day files" do
+      store(with_gusts)
+      ["/v1/latest.json", day_path].each do |path|
+        get path
+        expect(response).to conform_schema(200)
+        expect(response.parsed_body.dig("weather", "windGustMph")).to eq gusts
+      end
+    end
+
+    it "don't change the wind speed" do
+      get "/v1/latest.json"
+      before = response.parsed_body.dig("weather", "windMph")
+      store(with_gusts)
+      get "/v1/latest.json"
+      expect(response.parsed_body.dig("weather", "windMph")).to eq before
+    end
+
+    it "can be missing without failing the weather, as before the first fetch that stores them" do
+      Sources.read_all(from: fetched_at)["nws-grid"].delete("windGustMph")
+      get "/v1/latest.json"
+      expect(response).to conform_schema(200)
+      expect(response.parsed_body["weather"]).to include("windMph")
+      expect(response.parsed_body["weather"]).not_to have_key("windGustMph")
+      expect(response.parsed_body["failed"]).to eq []
+      get day_path
+      expect(response).to conform_schema(200)
+      expect(response.parsed_body.dig("weather", "windGustMph")).to eq []
     end
   end
 

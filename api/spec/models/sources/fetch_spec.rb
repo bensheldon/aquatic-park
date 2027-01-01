@@ -25,8 +25,8 @@ RSpec.describe Sources::Fetch do
     end
 
     it "trims the NWS grid to the fields the app uses" do
-      grid = JSON.generate({ "properties" => { "temperature" => { "values" => [] }, "dewpoint" => {}, "updateTime" => "x" } })
-      expect(JSON.parse(described_class.trim_grid(grid))["properties"].keys).to contain_exactly("temperature", "updateTime")
+      grid = JSON.generate({ "properties" => { "temperature" => { "values" => [] }, "windGust" => { "values" => [] }, "dewpoint" => {}, "updateTime" => "x" } })
+      expect(JSON.parse(described_class.trim_grid(grid))["properties"].keys).to contain_exactly("temperature", "windGust", "updateTime")
     end
   end
 end

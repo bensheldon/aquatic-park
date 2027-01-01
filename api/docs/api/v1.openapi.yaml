@@ -194,6 +194,9 @@ components:
             temperatureF: { $ref: "#/components/schemas/Points" }
             rainChance: { $ref: "#/components/schemas/Points" }
             windMph: { $ref: "#/components/schemas/Points" }
+            windGustMph:
+              $ref: "#/components/schemas/Points"
+              description: Hourly forecast wind gusts at the same place as windMph. Optional.
             skyCover: { $ref: "#/components/schemas/Points" }
             airQuality:
               $ref: "#/components/schemas/Points"
@@ -281,7 +284,7 @@ components:
             history: { $ref: "#/components/schemas/Points" }
         weather:
           type: object
-          required: [hourly, temperatureF, rainChance, windMph, skyCover, airQuality]
+          required: [hourly, temperatureF, rainChance, windMph, windGustMph, skyCover, airQuality]
           properties:
             hourly:
               type: array
@@ -297,6 +300,7 @@ components:
             temperatureF: { $ref: "#/components/schemas/Points" }
             rainChance: { $ref: "#/components/schemas/Points" }
             windMph: { $ref: "#/components/schemas/Points" }
+            windGustMph: { $ref: "#/components/schemas/Points" }
             skyCover: { $ref: "#/components/schemas/Points" }
             airQuality: { $ref: "#/components/schemas/Points" }
     Bay:

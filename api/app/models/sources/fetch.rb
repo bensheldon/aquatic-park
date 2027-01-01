@@ -31,7 +31,7 @@ module Sources
   AIR_QUALITY = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.8065&longitude=-122.4233" \
                 "&hourly=us_aqi&past_days=1&forecast_days=5&timezone=UTC"
   FALLBACK_STREAM = "pIcWHvl_1SE"
-  GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed skyCover].freeze
+  GRID_FIELDS = %w[temperature probabilityOfPrecipitation windSpeed windGust skyCover].freeze
 
   module_function
 

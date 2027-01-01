@@ -39,7 +39,7 @@ A push to `main` that changes `api/` does only steps 1, 4 and 5. You can also st
 
 ## Endpoints
 
-`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (the city's beach status, recent city samples, Surfrider; a warning can come without any sample), weather (72 hourly periods; temperature, rain, wind and cloud-cover series; observed air temperatures), small craft advisories for the bay and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
+`v1/latest.json` has everything the app shows: current (southwest of Alcatraz: curve and max/slack events, 24 h back to 60 h ahead), tide highs/lows (Pier 41), water temperature (the NOAA SFBOFS model at Pier 41: now plus a 48-hour forecast), water quality (the city's beach status, recent city samples, Surfrider; a warning can come without any sample), weather (72 hourly periods; temperature, rain, wind, wind gust and cloud-cover series; observed air temperatures), small craft advisories for the bay and the webcam's YouTube ID. Times are ISO-8601 UTC. Sections that couldn't be built are left out and listed under `failed`; the app keeps its previous data for those.
 
 ## Code
 
