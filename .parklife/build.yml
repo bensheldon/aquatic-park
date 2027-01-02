@@ -1,0 +1,289 @@
+---
+config:
+  nested_index: false
+paths:
+  "/":
+    build_path: index.html
+    etag: W/"25db847944ef048a0ba0853d1aa87d69"
+  "/privacy":
+    build_path: privacy.html
+    etag: W/"c9331cd33ad38108df7ffc963347f32b"
+  "/support":
+    build_path: support.html
+    etag: W/"d1d71426cdf15e5b219e0c0ec6758c57"
+  "/v1/latest.json":
+    build_path: v1/latest.json
+    etag: W/"6cf47c48d1b9e4c04d38beb519f68a13"
+  "/v1/bay.json":
+    build_path: v1/bay.json
+    etag: W/"8b3f97d0eafc721fe622a1975edb9868"
+  "/v1/days/2027-01-02.json":
+    build_path: v1/days/2027-01-02.json
+    etag: W/"eaef873fbd3f35243085a13d0e362b84"
+  "/v1/days/2027-01-03.json":
+    build_path: v1/days/2027-01-03.json
+    etag: W/"d127abfd94f38e31e78218435d1f2638"
+  "/v1/days/2027-01-04.json":
+    build_path: v1/days/2027-01-04.json
+    etag: W/"ec15cea0aa00d195dfd9eeced6ca0cf2"
+  "/v1/days/2027-01-05.json":
+    build_path: v1/days/2027-01-05.json
+    etag: W/"72439b8c4974b89d6157971a55d7af91"
+  "/v1/days/2027-01-06.json":
+    build_path: v1/days/2027-01-06.json
+    etag: W/"092a91fba099b905e0daa3fe963efba8"
+  "/v1/days/2027-01-07.json":
+    build_path: v1/days/2027-01-07.json
+    etag: W/"068d4f47b16bd6ad115f29bda2ea598d"
+  "/v1/days/2027-01-08.json":
+    build_path: v1/days/2027-01-08.json
+    etag: W/"74550f6c0c5d8efd13841b9e9ee2313c"
+  "/v1/days/2027-01-09.json":
+    build_path: v1/days/2027-01-09.json
+    etag: W/"26e59dd433f78195fad9caf7d174f3f4"
+  "/v1/days/2027-01-10.json":
+    build_path: v1/days/2027-01-10.json
+    etag: W/"3abb07555c39d3536d9cd1682e3b6365"
+  "/v1/days/2027-01-11.json":
+    build_path: v1/days/2027-01-11.json
+    etag: W/"1a7d0b957d5361236f0b636505adfa59"
+  "/v1/days/2027-01-12.json":
+    build_path: v1/days/2027-01-12.json
+    etag: W/"1655f62d565d2829132102253963d59e"
+  "/v1/days/2027-01-13.json":
+    build_path: v1/days/2027-01-13.json
+    etag: W/"10f196ba09798beb8d5ff0ea91b892b8"
+  "/v1/days/2027-01-14.json":
+    build_path: v1/days/2027-01-14.json
+    etag: W/"7de54e79b592fb4d534d9fa10b46a2e7"
+  "/v1/days/2027-01-15.json":
+    build_path: v1/days/2027-01-15.json
+    etag: W/"b904faf13bf594fa9cfdd59b708afec5"
+  "/v1/days/2027-01-16.json":
+    build_path: v1/days/2027-01-16.json
+    etag: W/"71d5c3fd4124d6a039f2fafac877bf50"
+  "/v1/days/2027-01-17.json":
+    build_path: v1/days/2027-01-17.json
+    etag: W/"8f564d25dcbdb4ba889caacfff823bf4"
+  "/v1/days/2027-01-18.json":
+    build_path: v1/days/2027-01-18.json
+    etag: W/"e17a226ef86283a18b2c97726c8c0e6b"
+  "/v1/days/2027-01-19.json":
+    build_path: v1/days/2027-01-19.json
+    etag: W/"47f1d86e12e7e8f9d24225ffdf02198c"
+  "/v1/days/2027-01-20.json":
+    build_path: v1/days/2027-01-20.json
+    etag: W/"e3b211f568e713f2b4b9307bdc5112c2"
+  "/v1/days/2027-01-21.json":
+    build_path: v1/days/2027-01-21.json
+    etag: W/"3a19458072da390120db70f0a0d5b13f"
+  "/v1/days/2027-01-22.json":
+    build_path: v1/days/2027-01-22.json
+    etag: W/"40bddab9aca7c78ee89e677245608bd3"
+  "/v1/days/2027-01-23.json":
+    build_path: v1/days/2027-01-23.json
+    etag: W/"16fb7bdb6bb317787e0a240a37cf5392"
+  "/v1/days/2027-01-24.json":
+    build_path: v1/days/2027-01-24.json
+    etag: W/"511257d8515fc99accebc30b6bc134f2"
+  "/v1/days/2027-01-25.json":
+    build_path: v1/days/2027-01-25.json
+    etag: W/"31a3f9b4c422bc455f225c432047d362"
+  "/v1/days/2027-01-26.json":
+    build_path: v1/days/2027-01-26.json
+    etag: W/"98e62f41f0a0ee0d9f4b2a9331aefdc0"
+  "/v1/days/2027-01-27.json":
+    build_path: v1/days/2027-01-27.json
+    etag: W/"222a300c4e3d4abf8d5a45e0814500dd"
+  "/v1/days/2027-01-28.json":
+    build_path: v1/days/2027-01-28.json
+    etag: W/"07979a8212a05d10c2d5e4427e0bcb93"
+  "/v1/days/2027-01-29.json":
+    build_path: v1/days/2027-01-29.json
+    etag: W/"104ad2271a4d39e8310edac2b71d05e0"
+  "/v1/days/2027-01-30.json":
+    build_path: v1/days/2027-01-30.json
+    etag: W/"74cf592c75d3df1c3e4e4be111bf7de9"
+  "/v1/days/2027-01-31.json":
+    build_path: v1/days/2027-01-31.json
+    etag: W/"8cbe8eaf3cd0703f17686c685aa80538"
+  "/v1/days/2027-02-01.json":
+    build_path: v1/days/2027-02-01.json
+    etag: W/"dc43e01199abd220ece11c2cd4fe06c9"
+  "/v1/days/2027-02-02.json":
+    build_path: v1/days/2027-02-02.json
+    etag: W/"d0d2aa50f9ffd43c14bffbe3f5768014"
+  "/v1/days/2027-02-03.json":
+    build_path: v1/days/2027-02-03.json
+    etag: W/"2dae7671625439dad58e03ef42f0c223"
+  "/v1/days/2027-02-04.json":
+    build_path: v1/days/2027-02-04.json
+    etag: W/"84b8b7b3a168fc8f94ab3e9329a44469"
+  "/v1/days/2027-02-05.json":
+    build_path: v1/days/2027-02-05.json
+    etag: W/"4b47dfff36d47a1c6e2dd45c84a72539"
+  "/v1/days/2027-02-06.json":
+    build_path: v1/days/2027-02-06.json
+    etag: W/"7b09ff62f72bb3194f373cd0f546592a"
+  "/v1/days/2027-02-07.json":
+    build_path: v1/days/2027-02-07.json
+    etag: W/"aabc45e70e9a7695a097fa71138af4e9"
+  "/v1/days/2027-02-08.json":
+    build_path: v1/days/2027-02-08.json
+    etag: W/"a303eb8bbbaae6dd42ec8c367bdc49bc"
+  "/v1/days/2027-02-09.json":
+    build_path: v1/days/2027-02-09.json
+    etag: W/"47d2f4afb66cf1f9696385e665e0e7e1"
+  "/v1/days/2027-02-10.json":
+    build_path: v1/days/2027-02-10.json
+    etag: W/"64f3d89a79b25cceaf3ee9a08f3e833e"
+  "/v1/days/2027-02-11.json":
+    build_path: v1/days/2027-02-11.json
+    etag: W/"8cc3d0d23694dd0e9e9724a573d7a3c2"
+  "/v1/days/2027-02-12.json":
+    build_path: v1/days/2027-02-12.json
+    etag: W/"cbff3b6464361d230538f62c6482b7e5"
+  "/v1/days/2027-02-13.json":
+    build_path: v1/days/2027-02-13.json
+    etag: W/"1ff2e323fac828f8d6454fb274e3a6c0"
+  "/v1/days/2027-02-14.json":
+    build_path: v1/days/2027-02-14.json
+    etag: W/"be91e0579e0e467176ed9778035b727c"
+  "/v1/days/2027-02-15.json":
+    build_path: v1/days/2027-02-15.json
+    etag: W/"0e6f280d2a9901d5166c0e95d1a6b2bf"
+  "/v1/days/2027-02-16.json":
+    build_path: v1/days/2027-02-16.json
+    etag: W/"44c239bef38927c8cdac4ac79136cd82"
+  "/v1/days/2027-02-17.json":
+    build_path: v1/days/2027-02-17.json
+    etag: W/"863ce671f53c7a1124f29dd388c8a3ad"
+  "/v1/days/2027-02-18.json":
+    build_path: v1/days/2027-02-18.json
+    etag: W/"312a30154432d73301d4f371077b3899"
+  "/v1/days/2027-02-19.json":
+    build_path: v1/days/2027-02-19.json
+    etag: W/"1d6a7837348533d01dca285e7ddd989f"
+  "/v1/days/2027-02-20.json":
+    build_path: v1/days/2027-02-20.json
+    etag: W/"482d37580b77058d69de1cb402abb7c3"
+  "/v1/days/2027-02-21.json":
+    build_path: v1/days/2027-02-21.json
+    etag: W/"5347f4ad000007de13e81a03cd615a2b"
+  "/v1/days/2027-02-22.json":
+    build_path: v1/days/2027-02-22.json
+    etag: W/"e2a6370d083d6816311093683eb7d26a"
+  "/v1/days/2027-02-23.json":
+    build_path: v1/days/2027-02-23.json
+    etag: W/"af4837ea6dce504d803fa5afca7b6401"
+  "/v1/days/2027-02-24.json":
+    build_path: v1/days/2027-02-24.json
+    etag: W/"1fe95b11b5df6e2e58cad9360bd5f336"
+  "/v1/days/2027-02-25.json":
+    build_path: v1/days/2027-02-25.json
+    etag: W/"432a5192c0023348c46176cc6ffdf39f"
+  "/v1/days/2027-02-26.json":
+    build_path: v1/days/2027-02-26.json
+    etag: W/"ad53518bc0941a646f4dd66c27556c30"
+  "/v1/days/2027-02-27.json":
+    build_path: v1/days/2027-02-27.json
+    etag: W/"d598272532a2542750663cadd01f226d"
+  "/v1/days/2027-02-28.json":
+    build_path: v1/days/2027-02-28.json
+    etag: W/"aaecef5e0d0df4f1c4ddcb5b2798e93b"
+  "/v1/days/2027-03-01.json":
+    build_path: v1/days/2027-03-01.json
+    etag: W/"ca135f06b7c2c4f74f4b31228cace73f"
+  "/v1/days/2027-03-02.json":
+    build_path: v1/days/2027-03-02.json
+    etag: W/"1a3e0acbaa76e238d20cc0ecefe0a3b2"
+  "/v1/days/2027-03-03.json":
+    build_path: v1/days/2027-03-03.json
+    etag: W/"6acc95d5d2a6ca755409f21a3d0dd2b2"
+  "/v1/days/2027-03-04.json":
+    build_path: v1/days/2027-03-04.json
+    etag: W/"f045451a9c362385de070dca2d1b0f4c"
+  "/v1/days/2027-03-05.json":
+    build_path: v1/days/2027-03-05.json
+    etag: W/"e4cb0aec643003c8dc976ba5e59791f9"
+  "/v1/days/2027-03-06.json":
+    build_path: v1/days/2027-03-06.json
+    etag: W/"7d1bda5ab4636452e83de8d61f42740f"
+  "/v1/days/2027-03-07.json":
+    build_path: v1/days/2027-03-07.json
+    etag: W/"5a78f9319403c6d2af12e9b26fb1beab"
+  "/v1/days/2027-03-08.json":
+    build_path: v1/days/2027-03-08.json
+    etag: W/"d6e58ba418d61fd9cce3925e1bc8cec7"
+  "/v1/days/2027-03-09.json":
+    build_path: v1/days/2027-03-09.json
+    etag: W/"a48e13ab629512a226984af51298c284"
+  "/v1/days/2027-03-10.json":
+    build_path: v1/days/2027-03-10.json
+    etag: W/"8cccdbba9b7ae439edcd91ded2b0470f"
+  "/v1/days/2027-03-11.json":
+    build_path: v1/days/2027-03-11.json
+    etag: W/"280e69772fa0edff6b19331b0fb77861"
+  "/v1/days/2027-03-12.json":
+    build_path: v1/days/2027-03-12.json
+    etag: W/"8ee55925bc8ca5898332bf9167092fbb"
+  "/v1/days/2027-03-13.json":
+    build_path: v1/days/2027-03-13.json
+    etag: W/"6bc0d8daf8685400a6932a9267ea0151"
+  "/v1/days/2027-03-14.json":
+    build_path: v1/days/2027-03-14.json
+    etag: W/"b611df78b17a95a1dca62e61fbd4b3a6"
+  "/v1/days/2027-03-15.json":
+    build_path: v1/days/2027-03-15.json
+    etag: W/"61acb5b90665a51b8f16bba79e52daec"
+  "/v1/days/2027-03-16.json":
+    build_path: v1/days/2027-03-16.json
+    etag: W/"7e69abe31a567acf0c2e2ad3c0abc9a8"
+  "/v1/days/2027-03-17.json":
+    build_path: v1/days/2027-03-17.json
+    etag: W/"c549bae54b5e779c4ef2a7c013969cde"
+  "/v1/days/2027-03-18.json":
+    build_path: v1/days/2027-03-18.json
+    etag: W/"c50b2fd0ee56dba93f7e4a1c10f8826c"
+  "/v1/days/2027-03-19.json":
+    build_path: v1/days/2027-03-19.json
+    etag: W/"c312d1e5af89bb6c0980e1fe80c06d8f"
+  "/v1/days/2027-03-20.json":
+    build_path: v1/days/2027-03-20.json
+    etag: W/"b6392cf25fb03d90e954f73d5bd66cff"
+  "/v1/days/2027-03-21.json":
+    build_path: v1/days/2027-03-21.json
+    etag: W/"4bb1015090f61829045cc3af2ea51827"
+  "/v1/days/2027-03-22.json":
+    build_path: v1/days/2027-03-22.json
+    etag: W/"62b8f9bb556ce107e76833017cadd902"
+  "/v1/days/2027-03-23.json":
+    build_path: v1/days/2027-03-23.json
+    etag: W/"1c92ef8b09b537d4d1e1059d883b3455"
+  "/v1/days/2027-03-24.json":
+    build_path: v1/days/2027-03-24.json
+    etag: W/"63d5c8403ee3c8506db4b0cc2834ad95"
+  "/v1/days/2027-03-25.json":
+    build_path: v1/days/2027-03-25.json
+    etag: W/"1913cb81cde8223a9c1dc104b5c81fd0"
+  "/v1/days/2027-03-26.json":
+    build_path: v1/days/2027-03-26.json
+    etag: W/"50da45e21ad50e1119e0c5c6d6cd99c6"
+  "/v1/days/2027-03-27.json":
+    build_path: v1/days/2027-03-27.json
+    etag: W/"70ec9a89ceca48e79e6022dfb91e3ca1"
+  "/v1/days/2027-03-28.json":
+    build_path: v1/days/2027-03-28.json
+    etag: W/"602a4aec1ad4dc909cc0069c746ec3d3"
+  "/v1/days/2027-03-29.json":
+    build_path: v1/days/2027-03-29.json
+    etag: W/"699929ec7d3a3fedcb3fb463c0884a44"
+  "/v1/days/2027-03-30.json":
+    build_path: v1/days/2027-03-30.json
+    etag: W/"c5574fa323fc236372f0fe1cb792ec7b"
+  "/v1/days/2027-03-31.json":
+    build_path: v1/days/2027-03-31.json
+    etag: W/"bdc11b9065e7c26ae5eb66a56b5fac5f"
+  "/v1/days/2027-04-01.json":
+    build_path: v1/days/2027-04-01.json
+    etag: W/"78260660504640fe18ed2be211f07fa4"
